@@ -1,24 +1,19 @@
 import type { Metadata } from 'next'
-import { Plus_Jakarta_Sans, Inter } from 'next/font/google'
+import { DM_Sans } from 'next/font/google'
 import './globals.css'
 
-const jakarta = Plus_Jakarta_Sans({
+const dmSans = DM_Sans({
   subsets: ['latin'],
-  variable: '--font-jakarta',
+  variable: '--font-dm-sans',
   display: 'swap',
-})
-
-const inter = Inter({
-  subsets: ['latin'],
-  variable: '--font-inter',
-  display: 'swap',
+  weight: ['400', '500', '600', '700', '800'],
 })
 
 export const metadata: Metadata = {
   title: 'Personal Timesheet',
-  description: 'A premium personal timesheet and payroll management application with atmospheric precision design.',
+  description: 'A premium personal timesheet and payroll management application.',
   other: {
-    'theme-color': '#060e20',
+    'theme-color': '#020617',
   },
 }
 
@@ -32,7 +27,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className={`${jakarta.variable} ${inter.variable}`}>
+    <html lang="en" className={dmSans.variable}>
       <body>
         <SkipToContent />
         <Toaster position="bottom-center" richColors theme="dark" closeButton />

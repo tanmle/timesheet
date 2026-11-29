@@ -270,7 +270,7 @@ export default function TeamCalendar({ isAdmin }: TeamCalendarProps) {
                       <span style={{
                         fontSize: '0.6rem',
                         fontWeight: 800,
-                        color: hours >= maxHoursInMonth * 0.75 ? '#48e5d0' : '#9fa7ff',
+                        color: hours >= maxHoursInMonth * 0.75 ? 'var(--tertiary)' : 'var(--primary)',
                         lineHeight: 1,
                       }}>
                         {hours.toFixed(1)}h
@@ -314,8 +314,8 @@ export default function TeamCalendar({ isAdmin }: TeamCalendarProps) {
                         </span>
                         <span style={{
                           fontSize: '0.7rem', fontWeight: 800,
-                          background: 'rgba(72, 229, 208, 0.15)',
-                          color: '#48e5d0',
+                          background: 'rgba(34, 197, 94, 0.12)',
+                          color: 'var(--tertiary)',
                           padding: '2px 8px',
                           borderRadius: '100px',
                         }}>

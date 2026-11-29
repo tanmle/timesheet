@@ -210,11 +210,11 @@ export default function TeamClient({ teamMembers, projects }: { teamMembers: Mem
   const activeCount = teamMembers.filter(m => m.status === 'active').length
 
   const AVATAR_COLORS = [
-    'linear-gradient(135deg, #9fa7ff 0%, #6366f1 100%)',
-    'linear-gradient(135deg, #be83fa 0%, #8b5cf6 100%)',
-    'linear-gradient(135deg, #48e5d0 0%, #14b8a6 100%)',
-    'linear-gradient(135deg, #ff6e84 0%, #f43f5e 100%)',
-    'linear-gradient(135deg, #ffd166 0%, #f59e0b 100%)',
+    'linear-gradient(135deg, var(--primary) 0%, #6366f1 100%)',
+    'linear-gradient(135deg, var(--secondary) 0%, #8b5cf6 100%)',
+    'linear-gradient(135deg, var(--tertiary) 0%, #16a34a 100%)',
+    'linear-gradient(135deg, var(--error) 0%, #e11d48 100%)',
+    'linear-gradient(135deg, var(--warning) 0%, #d97706 100%)',
   ]
 
   const closeForm = () => {
@@ -344,8 +344,8 @@ export default function TeamClient({ teamMembers, projects }: { teamMembers: Mem
                     <label className="input-label" style={{ marginBottom: '8px', display: 'block' }}>PRICING TYPE</label>
                     <input type="hidden" name="pricing_type" value={pricingType} />
                     <div style={{ display: 'flex', gap: '4px', background: 'rgba(255,255,255,0.05)', borderRadius: '12px', padding: '4px' }}>
-                      <button type="button" onClick={() => setPricingType('hourly')} style={{ flex: 1, padding: '8px 16px', borderRadius: '10px', border: 'none', background: pricingType === 'hourly' ? '#2563EB' : 'transparent', color: '#fff', fontWeight: 600, fontSize: '0.9rem', cursor: 'pointer', transition: 'all 0.2s' }}>Hourly</button>
-                      <button type="button" onClick={() => setPricingType('fixed')} style={{ flex: 1, padding: '8px 16px', borderRadius: '10px', border: 'none', background: pricingType === 'fixed' ? '#2563EB' : 'transparent', color: '#fff', fontWeight: 600, fontSize: '0.9rem', cursor: 'pointer', transition: 'all 0.2s' }}>Fixed Salary</button>
+                      <button type="button" onClick={() => setPricingType('hourly')} style={{ flex: 1, padding: '8px 16px', borderRadius: '10px', border: 'none', background: pricingType === 'hourly' ? 'var(--primary-container)' : 'transparent', color: '#fff', fontWeight: 600, fontSize: '0.9rem', cursor: 'pointer', transition: 'all 0.2s' }}>Hourly</button>
+                      <button type="button" onClick={() => setPricingType('fixed')} style={{ flex: 1, padding: '8px 16px', borderRadius: '10px', border: 'none', background: pricingType === 'fixed' ? 'var(--primary-container)' : 'transparent', color: '#fff', fontWeight: 600, fontSize: '0.9rem', cursor: 'pointer', transition: 'all 0.2s' }}>Fixed Salary</button>
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 'var(--space-4)' }}>
@@ -424,8 +424,8 @@ export default function TeamClient({ teamMembers, projects }: { teamMembers: Mem
               )}
 
               <div style={{ display: 'flex', gap: 'var(--space-3)', marginTop: 'var(--space-2)' }}>
-                <button type="button" onClick={closeForm} style={{ flex: 1, minHeight: '44px', borderRadius: '12px', background: 'transparent', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', fontSize: '1rem', fontWeight: 600 }}>Cancel</button>
-                <button type="submit" style={{ flex: 2, minHeight: '44px', borderRadius: '12px', background: '#2563EB', color: '#fff', fontSize: '1rem', fontWeight: 700, border: 'none' }}>{modalMode === 'add' ? 'Add Member' : 'Save Changes'}</button>
+                <button type="button" onClick={closeForm} className="btn btn-secondary" style={{ flex: 1 }}>Cancel</button>
+                <button type="submit" className="btn btn-primary" style={{ flex: 2 }}>{modalMode === 'add' ? 'Add Member' : 'Save Changes'}</button>
               </div>
             </form>
           </div>

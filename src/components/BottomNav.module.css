@@ -4,10 +4,10 @@
   left: 0;
   right: 0;
   z-index: 100;
-  background: rgba(9, 19, 40, 0.75);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border-top: 1px solid rgba(64, 72, 93, 0.2);
+  background: rgba(2, 6, 23, 0.82);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid rgba(148, 163, 184, 0.08);
   padding-bottom: env(safe-area-inset-bottom, 0);
 }
 
@@ -17,14 +17,14 @@
   align-items: center;
   max-width: 600px;
   margin: 0 auto;
-  gap: var(--space-2);
-  padding: 0 var(--space-2);
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
   overflow-x: auto;
-  scrollbar-width: none; /* Firefox */
+  scrollbar-width: none;
 }
 
 .navInner::-webkit-scrollbar {
-  display: none; /* Chrome/Safari */
+  display: none;
 }
 
 .navItem {
@@ -36,9 +36,10 @@
   border-radius: var(--radius-md);
   color: var(--outline);
   text-decoration: none;
-  transition: all var(--transition-fast);
+  transition: color var(--transition-fast);
   position: relative;
-  min-width: 56px;
+  min-width: 52px;
+  cursor: pointer;
 }
 
 .navItem:hover {
@@ -49,8 +50,9 @@
   color: var(--primary);
 }
 
+/* Pill-shaped active indicator */
 .active .iconWrap {
-  background: rgba(159, 167, 255, 0.1);
+  background: rgba(129, 140, 248, 0.12);
   border-radius: var(--radius-full);
 }
 
@@ -59,14 +61,14 @@
   align-items: center;
   justify-content: center;
   width: 40px;
-  height: 32px;
+  height: 28px;
   transition: all var(--transition-fast);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
 }
 
 .label {
-  font-size: 0.6875rem;
-  font-weight: 500;
+  font-size: 0.625rem;
+  font-weight: 600;
   letter-spacing: 0.02em;
 }
 
@@ -81,14 +83,13 @@
   height: 52px;
   border-radius: var(--radius-full);
   background: linear-gradient(135deg, var(--primary) 0%, var(--primary-container) 100%);
-  color: var(--on-primary);
-  box-shadow: 0 4px 20px rgba(141, 152, 255, 0.3);
-  transition: all var(--transition-fast);
+  color: white;
+  box-shadow: 0 4px 16px rgba(129, 140, 248, 0.3);
+  transition: box-shadow var(--transition-fast);
 }
 
 .actionItem:hover .iconWrap {
-  box-shadow: 0 6px 28px rgba(141, 152, 255, 0.45);
-  transform: scale(1.05);
+  box-shadow: 0 6px 24px rgba(129, 140, 248, 0.4);
 }
 
 .actionItem:active .iconWrap {

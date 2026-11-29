@@ -172,13 +172,13 @@ export default function MonthlyTimesheetForm({
               <label key={project.id} className={styles.projectRadio} style={{ margin: 0 }}>
                 <input type="radio" name="project_id" value={project.id} checked={isSelected} onChange={() => { setSelectedProjectId(project.id); setSelectedDates([]); setIsModalOpen(false) }} className="sr-only" required />
                 <div style={{ 
-                  padding: '10px 20px', borderRadius: '100px', 
-                  border: isSelected ? '2px solid #2563EB' : '1px solid rgba(255,255,255,0.1)', 
-                  background: isSelected ? 'rgba(37,99,235,0.1)' : 'var(--surface)', 
+                  padding: '10px 20px', borderRadius: 'var(--radius-full)', 
+                  border: isSelected ? '2px solid var(--primary)' : '1px solid var(--outline-variant)', 
+                  background: isSelected ? 'rgba(var(--primary-rgb), 0.1)' : 'var(--surface-container)', 
                   display: 'flex', alignItems: 'center', gap: 'var(--space-2)', cursor: 'pointer', transition: 'all 0.2s'
                 }}>
-                  <div style={{ width: '16px', height: '16px', borderRadius: '50%', border: isSelected ? '4px solid #2563EB' : '1px solid rgba(255,255,255,0.3)' }} />
-                  <span style={{ fontWeight: isSelected ? 600 : 400, color: isSelected ? '#fff' : 'var(--on-surface-variant)' }}>{project.name}</span>
+                  <div style={{ width: '16px', height: '16px', borderRadius: '50%', border: isSelected ? '4px solid var(--primary)' : '1px solid var(--outline)' }} />
+                  <span style={{ fontWeight: isSelected ? 600 : 400, color: isSelected ? 'var(--on-surface)' : 'var(--on-surface-variant)' }}>{project.name}</span>
                 </div>
               </label>
             )
@@ -232,15 +232,15 @@ export default function MonthlyTimesheetForm({
                 <button type="button" onPointerDown={(e) => handlePointerDown(dateStr, e)} onPointerEnter={() => handlePointerEnter(dateStr)}
                   style={{
                     width: '100%', aspectRatio: '1', borderRadius: '12px',
-                    border: isToday ? '2px solid #2563EB' : (isSelected ? '2px solid #3B82F6' : (isPaidDay ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid transparent')),
-                    background: isSelected ? 'rgba(59, 130, 246, 0.15)' : (isPaidDay ? 'rgba(16, 185, 129, 0.08)' : (isToday ? 'transparent' : 'var(--surface)')),
-                    color: isSelected ? '#60A5FA' : (isToday ? '#2563EB' : (isPaidDay ? '#10B981' : 'inherit')),
+                    border: isToday ? '2px solid var(--primary)' : (isSelected ? '2px solid var(--primary)' : (isPaidDay ? '1px solid rgba(34, 197, 94, 0.35)' : '1px solid transparent')),
+                    background: isSelected ? 'rgba(var(--primary-rgb), 0.14)' : (isPaidDay ? 'rgba(34, 197, 94, 0.08)' : (isToday ? 'transparent' : 'var(--surface-container)')),
+                    color: isSelected ? 'var(--primary)' : (isToday ? 'var(--primary)' : (isPaidDay ? 'var(--tertiary)' : 'inherit')),
                     fontWeight: isToday || isSelected || isPaidDay ? 700 : 500, cursor: isPaidDay ? 'default' : 'pointer',
                     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', transition: 'all 0.15s ease'
                   }}
                 >
                   <span>{day}</span>
-                  {loggedHours > 0 && <span style={{ fontSize: '0.7rem', color: isPaidDay ? '#10B981' : '#3B82F6', fontWeight: 800 }}>{isPaidDay ? '✓ ' : ''}{loggedHours.toFixed(1)}h</span>}
+                  {loggedHours > 0 && <span style={{ fontSize: '0.7rem', color: isPaidDay ? 'var(--tertiary)' : 'var(--primary)', fontWeight: 800 }}>{isPaidDay ? '✓ ' : ''}{loggedHours.toFixed(1)}h</span>}
                 </button>
 
                 {isLastSelected && isModalOpen && (
@@ -288,9 +288,8 @@ export default function MonthlyTimesheetForm({
                         </button>
                         <button 
                           type="submit" 
-                          style={{ flex: 2, height: '40px', borderRadius: '12px', background: 'linear-gradient(135deg, #3B82F6 0%, #2563EB 100%)', color: '#fff', border: 'none', cursor: 'pointer', fontSize: '0.8125rem', fontWeight: 700, boxShadow: '0 4px 10px rgba(37, 99, 235, 0.2)', transition: 'all 0.2s' }}
-                          onMouseOver={(e) => (e.currentTarget.style.transform = 'translateY(-1px)')}
-                          onMouseOut={(e) => (e.currentTarget.style.transform = 'none')}
+                          className="btn btn-primary"
+                          style={{ flex: 2, height: '40px', minHeight: '40px', fontSize: '0.8125rem' }}
                         >
                           Save Entry
                         </button>

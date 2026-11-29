@@ -6,9 +6,9 @@
   min-height: 100dvh;
   padding: var(--space-6);
   background: var(--surface);
-  background-image: 
-    radial-gradient(circle at top right, rgba(99, 102, 241, 0.15) 0%, transparent 40%),
-    radial-gradient(circle at bottom left, rgba(72, 229, 208, 0.1) 0%, transparent 40%);
+  background-image:
+    radial-gradient(circle at top right, rgba(129, 140, 248, 0.1) 0%, transparent 40%),
+    radial-gradient(circle at bottom left, rgba(34, 197, 94, 0.06) 0%, transparent 40%);
 }
 
 .brandContainer {
@@ -16,27 +16,28 @@
   flex-direction: column;
   align-items: center;
   margin-bottom: var(--space-10);
-  animation: fadeIn 0.5s ease-out;
+  animation: fadeIn 0.4s ease-out;
 }
 
 .logo {
-  width: 64px;
-  height: 64px;
-  border-radius: var(--radius-2xl);
-  background: linear-gradient(135deg, var(--secondary) 0%, var(--primary) 100%);
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-xl);
+  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-container) 100%);
   margin-bottom: var(--space-4);
-  box-shadow: 0 12px 24px rgba(99, 102, 241, 0.3);
+  box-shadow: 0 8px 24px rgba(129, 140, 248, 0.25);
 }
 
 .appName {
-  font-size: 2rem;
+  font-size: 1.75rem;
   font-weight: 800;
   color: var(--on-surface);
   margin-bottom: var(--space-2);
+  letter-spacing: -0.03em;
 }
 
 .tagline {
-  font-size: 1rem;
+  font-size: 0.9375rem;
   color: var(--outline);
 }
 
@@ -44,25 +45,25 @@
   width: 100%;
   max-width: 400px;
   padding: var(--space-8);
-  animation: slideUp 0.5s ease-out 0.1s both;
+  animation: slideUp 0.4s ease-out 0.08s both;
 }
 
 .cardTitle {
-  font-size: 1.5rem;
+  font-size: 1.375rem;
   font-weight: 700;
   margin-bottom: var(--space-6);
   text-align: center;
 }
 
 .errorMessage {
-  background: rgba(244, 63, 94, 0.1);
+  background: rgba(248, 113, 113, 0.08);
   color: var(--error);
   padding: var(--space-3);
   border-radius: var(--radius-md);
   margin-bottom: var(--space-6);
   font-size: 0.875rem;
   text-align: center;
-  border: 1px solid rgba(244, 63, 94, 0.2);
+  border: 1px solid rgba(248, 113, 113, 0.15);
 }
 
 .form {
@@ -113,6 +114,6 @@
 }
 
 @keyframes slideUp {
-  from { opacity: 0; transform: translateY(20px); }
+  from { opacity: 0; transform: translateY(16px); }
   to { opacity: 1; transform: translateY(0); }
 }

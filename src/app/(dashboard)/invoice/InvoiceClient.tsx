@@ -578,7 +578,7 @@ export default function InvoiceClient({
           <h3 style={{ fontSize: '1rem', fontWeight: 700 }}>Invoice History</h3>
           {invoiceHistory.length > 0 && (
             <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
-              <span className={styles.grandTotal} style={{ background: 'rgba(72, 229, 208, 0.1)', color: '#48e5d0' }}>
+              <span className={styles.grandTotal} style={{ background: 'rgba(34, 197, 94, 0.1)', color: 'var(--tertiary)' }}>
                 ${invoiceHistory.filter(i => i.is_paid).reduce((s, i) => s + i.total, 0).toFixed(2)} paid
               </span>
               <span className={styles.grandTotal} style={{ background: 'rgba(234, 179, 8, 0.1)', color: '#FACC15' }}>
@@ -625,7 +625,7 @@ export default function InvoiceClient({
                   onClick={() => handleTogglePaid(inv.id, inv.is_paid)}
                   title={inv.is_paid ? 'Mark as unpaid' : 'Mark as paid'}
                 >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={inv.is_paid ? '#48e5d0' : 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={inv.is_paid ? 'var(--tertiary)' : 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M22 11.08V12a10 10 0 11-5.93-9.14" />
                     {inv.is_paid && <polyline points="22 4 12 14.01 9 11.01" />}
                     {!inv.is_paid && <circle cx="12" cy="12" r="1" />}
