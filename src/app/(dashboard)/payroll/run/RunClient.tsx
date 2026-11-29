@@ -197,7 +197,7 @@ export default function RunClient({
             <div key={emp.profile.id} className={`glass-card ${styles.employeeCard}`} style={{ padding: 'var(--space-5)' }}>
               <div className={styles.cardHeader} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-4)' }}>
                 <div className={styles.employeeInfo} style={{ display: 'flex', gap: 'var(--space-4)', alignItems: 'center' }}>
-                  <div className={styles.avatar} style={{ width: '48px', height: '48px', borderRadius: 'var(--radius-full)', background: 'linear-gradient(135deg, #be83fa 0%, #8b5cf6 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800, fontSize: '1rem' }}>
+                  <div className={styles.avatar} style={{ width: '48px', height: '48px', borderRadius: 'var(--radius-full)', background: 'linear-gradient(135deg, var(--secondary) 0%, var(--primary-container) 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800, fontSize: '1rem' }}>
                     <span>{initials}</span>
                   </div>
                   <div>
@@ -342,9 +342,9 @@ export default function RunClient({
               </div>
 
               <div style={{ display: 'flex', gap: 'var(--space-3)', width: '100%' }}>
-                <button type="button" onClick={closePayModal} style={{ flex: 1, minHeight: '44px', borderRadius: '12px', background: 'transparent', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', fontSize: '0.95rem', fontWeight: 600 }}>Cancel</button>
+                <button type="button" onClick={closePayModal} className="btn btn-secondary" style={{ flex: 1 }}>Cancel</button>
                 <form action={() => handleMarkAsPaid(payingEmpId)} style={{ flex: 1, margin: 0 }}>
-                  <button type="submit" style={{ width: '100%', minHeight: '44px', borderRadius: '12px', background: '#2563EB', color: '#fff', fontSize: '0.95rem', fontWeight: 700, border: 'none' }}>Mark As Paid</button>
+                  <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>Mark As Paid</button>
                 </form>
               </div>
             </div>

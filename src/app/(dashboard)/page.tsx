@@ -114,7 +114,7 @@ export default async function DashboardPage() {
     { label: 'Last Month', value: hoursLastMonth.toFixed(1), unit: 'hrs', trend: '' },
   ]
 
-  const projectColors = ['#9fa7ff', '#be83fa', '#48e5d0']
+  const projectColors = ['var(--primary)', 'var(--secondary)', 'var(--tertiary)']
 
   return (
     <div className="container">

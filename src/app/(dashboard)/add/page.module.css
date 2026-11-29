@@ -1,10 +1,10 @@
 .header {
-  padding-top: calc(var(--space-12) + env(safe-area-inset-top, 0px));
+  padding-top: calc(var(--space-10) + env(safe-area-inset-top, 0px));
   margin-bottom: var(--space-6);
 }
 
 .header h1 {
-  font-size: 2rem;
+  font-size: 1.75rem;
   font-weight: 800;
   margin-bottom: var(--space-1);
 }
@@ -40,7 +40,7 @@
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-lg);
-  border: 1px solid rgba(64, 72, 93, 0.15);
+  border: 1px solid var(--outline-variant);
   background: var(--surface-container-high);
   color: var(--on-surface-variant);
   font-family: var(--font-body);
@@ -53,11 +53,11 @@
 
 .projectOption:hover {
   background: var(--surface-container-highest);
-  border-color: var(--outline-variant);
+  border-color: var(--outline);
 }
 
 .projectSelected {
-  background: rgba(159, 167, 255, 0.12);
+  background: rgba(129, 140, 248, 0.1);
   border-color: var(--primary);
   color: var(--primary);
 }
@@ -102,7 +102,7 @@
   border: 1px solid var(--outline-variant);
   background: transparent;
   color: var(--on-surface-variant);
-  font-family: var(--font-headline);
+  font-family: var(--font-heading);
   font-size: 0.875rem;
   font-weight: 700;
   cursor: pointer;
@@ -116,7 +116,7 @@
 }
 
 .durationActive {
-  background: rgba(159, 167, 255, 0.15);
+  background: rgba(129, 140, 248, 0.12);
   border-color: var(--primary);
   color: var(--primary);
 }
@@ -129,7 +129,7 @@
 .submitBtn {
   width: 100%;
   font-size: 1rem;
-  min-height: 3.5rem;
+  min-height: 3.25rem;
 }
 
 .submitBtn:disabled {

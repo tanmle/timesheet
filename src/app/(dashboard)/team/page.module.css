@@ -1,5 +1,5 @@
 .header {
-  padding-top: calc(var(--space-12) + env(safe-area-inset-top, 0px));
+  padding-top: calc(var(--space-10) + env(safe-area-inset-top, 0px));
   margin-bottom: var(--space-6);
 }
 
@@ -11,7 +11,7 @@
 }
 
 .header h1 {
-  font-size: 2rem;
+  font-size: 1.75rem;
   font-weight: 800;
   margin-bottom: var(--space-1);
 }
@@ -72,15 +72,15 @@
 }
 
 .avatar {
-  width: 52px;
-  height: 52px;
+  width: 48px;
+  height: 48px;
   border-radius: var(--radius-full);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--font-headline);
+  font-family: var(--font-heading);
   font-weight: 800;
-  font-size: 1rem;
+  font-size: 0.9375rem;
   color: white;
   flex-shrink: 0;
   letter-spacing: -0.02em;
@@ -117,8 +117,9 @@
   gap: var(--space-3);
   margin-bottom: var(--space-5);
   padding: var(--space-4);
-  background: var(--surface-container-low);
+  background: var(--surface-container);
   border-radius: var(--radius-lg);
+  border: 1px solid rgba(148, 163, 184, 0.04);
 }
 
 .detailItem {
@@ -128,22 +129,25 @@
 }
 
 .detailLabel {
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--outline);
+  font-weight: 500;
 }
 
 .detailRate {
-  font-family: var(--font-headline);
+  font-family: var(--font-heading);
   font-size: 1rem;
   font-weight: 800;
   color: var(--primary);
+  font-variant-numeric: tabular-nums;
 }
 
 .detailValue {
-  font-family: var(--font-headline);
+  font-family: var(--font-heading);
   font-size: 0.9375rem;
   font-weight: 700;
   color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
 }
 
 .deptBadge {
@@ -157,7 +161,7 @@
   align-items: center;
   justify-content: space-between;
   padding-top: var(--space-4);
-  border-top: 1px solid rgba(64, 72, 93, 0.12);
+  border-top: 1px solid rgba(148, 163, 184, 0.06);
 }
 
 .footerLabel {
@@ -185,39 +189,37 @@
 .toggle {
   all: unset;
   box-sizing: border-box;
-  width: 48px;
-  height: 24px;
+  width: 44px;
+  height: 22px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--surface-container-highest);
+  border: 1px solid var(--outline-variant);
   padding: 2px;
   cursor: pointer;
   position: relative;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all var(--transition-normal);
   display: flex;
   align-items: center;
 }
 
 .toggleOn {
-  background: rgba(159, 167, 255, 0.2);
-  border-color: rgba(159, 167, 255, 0.4);
-  box-shadow: 0 0 10px rgba(159, 167, 255, 0.1);
+  background: rgba(129, 140, 248, 0.2);
+  border-color: rgba(129, 140, 248, 0.4);
 }
 
 .toggleKnob {
   display: block;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: var(--outline);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  transition: all var(--transition-normal);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .toggleOn .toggleKnob {
-  transform: translateX(24px);
+  transform: translateX(22px);
   background: var(--primary);
-  box-shadow: 0 0 8px var(--primary);
 }
 
 /* Empty State */
@@ -249,14 +251,14 @@
   align-items: flex-end;
   justify-content: center;
   padding: var(--space-4);
-  animation: fadeIn 0.2s ease-out;
+  animation: fadeIn 0.15s ease-out;
 }
 
 .modal {
   width: 100%;
   max-width: 430px;
   border-radius: var(--radius-xl) var(--radius-xl) var(--radius-lg) var(--radius-lg) !important;
-  animation: slideUp 0.3s ease-out;
+  animation: slideUp 0.25s ease-out;
   max-height: 85dvh;
   overflow-y: auto;
 }
@@ -302,6 +304,6 @@
 }
 
 @keyframes slideUp {
-  from { opacity: 0; transform: translateY(40px); }
+  from { opacity: 0; transform: translateY(32px); }
   to { opacity: 1; transform: translateY(0); }
 }

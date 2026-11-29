@@ -1,5 +1,5 @@
 .header {
-  padding-top: calc(var(--space-12) + env(safe-area-inset-top, 0px));
+  padding-top: calc(var(--space-10) + env(safe-area-inset-top, 0px));
   margin-bottom: var(--space-6);
 }
 
@@ -10,7 +10,7 @@
 }
 
 .header h1 {
-  font-size: 2rem;
+  font-size: 1.75rem;
   font-weight: 800;
   margin-bottom: var(--space-1);
 }
@@ -90,7 +90,7 @@
 
 .cardColor {
   width: 32px;
-  height: 4px;
+  height: 3px;
   border-radius: var(--radius-full);
 }
 
@@ -119,10 +119,11 @@
 }
 
 .cardStatValue {
-  font-family: var(--font-headline);
+  font-family: var(--font-heading);
   font-size: 0.9375rem;
   font-weight: 800;
   color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
 }
 
 .cardStatLabel {
@@ -145,8 +146,9 @@
 }
 
 .cardProgressPercent {
-  font-family: var(--font-headline);
+  font-family: var(--font-heading);
   font-size: 0.8125rem;
   font-weight: 700;
   color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
 }

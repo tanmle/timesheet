@@ -24,8 +24,8 @@
 }
 
 .step.completed {
-  background: rgba(72, 229, 208, 0.12);
-  color: #48e5d0;
+  background: rgba(34, 197, 94, 0.1);
+  color: var(--tertiary);
 }
 
 .stepNumber {
@@ -46,8 +46,8 @@
 }
 
 .step.completed .stepNumber {
-  background: #48e5d0;
-  color: #0a0e1a;
+  background: var(--tertiary);
+  color: var(--on-tertiary);
 }
 
 /* ── Upload Area ── */
@@ -448,8 +448,8 @@
   gap: var(--space-2);
   padding: 6px 14px;
   border-radius: var(--radius-full);
-  background: rgba(72, 229, 208, 0.1);
-  color: #48e5d0;
+  background: rgba(34, 197, 94, 0.1);
+  color: var(--tertiary);
   font-weight: 700;
   font-size: 0.9rem;
 }
@@ -461,8 +461,8 @@
   gap: var(--space-2);
   padding: 6px 14px;
   border-radius: var(--radius-full);
-  background: rgba(72, 229, 208, 0.1);
-  color: #48e5d0;
+  background: rgba(34, 197, 94, 0.1);
+  color: var(--tertiary);
   font-size: 0.8rem;
   font-weight: 600;
 }

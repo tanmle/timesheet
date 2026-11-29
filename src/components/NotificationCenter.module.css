@@ -1,6 +1,6 @@
 .bellBtn {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(148, 163, 184, 0.06);
+  border: 1px solid var(--outline-variant);
   border-radius: var(--radius-full);
   width: 40px;
   height: 40px;
@@ -9,41 +9,40 @@
   justify-content: center;
   color: var(--on-surface-variant);
   cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all var(--transition-normal);
   position: relative;
 }
 
 .bellBtn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(148, 163, 184, 0.1);
   color: var(--primary);
-  border-color: rgba(159, 167, 255, 0.3);
-  transform: translateY(-1px);
+  border-color: rgba(129, 140, 248, 0.3);
 }
 
 .badge {
   position: absolute;
   top: 6px;
   right: 6px;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   background: var(--error);
   color: white;
   border-radius: 50%;
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid #060e20;
+  border: 2px solid var(--surface);
 }
 
 /* Full-screen backdrop scrim */
 .scrim {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(0, 0, 0, 0.5);
   z-index: 9998;
-  animation: fadeIn 0.2s ease-out;
+  animation: fadeIn 0.15s ease-out;
 }
 
 @keyframes fadeIn {
@@ -63,27 +62,26 @@
   flex-direction: column;
   overflow: hidden;
   box-sizing: border-box;
-  animation: slideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-  background: rgba(9, 19, 40, 0.98);
-  backdrop-filter: blur(40px);
-  -webkit-backdrop-filter: blur(40px);
-  border: 1px solid rgba(99, 102, 241, 0.2);
+  animation: slideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  background: rgba(15, 23, 42, 0.98);
+  backdrop-filter: blur(32px);
+  -webkit-backdrop-filter: blur(32px);
+  border: 1px solid rgba(148, 163, 184, 0.1);
   border-radius: var(--radius-xl);
-  box-shadow: 0 16px 64px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(99, 102, 241, 0.1);
+  box-shadow: 0 16px 64px rgba(0, 0, 0, 0.6);
 }
 
 @keyframes slideIn {
-  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .header {
   padding: 14px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.06);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: rgba(255, 255, 255, 0.02);
   box-sizing: border-box;
 }
 
@@ -96,7 +94,7 @@
 
 .unreadBadge {
   font-size: 0.7rem;
-  background: rgba(99, 102, 241, 0.2);
+  background: rgba(129, 140, 248, 0.15);
   color: var(--primary);
   padding: 2px 8px;
   border-radius: var(--radius-full);
@@ -112,20 +110,20 @@
   cursor: pointer;
   padding: 4px 8px;
   border-radius: var(--radius-sm);
-  transition: all 0.2s ease;
+  transition: all var(--transition-fast);
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
 .markAllBtn:hover {
-  background: rgba(99, 102, 241, 0.15);
+  background: rgba(129, 140, 248, 0.12);
   color: #fff;
 }
 
 .list {
   overflow-y: auto;
-  overflow-x: hidden; /* Strictly prevent horizontal scroll bar */
+  overflow-x: hidden;
   flex: 1;
   box-sizing: border-box;
   overscroll-behavior: contain;
@@ -148,8 +146,8 @@
   align-items: flex-start;
   gap: 12px;
   cursor: pointer;
-  transition: background 0.15s ease;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  transition: background var(--transition-fast);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.04);
   width: 100%;
   box-sizing: border-box;
   text-align: left;
@@ -162,11 +160,11 @@
 }
 
 .item:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(148, 163, 184, 0.04);
 }
 
 .unread {
-  background: rgba(99, 102, 241, 0.07);
+  background: rgba(129, 140, 248, 0.05);
 }
 
 .icon {
@@ -178,7 +176,7 @@
 
 .content {
   flex: 1;
-  min-width: 0; /* Ensures proper text wrapping inside flex container */
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -188,7 +186,7 @@
 .title {
   font-size: 0.8125rem;
   font-weight: 700;
-  color: #fff;
+  color: var(--on-surface);
   margin: 0;
   word-break: break-word;
   overflow-wrap: break-word;
@@ -211,7 +209,7 @@
 .actionLink {
   margin-top: 4px;
   font-size: 0.7rem;
-  color: #60a5fa;
+  color: var(--primary);
   text-decoration: none;
   font-weight: 600;
   display: inline-flex;
@@ -222,30 +220,29 @@
 
 .actionLink:hover {
   text-decoration: underline;
-  color: #93c5fd;
+  color: var(--primary-fixed);
 }
 
 .time {
   font-size: 0.65rem;
-  color: rgba(255, 255, 255, 0.35);
+  color: rgba(148, 163, 184, 0.4);
   margin-top: 2px;
 }
 
 .unreadDot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   background: var(--primary);
   border-radius: 50%;
   flex-shrink: 0;
   margin-top: 6px;
-  box-shadow: 0 0 8px var(--primary);
+  box-shadow: 0 0 6px var(--primary);
 }
 
 .footer {
   padding: 10px 16px;
   text-align: center;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(255, 255, 255, 0.02);
+  border-top: 1px solid rgba(148, 163, 184, 0.06);
   box-sizing: border-box;
 }
 
@@ -255,7 +252,7 @@
   font-weight: 600;
   color: var(--on-surface-variant);
   cursor: pointer;
-  transition: color 0.15s ease;
+  transition: color var(--transition-fast);
 }
 
 .footer button:hover {
