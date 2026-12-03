@@ -58,22 +58,48 @@ export async function generateCVPdf(data: CVData): Promise<jsPDF> {
   const marginTop = 16
   const marginBottom = 16
   const contentWidth = pageWidth - marginX * 2 // 178mm
-  const isModern = data.theme?.layout === 'modern'
-  const titleColWidth = isModern ? 0 : 38 // left column for section headers in classic mode
-  const rightColX = isModern ? marginX : marginX + titleColWidth + 2
-  const rightColWidth = isModern ? contentWidth : contentWidth - titleColWidth - 2
+  const layout = data.theme?.layout || 'classic'
+  const isModern = layout === 'modern'
+  const isAtsTech = layout === 'ats-tech'
+  const isEditorial = layout === 'editorial'
+  const isSidebar = layout === 'sidebar'
+  const isSingleColExp = isAtsTech || isEditorial || isSidebar
+
+  const sidebarW = 64
+  const rightColX = isSidebar ? sidebarW + 8 : isModern || isAtsTech || isEditorial ? marginX : marginX + 40
+  const rightColWidth = isSidebar
+    ? pageWidth - sidebarW - 8 - marginX
+    : isModern || isAtsTech || isEditorial
+      ? contentWidth
+      : contentWidth - 40
+  const titleColWidth = 38
 
   // Standard sub-columns in Experience:
   const periodX = rightColX
-  const periodWidth = 30
-  const detailX = rightColX + periodWidth + 2
-  const detailWidth = rightColWidth - periodWidth - 2
+  const periodWidth = isSingleColExp ? 0 : 30
+  const detailX = isSingleColExp ? rightColX : rightColX + periodWidth + 2
+  const detailWidth = isSingleColExp ? rightColWidth : rightColWidth - periodWidth - 2
 
   let y = marginTop
+
+  // ── Colors ──
+  const COLOR_NAVY = hexToRgbTuple(data.theme?.accentColor) // primary header color
+  const COLOR_DARK = [15, 23, 42] as const // #0F172A - dark heading
+  const COLOR_BODY = [51, 65, 85] as const // #334155 - clean readable text
+  const COLOR_MUTED = [94, 132, 184] as const // #5E84B8 - soft steel-blue dates
+
+  const drawSidebarBg = () => {
+    if (!isSidebar) return
+    doc.setFillColor(...COLOR_NAVY)
+    doc.rect(0, 0, sidebarW, pageHeight, 'F')
+  }
+
+  drawSidebarBg()
 
   const checkPageBreak = (neededHeight: number) => {
     if (y + neededHeight > pageHeight - marginBottom) {
       doc.addPage()
+      drawSidebarBg()
       y = marginTop
       return true
     }
@@ -87,28 +113,41 @@ export async function generateCVPdf(data: CVData): Promise<jsPDF> {
   const mutedSize = bodySize - 0.6
   const lineH = density === 'compact' ? 3.8 : density === 'relaxed' ? 4.4 : 4.05
 
-  // ── Colors ──
-  const COLOR_NAVY = hexToRgbTuple(data.theme?.accentColor) // primary header color
-  const COLOR_DARK = [15, 23, 42] as const // #0F172A - dark heading
-  const COLOR_BODY = [51, 65, 85] as const // #334155 - clean readable text
-  const COLOR_MUTED = [94, 132, 184] as const // #5E84B8 - soft steel-blue dates
-
   // ── 1. Header ──
-  doc.setFontSize(22)
-  doc.setFont(FONT, 'bold')
-  doc.setTextColor(...COLOR_NAVY)
-  doc.text(data.fullName || 'Your Full Name', marginX, y + 6)
-  y += 12
+  if (isSidebar) {
+    // Render Left Sidebar Content
+    let sy = 18
+    const sMarginX = 7
+    const sWidth = sidebarW - sMarginX * 2
 
-  doc.setFontSize(12)
-  doc.setFont(FONT, 'bold')
-  doc.setTextColor(...COLOR_BODY)
-  doc.text(data.jobTitle || 'Professional Title', marginX, y)
-  y += 5.5
+    doc.setFontSize(17)
+    doc.setFont(FONT, 'bold')
+    doc.setTextColor(255, 255, 255)
+    const nameL = doc.splitTextToSize(data.fullName || 'Your Full Name', sWidth)
+    doc.text(nameL, sMarginX, sy)
+    sy += nameL.length * 6.5
 
-  // Modern mode: compact contact bar right below jobTitle
-  if (isModern) {
-    const chips = [
+    doc.setFontSize(9)
+    doc.setFont(FONT, 'normal')
+    doc.setTextColor(226, 232, 240)
+    const roleL = doc.splitTextToSize(data.jobTitle || 'Professional Title', sWidth)
+    doc.text(roleL, sMarginX, sy)
+    sy += roleL.length * 4 + 3
+
+    doc.setDrawColor(255, 255, 255)
+    doc.setLineWidth(0.25)
+    doc.line(sMarginX, sy, sidebarW - sMarginX, sy)
+    sy += 6
+
+    const renderSidebarHeading = (heading: string) => {
+      doc.setFontSize(8)
+      doc.setFont(FONT, 'bold')
+      doc.setTextColor(203, 213, 225)
+      doc.text(heading.toUpperCase(), sMarginX, sy)
+      sy += 4.2
+    }
+
+    const sContacts = [
       data.contact?.email,
       data.contact?.phone,
       data.contact?.address,
@@ -116,38 +155,126 @@ export async function generateCVPdf(data: CVData): Promise<jsPDF> {
       data.contact?.website,
     ].filter(Boolean) as string[]
 
-    if (chips.length > 0) {
-      doc.setFontSize(mutedSize)
+    if (sContacts.length > 0) {
+      renderSidebarHeading('Contact')
+      doc.setFontSize(8)
       doc.setFont(FONT, 'normal')
-      doc.setTextColor(...COLOR_BODY)
-      const contactBarLines = doc.splitTextToSize(chips.join('   |   '), contentWidth)
-      doc.text(contactBarLines, marginX, y)
-      y += contactBarLines.length * 4 + 1
+      doc.setTextColor(248, 250, 252)
+      sContacts.forEach((c) => {
+        const cL = doc.splitTextToSize(c, sWidth)
+        doc.text(cL, sMarginX, sy)
+        sy += cL.length * 3.5 + 1
+      })
+      sy += 4
     }
-  }
 
-  // Header Divider
-  doc.setDrawColor(...COLOR_NAVY)
-  doc.setLineWidth(0.6)
-  doc.line(marginX, y, pageWidth - marginX, y)
-  y += 8
+    if (data.skills?.primary?.length) {
+      renderSidebarHeading('Primary Skills')
+      doc.setFontSize(7.6)
+      doc.setFont(FONT, 'normal')
+      doc.setTextColor(241, 245, 249)
+      data.skills.primary.filter(Boolean).forEach((sk) => {
+        if (sy > pageHeight - 16) return
+        const skL = doc.splitTextToSize(`• ${sk}`, sWidth)
+        doc.text(skL, sMarginX, sy)
+        sy += skL.length * 3.2 + 0.8
+      })
+      sy += 3
+    }
+
+    if (data.skills?.secondary?.length && sy < pageHeight - 25) {
+      renderSidebarHeading('Secondary Skills')
+      doc.setFontSize(7.6)
+      doc.setFont(FONT, 'normal')
+      doc.setTextColor(241, 245, 249)
+      data.skills.secondary.filter(Boolean).forEach((sk) => {
+        if (sy > pageHeight - 16) return
+        const skL = doc.splitTextToSize(`• ${sk}`, sWidth)
+        doc.text(skL, sMarginX, sy)
+        sy += skL.length * 3.2 + 0.8
+      })
+      sy += 3
+    }
+
+    if (data.certifications?.length && sy < pageHeight - 20) {
+      renderSidebarHeading('Certifications')
+      doc.setFontSize(7.6)
+      doc.setFont(FONT, 'normal')
+      doc.setTextColor(241, 245, 249)
+      data.certifications.filter(Boolean).forEach((cert) => {
+        if (sy > pageHeight - 12) return
+        const cL = doc.splitTextToSize(`• ${cert}`, sWidth)
+        doc.text(cL, sMarginX, sy)
+        sy += cL.length * 3.2 + 0.8
+      })
+    }
+  } else {
+    const headerAlign = isAtsTech ? 'center' : 'left'
+    const headerX = isAtsTech ? pageWidth / 2 : marginX
+
+    doc.setFontSize(22)
+    doc.setFont(FONT, 'bold')
+    doc.setTextColor(...COLOR_NAVY)
+    doc.text(data.fullName || 'Your Full Name', headerX, y + 6, { align: headerAlign })
+    y += 12
+
+    doc.setFontSize(12)
+    doc.setFont(FONT, 'bold')
+    doc.setTextColor(...COLOR_BODY)
+    doc.text(data.jobTitle || 'Professional Title', headerX, y, { align: headerAlign })
+    y += 5.5
+
+    if (isModern || isAtsTech || isEditorial) {
+      const chips = [
+        data.contact?.email,
+        data.contact?.phone,
+        data.contact?.address,
+        data.contact?.linkedin,
+        data.contact?.website,
+      ].filter(Boolean) as string[]
+
+      if (chips.length > 0) {
+        doc.setFontSize(mutedSize)
+        doc.setFont(FONT, 'normal')
+        doc.setTextColor(...COLOR_BODY)
+        const contactBarLines = doc.splitTextToSize(chips.join('   |   '), contentWidth)
+        doc.text(contactBarLines, headerX, y, { align: headerAlign })
+        y += contactBarLines.length * 4 + 1
+      }
+    }
+
+    // Header Divider
+    doc.setDrawColor(...COLOR_NAVY)
+    doc.setLineWidth(isEditorial ? 0.4 : 0.6)
+    doc.line(marginX, y, pageWidth - marginX, y)
+    y += 8
+  }
 
   // Helper for rendering section header
   const renderSectionTitle = (title: string, startY: number) => {
-    if (isModern) {
-      // Left accent bar + full-width bottom rule
+    if (isModern || isSidebar) {
       doc.setFillColor(...COLOR_NAVY)
-      doc.rect(marginX, startY - 3.2, 1.2, 4, 'F')
+      doc.rect(rightColX, startY - 3.2, 1.2, 4, 'F')
 
       doc.setFontSize(10)
       doc.setFont(FONT, 'bold')
       doc.setTextColor(...COLOR_NAVY)
-      doc.text(title.toUpperCase(), marginX + 3.2, startY)
+      doc.text(title.toUpperCase(), rightColX + 3.2, startY)
 
       doc.setDrawColor(203, 213, 225)
       doc.setLineWidth(0.35)
-      doc.line(marginX, startY + 1.8, pageWidth - marginX, startY + 1.8)
+      doc.line(rightColX, startY + 1.8, pageWidth - marginX, startY + 1.8)
       y = startY + 6.5
+    } else if (isAtsTech || isEditorial) {
+      doc.setFontSize(10)
+      doc.setFont(FONT, 'bold')
+      doc.setTextColor(...COLOR_NAVY)
+      doc.text(title.toUpperCase(), marginX, startY)
+
+      doc.setDrawColor(...COLOR_NAVY)
+      doc.setLineWidth(isEditorial ? 0.35 : 0.45)
+      doc.line(marginX, startY + 1.6, pageWidth - marginX, startY + 1.6)
+      y = startY + 6
     } else {
       doc.setFontSize(10)
       doc.setFont(FONT, 'bold')
@@ -165,7 +292,7 @@ export async function generateCVPdf(data: CVData): Promise<jsPDF> {
   if (data.contact?.linkedin) contactLines.push({ label: 'LinkedIn:', value: data.contact.linkedin })
   if (data.contact?.website) contactLines.push({ label: 'Website:', value: data.contact.website })
 
-  if (!isModern && contactLines.length > 0) {
+  if (layout === 'classic' && contactLines.length > 0) {
     checkPageBreak(contactLines.length * 4.8 + 4)
     renderSectionTitle('CONTACT INFORMATION', y)
 
@@ -212,19 +339,32 @@ export async function generateCVPdf(data: CVData): Promise<jsPDF> {
     visibleExperiences.forEach((exp) => {
       checkPageBreak(16)
 
-      // Period (Left sub-column)
-      doc.setFontSize(mutedSize)
-      doc.setFont(FONT, 'bold')
-      doc.setTextColor(...COLOR_MUTED)
-      const periodLines = doc.splitTextToSize(exp.period || '', periodWidth - 2)
-      doc.text(periodLines, periodX, y)
+      if (isSingleColExp) {
+        doc.setFontSize(roleSize)
+        doc.setFont(FONT, 'bold')
+        doc.setTextColor(...COLOR_DARK)
+        doc.text(exp.role || 'Role', detailX, y)
 
-      // Role (Bold)
-      doc.setFontSize(roleSize)
-      doc.setFont(FONT, 'bold')
-      doc.setTextColor(...COLOR_DARK)
-      doc.text(exp.role || 'Role', detailX, y)
-      y += 4.5
+        doc.setFontSize(mutedSize)
+        doc.setFont(FONT, 'bold')
+        doc.setTextColor(...COLOR_MUTED)
+        doc.text(exp.period || '', pageWidth - marginX, y, { align: 'right' })
+        y += 4.5
+      } else {
+        // Period (Left sub-column)
+        doc.setFontSize(mutedSize)
+        doc.setFont(FONT, 'bold')
+        doc.setTextColor(...COLOR_MUTED)
+        const periodLines = doc.splitTextToSize(exp.period || '', periodWidth - 2)
+        doc.text(periodLines, periodX, y)
+
+        // Role (Bold)
+        doc.setFontSize(roleSize)
+        doc.setFont(FONT, 'bold')
+        doc.setTextColor(...COLOR_DARK)
+        doc.text(exp.role || 'Role', detailX, y)
+        y += 4.5
+      }
 
       // Company
       doc.setFontSize(bodySize)
@@ -406,16 +546,29 @@ export async function generateCVPdf(data: CVData): Promise<jsPDF> {
     data.educations.forEach((edu) => {
       checkPageBreak(10)
 
-      doc.setFontSize(mutedSize)
-      doc.setFont(FONT, 'bold')
-      doc.setTextColor(...COLOR_MUTED)
-      doc.text(edu.period || '', periodX, y)
+      if (isSingleColExp) {
+        doc.setFontSize(roleSize)
+        doc.setFont(FONT, 'bold')
+        doc.setTextColor(...COLOR_DARK)
+        doc.text(edu.degree || '', detailX, y)
 
-      doc.setFontSize(roleSize)
-      doc.setFont(FONT, 'bold')
-      doc.setTextColor(...COLOR_DARK)
-      doc.text(edu.degree || '', detailX, y)
-      y += 4.5
+        doc.setFontSize(mutedSize)
+        doc.setFont(FONT, 'bold')
+        doc.setTextColor(...COLOR_MUTED)
+        doc.text(edu.period || '', pageWidth - marginX, y, { align: 'right' })
+        y += 4.5
+      } else {
+        doc.setFontSize(mutedSize)
+        doc.setFont(FONT, 'bold')
+        doc.setTextColor(...COLOR_MUTED)
+        doc.text(edu.period || '', periodX, y)
+
+        doc.setFontSize(roleSize)
+        doc.setFont(FONT, 'bold')
+        doc.setTextColor(...COLOR_DARK)
+        doc.text(edu.degree || '', detailX, y)
+        y += 4.5
+      }
 
       doc.setFontSize(bodySize)
       doc.setFont(FONT, 'normal')
@@ -430,7 +583,7 @@ export async function generateCVPdf(data: CVData): Promise<jsPDF> {
   const hasPrimary = data.skills?.primary && data.skills.primary.length > 0
   const hasSecondary = data.skills?.secondary && data.skills.secondary.length > 0
 
-  if (hasPrimary || hasSecondary) {
+  if (!isSidebar && (hasPrimary || hasSecondary)) {
     checkPageBreak(20)
     renderSectionTitle('ACHIEVEMENTS', y)
 
@@ -493,7 +646,7 @@ export async function generateCVPdf(data: CVData): Promise<jsPDF> {
   }
 
   // ── 7. Certifications & Courses ──
-  if (data.certifications && data.certifications.length > 0) {
+  if (!isSidebar && data.certifications && data.certifications.length > 0) {
     checkPageBreak(16)
     renderSectionTitle('CERTIFICATIONS & COURSES', y)
 

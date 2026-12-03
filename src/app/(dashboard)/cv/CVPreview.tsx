@@ -37,7 +37,21 @@ export default function CVPreview({
 
   const visibleExperiences = experiences.filter((e) => !e.hidden)
   const accentColor = theme?.accentColor || '#1b4978'
-  const isModern = theme?.layout === 'modern'
+  const layout = theme?.layout || 'classic'
+  const isModern = layout === 'modern'
+  const isAtsOrEditorial = layout === 'ats-tech' || layout === 'editorial'
+  const isSidebar = layout === 'sidebar'
+  const isSingleColExp = isAtsOrEditorial || isSidebar
+  const layoutClass =
+    layout === 'modern'
+      ? styles.layoutModern
+      : layout === 'ats-tech'
+        ? styles.layoutAtsTech
+        : layout === 'sidebar'
+          ? styles.layoutSidebar
+          : layout === 'editorial'
+            ? styles.layoutEditorial
+            : ''
   const densityClass =
     theme?.density === 'compact'
       ? styles.densityCompact
@@ -63,6 +77,14 @@ export default function CVPreview({
       return (
         <section className={styles.modernSection}>
           <div className={styles.modernSectionTitle}>{title}</div>
+          <div>{children}</div>
+        </section>
+      )
+    }
+    if (isAtsOrEditorial || isSidebar) {
+      return (
+        <section className={styles.modernSection}>
+          <div className={isSidebar ? styles.modernSectionTitle : styles.atsSectionTitle}>{title}</div>
           <div>{children}</div>
         </section>
       )
@@ -145,7 +167,7 @@ export default function CVPreview({
       <div className={styles.previewContainer} ref={containerRef}>
         <article
           ref={paperRef}
-          className={`${styles.cvPaper} ${densityClass} ${isModern ? styles.layoutModern : ''}`}
+          className={`${styles.cvPaper} ${densityClass} ${layoutClass}`}
           id="cv-printable-area"
           style={{
             ['--cv-accent' as string]: accentColor,
@@ -163,11 +185,134 @@ export default function CVPreview({
                 <span className={styles.pageBreakBadge}>Page {idx + 2}</span>
               </div>
             ))}
+          {/* Sidebar Layout (32% Left + 68% Right) */}
+          {isSidebar ? (
+            <>
+              <aside className={styles.sidebarLeft}>
+                <h1 className={styles.sidebarName}>{fullName || 'Your Full Name'}</h1>
+                <div className={styles.sidebarRole}>{jobTitle || 'Your Professional Title'}</div>
+
+                <div className={styles.sidebarSecTitle}>Contact</div>
+                {contact.email && <div className={styles.sidebarItem}>{contact.email}</div>}
+                {contact.phone && <div className={styles.sidebarItem}>{contact.phone}</div>}
+                {contact.address && <div className={styles.sidebarItem}>{contact.address}</div>}
+                {contact.linkedin && <div className={styles.sidebarItem}>{contact.linkedin}</div>}
+                {contact.website && <div className={styles.sidebarItem}>{contact.website}</div>}
+
+                {skills.primary && skills.primary.length > 0 && (
+                  <>
+                    <div className={styles.sidebarSecTitle}>Primary Skills</div>
+                    <ul className={styles.sidebarList}>
+                      {skills.primary.filter(Boolean).map((sk, i) => (
+                        <li key={i}>{sk}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+
+                {skills.secondary && skills.secondary.length > 0 && (
+                  <>
+                    <div className={styles.sidebarSecTitle}>Secondary Skills</div>
+                    <ul className={styles.sidebarList}>
+                      {skills.secondary.filter(Boolean).map((sk, i) => (
+                        <li key={i}>{sk}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+
+                {certifications && certifications.length > 0 && (
+                  <>
+                    <div className={styles.sidebarSecTitle}>Certifications</div>
+                    <ul className={styles.sidebarList}>
+                      {certifications.filter(Boolean).map((c, i) => (
+                        <li key={i}>{c}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </aside>
+
+              <div className={styles.sidebarRight}>
+                {objective && renderSection('OBJECTIVE', <p className={styles.objectiveText}>{objective}</p>)}
+
+                {visibleExperiences.length > 0 &&
+                  renderSection(
+                    'EXPERIENCE',
+                    <div className={styles.experienceList}>
+                      {visibleExperiences.map((exp) => {
+                        const visibleSubProjects = (exp.subProjects || []).filter((sp) => !sp.hidden)
+                        return (
+                          <div
+                            key={exp.id}
+                            className={`${styles.experienceItem} ${onSelectExperience ? styles.clickableExp : ''}`}
+                            onClick={() => onSelectExperience?.(exp.id)}
+                          >
+                            <div className={styles.atsExpTop}>
+                              <div className={styles.expRole}>{exp.role}</div>
+                              <div className={styles.atsExpPeriod}>{exp.period}</div>
+                            </div>
+                            <div className={styles.expCompany}>{exp.company}</div>
+                            {exp.highlights && exp.highlights.length > 0 && (
+                              <ul className={styles.bulletList}>
+                                {exp.highlights.filter(Boolean).map((hl, i) => (
+                                  <li key={i} className={styles.bulletItem}>{hl}</li>
+                                ))}
+                              </ul>
+                            )}
+                            {visibleSubProjects.length > 0 && (
+                              <div style={{ marginTop: '10px' }}>
+                                <div className={styles.subProjectsLabel}>Client Projects &amp; Engagements:</div>
+                                <div className={styles.subProjectsContainer}>
+                                  {visibleSubProjects.map((sp) => (
+                                    <div key={sp.id} className={styles.subProjectItem}>
+                                      <div className={styles.subProjectTitle}>
+                                        <strong>{sp.clientOrProject}</strong>
+                                        {sp.role && <span className={styles.subProjectRole}> — {sp.role}</span>}
+                                        {sp.period && <span className={styles.subProjectPeriod}> ({sp.period})</span>}
+                                      </div>
+                                      {sp.highlights && sp.highlights.length > 0 && (
+                                        <ul className={styles.bulletList}>
+                                          {sp.highlights.filter(Boolean).map((hl, idx) => (
+                                            <li key={idx} className={styles.bulletItem}>{hl}</li>
+                                          ))}
+                                        </ul>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+
+                {educations.length > 0 &&
+                  renderSection(
+                    'EDUCATION',
+                    <div className={styles.educationList}>
+                      {educations.map((edu) => (
+                        <div key={edu.id} className={styles.educationItem}>
+                          <div className={styles.atsExpTop}>
+                            <div className={styles.eduDegree}>{edu.degree}</div>
+                            <div className={styles.atsExpPeriod}>{edu.period}</div>
+                          </div>
+                          <div className={styles.eduSchool}>{edu.school}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+              </div>
+            </>
+          ) : (
+          <>
         {/* Header */}
         <header className={styles.header}>
           <h1 className={styles.fullName}>{fullName || 'Your Full Name'}</h1>
           <div className={styles.jobTitle}>{jobTitle || 'Your Professional Title'}</div>
-          {isModern && (
+          {(isModern || isAtsOrEditorial) && (
             <div className={styles.contactBar}>
               {contact.email && (
                 <span className={styles.contactChip}>
@@ -221,7 +366,7 @@ export default function CVPreview({
         </header>
 
         {/* Contact Information (Classic mode only) */}
-        {!isModern && (
+        {layout === 'classic' && (
         <div className={styles.sectionRow}>
           <div className={styles.sectionTitle}>CONTACT INFORMATION</div>
           <div className={styles.sectionContent}>
@@ -278,12 +423,22 @@ export default function CVPreview({
                     onClick={() => onSelectExperience?.(exp.id)}
                     title={onSelectExperience ? 'Click to edit in Editor' : undefined}
                   >
-                    <div className={styles.expPeriod}>{exp.period}</div>
+                    {!isSingleColExp && <div className={styles.expPeriod}>{exp.period}</div>}
                     <div className={styles.expDetails}>
-                      <div className={styles.expHeader}>
-                        <div className={styles.expRole}>{exp.role}</div>
-                        <div className={styles.expCompany}>{exp.company}</div>
-                      </div>
+                      {isSingleColExp ? (
+                        <>
+                          <div className={styles.atsExpTop}>
+                            <div className={styles.expRole}>{exp.role}</div>
+                            <div className={styles.atsExpPeriod}>{exp.period}</div>
+                          </div>
+                          <div className={styles.expCompany}>{exp.company}</div>
+                        </>
+                      ) : (
+                        <div className={styles.expHeader}>
+                          <div className={styles.expRole}>{exp.role}</div>
+                          <div className={styles.expCompany}>{exp.company}</div>
+                        </div>
+                      )}
 
                       {exp.highlights && exp.highlights.length > 0 && (
                         <ul className={styles.bulletList}>
@@ -400,11 +555,23 @@ export default function CVPreview({
             <div className={styles.educationList}>
               {educations.map((edu) => (
                 <div key={edu.id} className={styles.educationItem}>
-                  <div className={styles.eduPeriod}>{edu.period}</div>
-                  <div className={styles.eduDetails}>
-                    <div className={styles.eduDegree}>{edu.degree}</div>
-                    <div className={styles.eduSchool}>{edu.school}</div>
-                  </div>
+                  {isSingleColExp ? (
+                    <div className={styles.eduDetails}>
+                      <div className={styles.atsExpTop}>
+                        <div className={styles.eduDegree}>{edu.degree}</div>
+                        <div className={styles.atsExpPeriod}>{edu.period}</div>
+                      </div>
+                      <div className={styles.eduSchool}>{edu.school}</div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className={styles.eduPeriod}>{edu.period}</div>
+                      <div className={styles.eduDetails}>
+                        <div className={styles.eduDegree}>{edu.degree}</div>
+                        <div className={styles.eduSchool}>{edu.school}</div>
+                      </div>
+                    </>
+                  )}
                 </div>
               ))}
             </div>
@@ -455,6 +622,8 @@ export default function CVPreview({
                 </li>
               ))}
             </ul>
+          )}
+          </>
           )}
       </article>
       </div>

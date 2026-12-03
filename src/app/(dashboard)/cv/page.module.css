@@ -506,3 +506,61 @@
   color: #fbbf24;
   border: 1px solid rgba(245, 158, 11, 0.35);
 }
+
+/* Visual Theme Picker */
+.themePickerGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.themeCard {
+  text-align: left;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--on-surface);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.themeCard:hover {
+  border-color: rgba(129, 140, 248, 0.45);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.themeCardActive {
+  border-color: var(--primary);
+  background: rgba(99, 102, 241, 0.14);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.themeWireframe {
+  width: 100%;
+  height: 46px;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+}
+
+.themeCardName {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--on-surface);
+  line-height: 1.2;
+}
+
+.themeCardBadge {
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: var(--primary);
+}

@@ -44,10 +44,12 @@ export type CVSkills = {
   secondary: string[]
 }
 
+export type CVLayoutId = 'classic' | 'ats-tech' | 'sidebar' | 'modern' | 'editorial'
+
 export type CVTheme = {
   accentColor?: string
   density?: 'compact' | 'standard' | 'relaxed'
-  layout?: 'modern' | 'classic'
+  layout?: CVLayoutId
 }
 
 export type CVData = {
