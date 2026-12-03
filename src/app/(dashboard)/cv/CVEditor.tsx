@@ -5,6 +5,7 @@ import styles from './page.module.css'
 import { CVData, CVExperience, CVEducation, CVSubProject } from './types'
 
 const ACCENT_PRESETS = [
+  { label: 'Corporate Blue', color: '#1b4978' },
   { label: 'Navy', color: '#1b365d' },
   { label: 'Charcoal', color: '#0f172a' },
   { label: 'Emerald', color: '#065f46' },
@@ -184,9 +185,9 @@ export default function CVEditor({
     })
   }
 
-  const currentAccent = data.theme?.accentColor || '#1b365d'
+  const currentAccent = data.theme?.accentColor || '#1b4978'
   const currentDensity = data.theme?.density || 'standard'
-  const currentLayout = data.theme?.layout || 'modern'
+  const currentLayout = data.theme?.layout || 'classic'
 
   return (
     <div className={styles.editorWrap}>

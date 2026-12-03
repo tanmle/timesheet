@@ -225,10 +225,10 @@ export default function CVClient({ initialCVs }: CVClientProps) {
   }
 
   // 2. Separate PDF Export function: Tải file PDF trực tiếp về máy
-  const handleDownloadPDF = () => {
+  const handleDownloadPDF = async () => {
     try {
       setIsExportingPdf(true)
-      downloadCVPdf(cvData, cvTitle)
+      await downloadCVPdf(cvData, cvTitle)
       toast.success('CV PDF downloaded successfully!')
     } catch (err: any) {
       console.error('PDF generation error:', err)
