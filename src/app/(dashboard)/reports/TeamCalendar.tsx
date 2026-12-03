@@ -14,6 +14,11 @@ type CalendarEntry = {
 
 interface TeamCalendarProps {
   isAdmin: boolean
+  month?: number
+  year?: number
+  entries?: CalendarEntry[]
+  loading?: boolean
+  onMonthChange?: (month0Indexed: number, year: number) => void
 }
 
 const MONTH_NAMES = [
@@ -49,20 +54,36 @@ function formatYMD(d: Date): string {
   return `${y}-${m}-${day}`
 }
 
-export default function TeamCalendar({ isAdmin }: TeamCalendarProps) {
+export default function TeamCalendar({
+  isAdmin,
+  month: controlledMonth,
+  year: controlledYear,
+  entries: controlledEntries,
+  loading: controlledLoading,
+  onMonthChange,
+}: TeamCalendarProps) {
   const now = new Date()
-  const [month, setMonth] = useState(now.getMonth())
-  const [year, setYear] = useState(now.getFullYear())
-  const [entries, setEntries] = useState<CalendarEntry[]>([])
-  const [loading, setLoading] = useState(true)
+  const [localMonth, setLocalMonth] = useState(now.getMonth())
+  const [localYear, setLocalYear] = useState(now.getFullYear())
+  const [fetchedEntries, setFetchedEntries] = useState<CalendarEntry[]>([])
+  const [localLoading, setLocalLoading] = useState(true)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
   const supabase = useMemo(() => createClient(), [])
 
-  // Fetch entries for the displayed month
+  const month = controlledMonth ?? localMonth
+  const year = controlledYear ?? localYear
+  const isControlledEntries = controlledEntries !== undefined
+  const entries = isControlledEntries ? controlledEntries : fetchedEntries
+  const loading = isControlledEntries ? (controlledLoading ?? false) : localLoading
+
+  // Fetch entries only when parent doesn't supply them (e.g. All Months / Life Time)
   useEffect(() => {
+    setSelectedDate(null)
+    if (isControlledEntries) return
+
     const fetchEntries = async () => {
-      setLoading(true)
+      setLocalLoading(true)
       const firstDate = `${year}-${String(month + 1).padStart(2, '0')}-01`
       const lastDay = new Date(year, month + 1, 0).getDate()
       const lastDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
@@ -83,13 +104,12 @@ export default function TeamCalendar({ isAdmin }: TeamCalendarProps) {
       }
 
       const { data } = await query
-      setEntries((data as CalendarEntry[]) || [])
-      setLoading(false)
+      setFetchedEntries((data as CalendarEntry[]) || [])
+      setLocalLoading(false)
     }
 
     fetchEntries()
-    setSelectedDate(null)
-  }, [month, year, isAdmin])
+  }, [month, year, isAdmin, isControlledEntries, supabase])
 
   // Close popover on outside click
   useEffect(() => {
@@ -150,13 +170,17 @@ export default function TeamCalendar({ isAdmin }: TeamCalendarProps) {
   for (let d = 1; d <= daysInMonth; d++) days.push(d)
 
   const handlePrev = () => {
-    if (month === 0) { setMonth(11); setYear(year - 1) }
-    else setMonth(month - 1)
+    const nextMonth = month === 0 ? 11 : month - 1
+    const nextYear = month === 0 ? year - 1 : year
+    if (onMonthChange) onMonthChange(nextMonth, nextYear)
+    else { setLocalMonth(nextMonth); setLocalYear(nextYear) }
   }
 
   const handleNext = () => {
-    if (month === 11) { setMonth(0); setYear(year + 1) }
-    else setMonth(month + 1)
+    const nextMonth = month === 11 ? 0 : month + 1
+    const nextYear = month === 11 ? year + 1 : year
+    if (onMonthChange) onMonthChange(nextMonth, nextYear)
+    else { setLocalMonth(nextMonth); setLocalYear(nextYear) }
   }
 
   // Total hours this month

@@ -4,6 +4,7 @@ import { createAdminClient } from '@/utils/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import { createNotification } from '@/utils/notifications'
 import { requireAuth } from '@/utils/auth'
+import { formatPeriodFromDates } from '@/utils/payroll'
 
 export async function toggleEntryPaidStatus(entryId: string, currentlyPaid: boolean) {
   await requireAuth('admin')
@@ -50,8 +51,13 @@ export async function processEmployeePayroll(
   await requireAuth('admin')
   const supabase = createAdminClient()
 
-  // 1. Create a record in the 'payroll' table for history
-  const monthName = new Date().toLocaleString('default', { month: 'long', year: 'numeric' })
+  // 1. Derive period label from the entries' actual dates
+  const { data: selectedEntries } = await supabase
+    .from('time_entries')
+    .select('date')
+    .in('id', entryIds)
+
+  const monthName = formatPeriodFromDates((selectedEntries || []).map(e => e.date))
   
   const { data: run, error: runError } = await supabase
     .from('payroll')

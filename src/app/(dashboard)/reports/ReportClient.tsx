@@ -5,14 +5,23 @@ import { getReportData } from './actions'
 import styles from './page.module.css'
 import DeleteEntryButton from '../components/DeleteEntryButton'
 import TeamCalendar from './TeamCalendar'
+import { calculateEmployeeSelectedTotals } from '@/utils/payroll'
 
 type Entry = {
   id: string;
+  user_id: string;
+  project_id: string;
   date: string;
   duration_minutes: number;
   task_description: string;
   is_paid: boolean;
-  profiles: { full_name: string; hourly_rate: number; exchange_rate: number };
+  profiles: {
+    full_name: string;
+    hourly_rate: number;
+    exchange_rate: number;
+    pricing_type?: string | null;
+    fixed_salary?: number | null;
+  };
   projects: { name: string; rate: number; exchange_rate: number };
 }
 
@@ -57,15 +66,24 @@ export default function ReportClient({ initialProjects, initialProfiles, isAdmin
     return acc + (e.duration_minutes / 60 * (e.projects?.rate || 0) * xRate)
   }, 0)
 
-  const totalEarnings = entries.reduce((acc, e) => {
-    const xRate = e.profiles?.exchange_rate || 25000
-    return acc + (e.duration_minutes / 60 * (e.profiles?.hourly_rate || 0) * xRate)
-  }, 0)
+  const computeEarningsForEntries = (list: Entry[]) => {
+    const byUser = new Map<string, Entry[]>()
+    for (const entry of list) {
+      const group = byUser.get(entry.user_id) || []
+      group.push(entry)
+      byUser.set(entry.user_id, group)
+    }
 
-  const paidEarnings = entries.filter(e => e.is_paid).reduce((acc, e) => {
-    const xRate = e.profiles?.exchange_rate || 25000
-    return acc + (e.duration_minutes / 60 * (e.profiles?.hourly_rate || 0) * xRate)
-  }, 0)
+    let total = 0
+    for (const userEntries of byUser.values()) {
+      const profile = userEntries[0]?.profiles
+      total += calculateEmployeeSelectedTotals(userEntries, profile).totalVND
+    }
+    return total
+  }
+
+  const totalEarnings = computeEarningsForEntries(entries)
+  const paidEarnings = computeEarningsForEntries(entries.filter(e => e.is_paid))
 
   const pendingEarnings = totalEarnings - paidEarnings
   const totalHours = entries.reduce((acc, e) => acc + (e.duration_minutes / 60), 0)
@@ -191,7 +209,19 @@ export default function ReportClient({ initialProjects, initialProfiles, isAdmin
       </div>
 
       {/* Calendar View */}
-      {viewMode === 'calendar' && <TeamCalendar isAdmin={isAdmin} />}
+      {viewMode === 'calendar' && (
+        <TeamCalendar
+          isAdmin={isAdmin}
+          month={selectedMonth > 0 ? selectedMonth - 1 : undefined}
+          year={selectedYear > 0 ? selectedYear : undefined}
+          entries={selectedMonth > 0 && selectedYear > 0 ? entries : undefined}
+          loading={loading}
+          onMonthChange={(nextMonth0, nextYear) => {
+            setSelectedMonth(nextMonth0 + 1)
+            setSelectedYear(nextYear)
+          }}
+        />
+      )}
 
       {/* Stats Summary */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 'var(--space-3)', marginBottom: 'var(--space-6)' }}>
@@ -253,7 +283,13 @@ export default function ReportClient({ initialProjects, initialProfiles, isAdmin
                     <p style={{ fontSize: '1rem', fontWeight: 800, margin: 0 }}>{entryHours.toFixed(1)}h</p>
                     {!entry.is_paid && <DeleteEntryButton entryId={entry.id} onSuccess={fetchReport} />}
                   </div>
-                  <p style={{ fontSize: '0.75rem', color: entry.is_paid ? '#10B981' : '#F59E0B', fontWeight: 700 }}>{formatVND(isAdmin ? entryRevenue : entryEarnings)}</p>
+                  <p style={{ fontSize: '0.75rem', color: entry.is_paid ? '#10B981' : '#F59E0B', fontWeight: 700 }}>
+                    {isAdmin
+                      ? formatVND(entryRevenue)
+                      : entry.profiles?.pricing_type === 'fixed'
+                        ? (entry.is_paid ? 'Paid' : 'Pending')
+                        : formatVND(entryEarnings)}
+                  </p>
                 </div>
               </div>
             )
