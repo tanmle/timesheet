@@ -1,14 +1,23 @@
 'use client'
 
-import React from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import styles from './page.module.css'
-import { CVData, CVExperience, CVEducation } from './types'
+import { CVData, CVExperience, CVEducation, CVSubProject } from './types'
+
+const ACCENT_PRESETS = [
+  { label: 'Navy', color: '#1b365d' },
+  { label: 'Charcoal', color: '#0f172a' },
+  { label: 'Emerald', color: '#065f46' },
+  { label: 'Burgundy', color: '#7c2d12' },
+]
 
 interface CVEditorProps {
   cvTitle: string
   setCvTitle: (val: string) => void
   data: CVData
   onChange: (newData: CVData) => void
+  focusExpId?: string | null
+  onFocusHandled?: () => void
 }
 
 export default function CVEditor({
@@ -16,7 +25,44 @@ export default function CVEditor({
   setCvTitle,
   data,
   onChange,
+  focusExpId,
+  onFocusHandled,
 }: CVEditorProps) {
+  const [expandedExpIds, setExpandedExpIds] = useState<Set<string>>(() =>
+    data.experiences[0]?.id ? new Set([data.experiences[0].id]) : new Set()
+  )
+  const expRefs = useRef<Record<string, HTMLDivElement | null>>({})
+
+  // When user clicks an experience in CVPreview, expand & scroll to it
+  useEffect(() => {
+    if (!focusExpId) return
+    setExpandedExpIds((prev) => {
+      const next = new Set(prev)
+      next.add(focusExpId)
+      return next
+    })
+    requestAnimationFrame(() => {
+      expRefs.current[focusExpId]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      onFocusHandled?.()
+    })
+  }, [focusExpId, onFocusHandled])
+
+  const scrollToSection = (sectionId: string) => {
+    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const toggleExpExpanded = (id: string) => {
+    setExpandedExpIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const expandAllExp = () => setExpandedExpIds(new Set(data.experiences.map((e) => e.id)))
+  const collapseAllExp = () => setExpandedExpIds(new Set())
+
   // Field updates
   const updateContact = (field: keyof CVData['contact'], value: string) => {
     onChange({
@@ -40,6 +86,45 @@ export default function CVEditor({
     onChange({
       ...data,
       experiences: [newExp, ...data.experiences],
+    })
+    setExpandedExpIds((prev) => new Set(prev).add(newExp.id))
+  }
+
+  const duplicateExperience = (index: number) => {
+    const src = data.experiences[index]
+    const copy: CVExperience = {
+      ...src,
+      id: 'exp-' + Date.now(),
+      role: `${src.role} (Copy)`,
+      subProjects: src.subProjects?.map((sp, i) => ({
+        ...sp,
+        id: `sp-${Date.now()}-${i}`,
+      })),
+    }
+    const next = [...data.experiences]
+    next.splice(index + 1, 0, copy)
+    onChange({ ...data, experiences: next })
+    setExpandedExpIds((prev) => new Set(prev).add(copy.id))
+  }
+
+  const addSubProject = (expId: string) => {
+    const exp = data.experiences.find((e) => e.id === expId)
+    if (!exp) return
+    const newSub: CVSubProject = {
+      id: 'sp-' + Date.now(),
+      clientOrProject: 'Client / Project Name',
+      role: 'Role',
+      period: 'Period',
+      highlights: [],
+    }
+    updateExperience(expId, { subProjects: [...(exp.subProjects || []), newSub] })
+  }
+
+  const deleteSubProject = (expId: string, subId: string) => {
+    const exp = data.experiences.find((e) => e.id === expId)
+    if (!exp) return
+    updateExperience(expId, {
+      subProjects: (exp.subProjects || []).filter((s) => s.id !== subId),
     })
   }
 
@@ -99,12 +184,38 @@ export default function CVEditor({
     })
   }
 
+  const currentAccent = data.theme?.accentColor || '#1b365d'
+  const currentDensity = data.theme?.density || 'standard'
+  const currentLayout = data.theme?.layout || 'modern'
+
   return (
     <div className={styles.editorWrap}>
+      {/* Quick-Jump Section Bar */}
+      <nav className={styles.quickNav} aria-label="CV sections">
+        <button type="button" className={styles.quickNavBtn} onClick={() => scrollToSection('cv-sec-info')}>
+          Info
+        </button>
+        <button type="button" className={styles.quickNavBtn} onClick={() => scrollToSection('cv-sec-objective')}>
+          Objective
+        </button>
+        <button type="button" className={styles.quickNavBtn} onClick={() => scrollToSection('cv-sec-experience')}>
+          Experience ({data.experiences.filter((e) => !e.hidden).length}/{data.experiences.length})
+        </button>
+        <button type="button" className={styles.quickNavBtn} onClick={() => scrollToSection('cv-sec-education')}>
+          Education
+        </button>
+        <button type="button" className={styles.quickNavBtn} onClick={() => scrollToSection('cv-sec-skills')}>
+          Skills
+        </button>
+        <button type="button" className={styles.quickNavBtn} onClick={() => scrollToSection('cv-sec-certs')}>
+          Certs
+        </button>
+      </nav>
+
       {/* Document Settings */}
-      <div className={styles.card}>
+      <div className={styles.card} id="cv-sec-info">
         <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Document Info</h2>
+          <h2 className={styles.cardTitle}>Document &amp; Theme</h2>
         </div>
         <div className={styles.formGroup}>
           <label className={styles.formLabel}>CV Name (For your management)</label>
@@ -115,6 +226,78 @@ export default function CVEditor({
             onChange={(e) => setCvTitle(e.target.value)}
             placeholder="e.g. Tan Le - Senior QA (Template)"
           />
+        </div>
+        <div className={styles.themeRow}>
+          <div>
+            <span className={styles.formLabel} style={{ display: 'block', marginBottom: '6px' }}>
+              Accent Color
+            </span>
+            <div className={styles.themeSwatches}>
+              {ACCENT_PRESETS.map((preset) => (
+                <button
+                  key={preset.color}
+                  type="button"
+                  title={preset.label}
+                  aria-label={`Accent ${preset.label}`}
+                  className={`${styles.swatchBtn} ${currentAccent.toLowerCase() === preset.color ? styles.swatchActive : ''}`}
+                  style={{ background: preset.color }}
+                  onClick={() =>
+                    onChange({
+                      ...data,
+                      theme: { ...data.theme, accentColor: preset.color },
+                    })
+                  }
+                />
+              ))}
+            </div>
+          </div>
+
+          <div style={{ minWidth: '140px' }}>
+            <label className={styles.formLabel} style={{ display: 'block', marginBottom: '6px' }}>
+              Spacing Density
+            </label>
+            <select
+              className={styles.formInput}
+              style={{ padding: '6px 10px' }}
+              value={currentDensity}
+              onChange={(e) =>
+                onChange({
+                  ...data,
+                  theme: {
+                    ...data.theme,
+                    density: e.target.value as 'compact' | 'standard' | 'relaxed',
+                  },
+                })
+              }
+            >
+              <option value="compact">Compact</option>
+              <option value="standard">Standard</option>
+              <option value="relaxed">Relaxed</option>
+            </select>
+          </div>
+
+          <div style={{ minWidth: '160px' }}>
+            <label className={styles.formLabel} style={{ display: 'block', marginBottom: '6px' }}>
+              Template Layout
+            </label>
+            <select
+              className={styles.formInput}
+              style={{ padding: '6px 10px' }}
+              value={currentLayout}
+              onChange={(e) =>
+                onChange({
+                  ...data,
+                  theme: {
+                    ...data.theme,
+                    layout: e.target.value as 'modern' | 'classic',
+                  },
+                })
+              }
+            >
+              <option value="modern">Modern (Full-Width)</option>
+              <option value="classic">Classic (2-Column)</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -205,7 +388,7 @@ export default function CVEditor({
       </div>
 
       {/* 2. Objective / Summary */}
-      <div className={styles.card}>
+      <div className={styles.card} id="cv-sec-objective">
         <div className={styles.cardHeader}>
           <h2 className={styles.cardTitle}>Objective / Summary</h2>
         </div>
@@ -225,28 +408,79 @@ export default function CVEditor({
       </div>
 
       {/* 3. Work Experience */}
-      <div className={styles.card}>
+      <div className={styles.card} id="cv-sec-experience">
         <div className={styles.cardHeader}>
           <h2 className={styles.cardTitle}>
-            Work Experience ({data.experiences.length})
+            Work Experience ({data.experiences.filter((e) => !e.hidden).length}/{data.experiences.length})
           </h2>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={addExperience}
-            style={{ fontSize: '0.8rem', padding: '6px 12px' }}
-          >
-            + Add Experience
-          </button>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={expandAllExp}
+              style={{ fontSize: '0.75rem', padding: '5px 8px' }}
+            >
+              Expand All
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={collapseAllExp}
+              style={{ fontSize: '0.75rem', padding: '5px 8px' }}
+            >
+              Collapse All
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={addExperience}
+              style={{ fontSize: '0.8rem', padding: '6px 12px' }}
+            >
+              + Add Experience
+            </button>
+          </div>
         </div>
 
-        {data.experiences.map((exp, index) => (
-          <div key={exp.id} className={styles.itemCard}>
-            <div className={styles.itemCardHeader}>
-              <span className={styles.itemCardTitle}>
-                #{index + 1}: {exp.role || 'Role'} @ {exp.company || 'Company'}
-              </span>
-              <div className={styles.itemCardActions}>
+        {data.experiences.map((exp, index) => {
+          const isExpanded = expandedExpIds.has(exp.id)
+          return (
+          <div
+            key={exp.id}
+            ref={(el) => { expRefs.current[exp.id] = el }}
+            className={`${styles.itemCard} ${exp.hidden ? styles.itemCardHidden : ''}`}
+          >
+            <div
+              className={styles.itemCardCollapsedHeader}
+              style={{ marginBottom: isExpanded ? 'var(--space-3)' : 0 }}
+              onClick={() => toggleExpExpanded(exp.id)}
+            >
+              <div className={styles.itemCardSummary}>
+                <span style={{ fontSize: '0.8rem', color: 'var(--outline)', width: '14px' }}>
+                  {isExpanded ? '▾' : '▸'}
+                </span>
+                <span className={styles.itemCardTitle} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  #{index + 1}: {exp.role || 'Role'} @ {exp.company || 'Company'}
+                </span>
+                {exp.period && <span className={styles.itemCardMeta}>({exp.period})</span>}
+                {exp.hidden && <span className={styles.badgeHidden}>Hidden</span>}
+              </div>
+              <div className={styles.itemCardActions} onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  title={exp.hidden ? 'Show in CV' : 'Hide from CV'}
+                  className={styles.btnIconSmall}
+                  onClick={() => updateExperience(exp.id, { hidden: !exp.hidden })}
+                >
+                  {exp.hidden ? '🙈' : '👁'}
+                </button>
+                <button
+                  type="button"
+                  title="Duplicate Experience"
+                  className={styles.btnIconSmall}
+                  onClick={() => duplicateExperience(index)}
+                >
+                  ⧉
+                </button>
                 <button
                   type="button"
                   title="Move Up"
@@ -276,6 +510,7 @@ export default function CVEditor({
               </div>
             </div>
 
+            {isExpanded && (
             <div className={styles.formGrid}>
               <div className={styles.formGroup}>
                 <label className={styles.formLabel}>Date Period</label>
@@ -320,10 +555,12 @@ export default function CVEditor({
                   value={exp.highlights.join('\n')}
                   onChange={(e) =>
                     updateExperience(exp.id, {
-                      highlights: e.target.value
-                        .split('\n')
-                        .map((l) => l.trim())
-                        .filter(Boolean),
+                      highlights: e.target.value.split('\n'),
+                    })
+                  }
+                  onBlur={() =>
+                    updateExperience(exp.id, {
+                      highlights: exp.highlights.map((l) => l.trim()).filter(Boolean),
                     })
                   }
                   placeholder="• Developed test automation framework...&#10;• Implemented CI/CD pipelines..."
@@ -340,10 +577,12 @@ export default function CVEditor({
                   value={(exp.projectDetails || []).join('\n')}
                   onChange={(e) =>
                     updateExperience(exp.id, {
-                      projectDetails: e.target.value
-                        .split('\n')
-                        .map((l) => l.trim())
-                        .filter(Boolean),
+                      projectDetails: e.target.value.split('\n'),
+                    })
+                  }
+                  onBlur={() =>
+                    updateExperience(exp.id, {
+                      projectDetails: (exp.projectDetails || []).map((l) => l.trim()).filter(Boolean),
                     })
                   }
                   placeholder="• Implement automated test scripts for both UI and API..."
@@ -378,30 +617,62 @@ export default function CVEditor({
               </div>
 
               {/* Sub-projects / Client Accounts (e.g. LogiGear) */}
-              {exp.subProjects && exp.subProjects.length > 0 && (
-                <div className={styles.formGroupFull} style={{ marginTop: '12px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <label className={styles.formLabel} style={{ color: 'var(--primary)', fontWeight: 700 }}>
-                      Sub-Projects / Client Accounts ({exp.subProjects.length})
-                    </label>
-                  </div>
+              <div className={styles.formGroupFull} style={{ marginTop: '12px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <label className={styles.formLabel} style={{ color: 'var(--primary)', fontWeight: 700, margin: 0 }}>
+                    Sub-Projects / Client Accounts ({exp.subProjects?.length || 0})
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ fontSize: '0.75rem', padding: '4px 8px' }}
+                    onClick={() => addSubProject(exp.id)}
+                  >
+                    + Add Sub-Project
+                  </button>
+                </div>
 
+                {exp.subProjects && exp.subProjects.length > 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     {exp.subProjects.map((sp, spIdx) => (
                       <div
                         key={sp.id}
                         style={{
                           background: 'rgba(255,255,255,0.03)',
-                          border: '1px solid rgba(255,255,255,0.08)',
+                          border: sp.hidden ? '1px dashed rgba(245,158,11,0.4)' : '1px solid rgba(255,255,255,0.08)',
                           borderRadius: '8px',
                           padding: '12px',
+                          opacity: sp.hidden ? 0.55 : 1,
                         }}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
                           <strong style={{ fontSize: '0.85rem', color: 'var(--on-surface)' }}>
                             #{spIdx + 1}: {sp.clientOrProject} {sp.role ? `(${sp.role})` : ''}
                           </strong>
-                          <span style={{ fontSize: '0.75rem', color: 'var(--outline)' }}>{sp.period}</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ fontSize: '0.75rem', color: 'var(--outline)' }}>{sp.period}</span>
+                            <button
+                              type="button"
+                              title={sp.hidden ? 'Show in CV' : 'Hide from CV'}
+                              className={styles.btnIconSmall}
+                              onClick={() => {
+                                const newSub = exp.subProjects!.map((s) =>
+                                  s.id === sp.id ? { ...s, hidden: !s.hidden } : s
+                                )
+                                updateExperience(exp.id, { subProjects: newSub })
+                              }}
+                            >
+                              {sp.hidden ? '🙈' : '👁'}
+                            </button>
+                            <button
+                              type="button"
+                              title="Delete Sub-Project"
+                              className={`${styles.btnIconSmall} ${styles.btnDanger}`}
+                              onClick={() => deleteSubProject(exp.id, sp.id)}
+                            >
+                              ✕
+                            </button>
+                          </div>
                         </div>
 
                         <div className={styles.formGrid}>
@@ -470,13 +741,15 @@ export default function CVEditor({
                               onChange={(e) => {
                                 const newSub = exp.subProjects!.map((s) =>
                                   s.id === sp.id
-                                    ? {
-                                        ...s,
-                                        highlights: e.target.value
-                                          .split('\n')
-                                          .map((l) => l.trim())
-                                          .filter(Boolean),
-                                      }
+                                    ? { ...s, highlights: e.target.value.split('\n') }
+                                    : s
+                                )
+                                updateExperience(exp.id, { subProjects: newSub })
+                              }}
+                              onBlur={() => {
+                                const newSub = exp.subProjects!.map((s) =>
+                                  s.id === sp.id
+                                    ? { ...s, highlights: (s.highlights || []).map((l) => l.trim()).filter(Boolean) }
                                     : s
                                 )
                                 updateExperience(exp.id, { subProjects: newSub })
@@ -487,15 +760,17 @@ export default function CVEditor({
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
+            )}
           </div>
-        ))}
+          )
+        })}
       </div>
 
       {/* 4. Education */}
-      <div className={styles.card}>
+      <div className={styles.card} id="cv-sec-education">
         <div className={styles.cardHeader}>
           <h2 className={styles.cardTitle}>
             Education ({data.educations.length})
@@ -564,7 +839,7 @@ export default function CVEditor({
       </div>
 
       {/* 5. Achievements / Skills */}
-      <div className={styles.card}>
+      <div className={styles.card} id="cv-sec-skills">
         <div className={styles.cardHeader}>
           <h2 className={styles.cardTitle}>Achievements &amp; Skills</h2>
         </div>
@@ -582,10 +857,16 @@ export default function CVEditor({
                 ...data,
                 skills: {
                   ...data.skills,
-                  primary: e.target.value
-                    .split('\n')
-                    .map((l) => l.trim())
-                    .filter(Boolean),
+                  primary: e.target.value.split('\n'),
+                },
+              })
+            }
+            onBlur={() =>
+              onChange({
+                ...data,
+                skills: {
+                  ...data.skills,
+                  primary: data.skills.primary.map((l) => l.trim()).filter(Boolean),
                 },
               })
             }
@@ -606,10 +887,16 @@ export default function CVEditor({
                 ...data,
                 skills: {
                   ...data.skills,
-                  secondary: e.target.value
-                    .split('\n')
-                    .map((l) => l.trim())
-                    .filter(Boolean),
+                  secondary: e.target.value.split('\n'),
+                },
+              })
+            }
+            onBlur={() =>
+              onChange({
+                ...data,
+                skills: {
+                  ...data.skills,
+                  secondary: data.skills.secondary.map((l) => l.trim()).filter(Boolean),
                 },
               })
             }
@@ -619,7 +906,7 @@ export default function CVEditor({
       </div>
 
       {/* 6. Certifications & Courses */}
-      <div className={styles.card}>
+      <div className={styles.card} id="cv-sec-certs">
         <div className={styles.cardHeader}>
           <h2 className={styles.cardTitle}>Certifications &amp; Courses</h2>
         </div>
@@ -635,10 +922,13 @@ export default function CVEditor({
             onChange={(e) =>
               onChange({
                 ...data,
-                certifications: e.target.value
-                  .split('\n')
-                  .map((l) => l.trim())
-                  .filter(Boolean),
+                certifications: e.target.value.split('\n'),
+              })
+            }
+            onBlur={() =>
+              onChange({
+                ...data,
+                certifications: data.certifications.map((l) => l.trim()).filter(Boolean),
               })
             }
             placeholder="Automation Anywhere Certified Advanced RPA Professional.&#10;Certified SAFe 5 Practitioner..."

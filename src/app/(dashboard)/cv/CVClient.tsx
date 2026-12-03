@@ -30,7 +30,32 @@ export default function CVClient({ initialCVs }: CVClientProps) {
   const [viewMode, setViewMode] = useState<'split' | 'edit' | 'preview'>('split')
   const [isSaving, setIsSaving] = useState(false)
   const [isExportingPdf, setIsExportingPdf] = useState(false)
+  const [isDirty, setIsDirty] = useState(false)
+  const [showMoreMenu, setShowMoreMenu] = useState(false)
+  const [focusExpId, setFocusExpId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const moreMenuRef = useRef<HTMLDivElement>(null)
+
+  const updateTitle = (val: string) => {
+    setCvTitle(val)
+    setIsDirty(true)
+  }
+
+  const updateData = (next: CVData) => {
+    setCvData(next)
+    setIsDirty(true)
+  }
+
+  // Close More menu on outside click
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setShowMoreMenu(false)
+      }
+    }
+    document.addEventListener('mousedown', onDocClick)
+    return () => document.removeEventListener('mousedown', onDocClick)
+  }, [])
 
   // Sync with localStorage on client
   useEffect(() => {
@@ -52,14 +77,35 @@ export default function CVClient({ initialCVs }: CVClientProps) {
     }
   }, [initialCVs])
 
+  const confirmDiscardIfDirty = () => {
+    if (!isDirty) return true
+    return confirm('You have unsaved changes. Continue and discard them?')
+  }
+
   const handleSelectCV = (record: CVRecord) => {
+    if (record.id === activeId) return
+    if (!confirmDiscardIfDirty()) return
     setActiveId(record.id)
     setCvTitle(record.title)
     setCvData(record.data)
+    setIsDirty(false)
     toast.success(`Loaded "${record.title}"`)
   }
 
+  const handleDuplicateCV = (record?: CVRecord, e?: React.MouseEvent) => {
+    e?.stopPropagation()
+    const sourceTitle = record ? record.title : cvTitle
+    const sourceData = record ? record.data : cvData
+    setActiveId(null)
+    setCvTitle(`${sourceTitle} (Copy)`)
+    setCvData(JSON.parse(JSON.stringify(sourceData)))
+    setIsDirty(true)
+    setShowMoreMenu(false)
+    toast.info('Duplicated CV — click Save CV to store the new copy')
+  }
+
   const handleNewCV = () => {
+    if (!confirmDiscardIfDirty()) return
     setActiveId(null)
     setCvTitle('New Resume')
     setCvData({
@@ -72,14 +118,19 @@ export default function CVClient({ initialCVs }: CVClientProps) {
       skills: { primary: [], secondary: [] },
       certifications: [],
     })
+    setIsDirty(false)
+    setShowMoreMenu(false)
     setViewMode('edit')
     toast.info('Created a new blank CV')
   }
 
   const handleLoadSample = () => {
+    if (!confirmDiscardIfDirty()) return
     setActiveId(null)
     setCvTitle('Tan Le - Senior QA (Full Template)')
     setCvData(TAN_LE_SAMPLE_CV)
+    setIsDirty(true)
+    setShowMoreMenu(false)
     toast.success('Loaded full Tan Le template (16 experiences from 2012 to Present)')
   }
 
@@ -116,6 +167,7 @@ export default function CVClient({ initialCVs }: CVClientProps) {
         console.warn('Storage quota', err)
       }
 
+      setIsDirty(false)
       if (res.success) {
         toast.success('CV saved to database successfully!')
       } else {
@@ -155,7 +207,19 @@ export default function CVClient({ initialCVs }: CVClientProps) {
     }
   }
 
-  // 1. Separate Print function: In trực tiếp qua máy in/hộp thoại in của browser
+  // Ctrl+S / Cmd+S shortcut to save
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        if (!isSaving) handleSave()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
+
+  // 1. Separate Print function
   const handlePrint = () => {
     window.print()
   }
@@ -228,54 +292,18 @@ export default function CVClient({ initialCVs }: CVClientProps) {
           </div>
 
           <div className={`${styles.headerActions} no-print`}>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={handleLoadSample}
-              title="Reset or load the original Tan Le template"
-            >
-              📄 Load Sample
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={handleNewCV}
-            >
-              + Blank CV
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={handleExportJSON}
-              title="Download JSON backup"
-            >
-              Export JSON
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => fileInputRef.current?.click()}
-              title="Import JSON backup"
-            >
-              Import JSON
-            </button>
-            <input
-              type="file"
-              ref={fileInputRef}
-              style={{ display: 'none' }}
-              accept=".json"
-              onChange={handleImportJSON}
-            />
+            {isDirty && <span className={styles.unsavedBadge}>Unsaved changes</span>}
+
             <button
               type="button"
               className="btn btn-primary"
               onClick={handleSave}
               disabled={isSaving}
+              title="Save CV (Ctrl+S)"
             >
               {isSaving ? 'Saving...' : '💾 Save CV'}
             </button>
 
-            {/* Chức năng 1: Tải PDF trực tiếp */}
             <button
               type="button"
               className="btn btn-primary"
@@ -285,12 +313,11 @@ export default function CVClient({ initialCVs }: CVClientProps) {
                 background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
                 color: '#fff',
               }}
-              title="Tải file PDF trực tiếp về máy"
+              title="Download PDF file"
             >
-              {isExportingPdf ? 'Exporting...' : '📥 Tải PDF'}
+              {isExportingPdf ? 'Exporting...' : '📥 Download PDF'}
             </button>
 
-            {/* Chức năng 2: In CV (máy in hoặc preview in sạch không dính web) */}
             <button
               type="button"
               className="btn btn-primary"
@@ -299,10 +326,67 @@ export default function CVClient({ initialCVs }: CVClientProps) {
                 background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                 color: '#fff',
               }}
-              title="In CV ra máy in"
+              title="Print CV"
             >
-              🖨️ In CV
+              🖨️ Print
             </button>
+
+            <div className={styles.moreMenuWrap} ref={moreMenuRef}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setShowMoreMenu((v) => !v)}
+                aria-expanded={showMoreMenu}
+                title="More actions"
+              >
+                ⋯ More
+              </button>
+              {showMoreMenu && (
+                <div className={styles.moreMenu}>
+                  <button type="button" className={styles.moreMenuItem} onClick={handleNewCV}>
+                    + Blank CV
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.moreMenuItem}
+                    onClick={() => handleDuplicateCV()}
+                  >
+                    ⧉ Duplicate Current
+                  </button>
+                  <button type="button" className={styles.moreMenuItem} onClick={handleLoadSample}>
+                    📄 Load Sample
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.moreMenuItem}
+                    onClick={() => {
+                      setShowMoreMenu(false)
+                      handleExportJSON()
+                    }}
+                  >
+                    ⬇ Export JSON
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.moreMenuItem}
+                    onClick={() => {
+                      setShowMoreMenu(false)
+                      fileInputRef.current?.click()
+                    }}
+                  >
+                    ⬆ Import JSON
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <input
+              type="file"
+              ref={fileInputRef}
+              style={{ display: 'none' }}
+              accept=".json"
+              onChange={handleImportJSON}
+            />
           </div>
         </div>
       </header>
@@ -332,9 +416,21 @@ export default function CVClient({ initialCVs }: CVClientProps) {
                     type="button"
                     className="btn btn-ghost"
                     style={{ fontSize: '0.75rem', padding: '4px 8px' }}
-                    onClick={() => handleSelectCV(item)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handleSelectCV(item)
+                    }}
                   >
                     Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ fontSize: '0.75rem', padding: '4px 8px' }}
+                    onClick={(e) => handleDuplicateCV(item, e)}
+                    title="Duplicate CV"
+                  >
+                    Duplicate
                   </button>
                   <button
                     type="button"
@@ -383,13 +479,18 @@ export default function CVClient({ initialCVs }: CVClientProps) {
           <div className={`${styles.noPrint} no-print`}>
             <CVEditor
               cvTitle={cvTitle}
-              setCvTitle={setCvTitle}
+              setCvTitle={updateTitle}
               data={cvData}
-              onChange={setCvData}
+              onChange={updateData}
+              focusExpId={focusExpId}
+              onFocusHandled={() => setFocusExpId(null)}
             />
           </div>
           <div className={styles.previewWrapper}>
-            <CVPreview data={cvData} />
+            <CVPreview
+              data={cvData}
+              onSelectExperience={(id) => setFocusExpId(id)}
+            />
           </div>
         </div>
       )}
@@ -399,14 +500,16 @@ export default function CVClient({ initialCVs }: CVClientProps) {
           <div className={`${styles.singleLayout} ${styles.noPrint} no-print`}>
             <CVEditor
               cvTitle={cvTitle}
-              setCvTitle={setCvTitle}
+              setCvTitle={updateTitle}
               data={cvData}
-              onChange={setCvData}
+              onChange={updateData}
+              focusExpId={focusExpId}
+              onFocusHandled={() => setFocusExpId(null)}
             />
           </div>
           {/* Always have printable CV in DOM for window.print() even in Edit mode */}
           <div className={styles.printableOnly}>
-            <CVPreview data={cvData} />
+            <CVPreview data={cvData} showToolbar={false} />
           </div>
         </>
       )}
@@ -414,7 +517,13 @@ export default function CVClient({ initialCVs }: CVClientProps) {
       {viewMode === 'preview' && (
         <div className={styles.singleLayout}>
           <div className={styles.previewWrapper}>
-            <CVPreview data={cvData} />
+            <CVPreview
+              data={cvData}
+              onSelectExperience={(id) => {
+                setViewMode('split')
+                setFocusExpId(id)
+              }}
+            />
           </div>
         </div>
       )}

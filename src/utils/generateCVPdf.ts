@@ -1,6 +1,17 @@
 import jsPDF from 'jspdf'
 import { CVData } from '@/app/(dashboard)/cv/types'
 
+function hexToRgbTuple(hex?: string): readonly [number, number, number] {
+  if (!hex) return [27, 54, 93] as const
+  const clean = hex.replace('#', '')
+  if (clean.length !== 6) return [27, 54, 93] as const
+  const r = parseInt(clean.slice(0, 2), 16)
+  const g = parseInt(clean.slice(2, 4), 16)
+  const b = parseInt(clean.slice(4, 6), 16)
+  if ([r, g, b].some(Number.isNaN)) return [27, 54, 93] as const
+  return [r, g, b] as const
+}
+
 export function generateCVPdf(data: CVData): jsPDF {
   const doc = new jsPDF('p', 'mm', 'a4')
   const pageWidth = 210
@@ -9,17 +20,16 @@ export function generateCVPdf(data: CVData): jsPDF {
   const marginTop = 16
   const marginBottom = 16
   const contentWidth = pageWidth - marginX * 2 // 178mm
-  const titleColWidth = 38 // left column for section headers
-  const rightColX = marginX + titleColWidth + 2 // 56mm
-  const rightColWidth = contentWidth - titleColWidth - 2 // 138mm
+  const isModern = (data.theme?.layout || 'modern') === 'modern'
+  const titleColWidth = isModern ? 0 : 38 // left column for section headers in classic mode
+  const rightColX = isModern ? marginX : marginX + titleColWidth + 2
+  const rightColWidth = isModern ? contentWidth : contentWidth - titleColWidth - 2
 
   // Standard sub-columns in Experience:
-  // Date period column: x = 56mm, width = 30mm
-  // Details column: x = 88mm, width = 106mm
   const periodX = rightColX
   const periodWidth = 30
-  const detailX = rightColX + periodWidth + 2 // 88mm
-  const detailWidth = rightColWidth - periodWidth - 2 // 106mm
+  const detailX = rightColX + periodWidth + 2
+  const detailWidth = rightColWidth - periodWidth - 2
 
   let y = marginTop
 
@@ -32,8 +42,15 @@ export function generateCVPdf(data: CVData): jsPDF {
     return false
   }
 
+  // ── Typography Scale (Standard ATS CV) ──
+  const density = data.theme?.density || 'standard'
+  const bodySize = density === 'compact' ? 9.2 : density === 'relaxed' ? 10.5 : 10
+  const roleSize = bodySize + 0.5
+  const mutedSize = bodySize - 1
+  const lineH = density === 'compact' ? 3.9 : density === 'relaxed' ? 4.6 : 4.25
+
   // ── Colors ──
-  const COLOR_NAVY = [27, 54, 93] as const // #1B365D - primary header blue
+  const COLOR_NAVY = hexToRgbTuple(data.theme?.accentColor) // primary header color
   const COLOR_DARK = [15, 23, 42] as const // #0F172A - dark heading
   const COLOR_BODY = [51, 65, 85] as const // #334155 - clean readable text
   const COLOR_MUTED = [100, 116, 139] as const // #64748B - dates & subtitles
@@ -45,11 +62,31 @@ export function generateCVPdf(data: CVData): jsPDF {
   doc.text(data.fullName || 'Your Full Name', marginX, y + 6)
   y += 12
 
-  doc.setFontSize(10.5)
+  doc.setFontSize(12)
   doc.setFont('helvetica', 'bold')
   doc.setTextColor(...COLOR_BODY)
   doc.text(data.jobTitle || 'Professional Title', marginX, y)
-  y += 5
+  y += 5.5
+
+  // Modern mode: compact contact bar right below jobTitle
+  if (isModern) {
+    const chips = [
+      data.contact?.email,
+      data.contact?.phone,
+      data.contact?.address,
+      data.contact?.linkedin,
+      data.contact?.website,
+    ].filter(Boolean) as string[]
+
+    if (chips.length > 0) {
+      doc.setFontSize(mutedSize)
+      doc.setFont('helvetica', 'normal')
+      doc.setTextColor(...COLOR_BODY)
+      const contactBarLines = doc.splitTextToSize(chips.join('   |   '), contentWidth)
+      doc.text(contactBarLines, marginX, y)
+      y += contactBarLines.length * 4 + 1
+    }
+  }
 
   // Header Divider
   doc.setDrawColor(...COLOR_NAVY)
@@ -57,16 +94,32 @@ export function generateCVPdf(data: CVData): jsPDF {
   doc.line(marginX, y, pageWidth - marginX, y)
   y += 8
 
-  // Helper for rendering section header on the left column
+  // Helper for rendering section header
   const renderSectionTitle = (title: string, startY: number) => {
-    doc.setFontSize(8.5)
-    doc.setFont('helvetica', 'bold')
-    doc.setTextColor(...COLOR_NAVY)
-    const titleLines = doc.splitTextToSize(title.toUpperCase(), titleColWidth - 4)
-    doc.text(titleLines, marginX, startY)
+    if (isModern) {
+      // Left accent bar + full-width bottom rule
+      doc.setFillColor(...COLOR_NAVY)
+      doc.rect(marginX, startY - 3.2, 1.2, 4, 'F')
+
+      doc.setFontSize(10)
+      doc.setFont('helvetica', 'bold')
+      doc.setTextColor(...COLOR_NAVY)
+      doc.text(title.toUpperCase(), marginX + 3.2, startY)
+
+      doc.setDrawColor(203, 213, 225)
+      doc.setLineWidth(0.35)
+      doc.line(marginX, startY + 1.8, pageWidth - marginX, startY + 1.8)
+      y = startY + 6.5
+    } else {
+      doc.setFontSize(10)
+      doc.setFont('helvetica', 'bold')
+      doc.setTextColor(...COLOR_NAVY)
+      const titleLines = doc.splitTextToSize(title.toUpperCase(), titleColWidth - 4)
+      doc.text(titleLines, marginX, startY)
+    }
   }
 
-  // ── 2. Contact Information ──
+  // ── 2. Contact Information (Classic mode only) ──
   const contactLines: { label: string; value: string }[] = []
   if (data.contact?.email) contactLines.push({ label: 'Email:', value: data.contact.email })
   if (data.contact?.address) contactLines.push({ label: 'Address:', value: data.contact.address })
@@ -74,20 +127,20 @@ export function generateCVPdf(data: CVData): jsPDF {
   if (data.contact?.linkedin) contactLines.push({ label: 'LinkedIn:', value: data.contact.linkedin })
   if (data.contact?.website) contactLines.push({ label: 'Website:', value: data.contact.website })
 
-  if (contactLines.length > 0) {
-    checkPageBreak(contactLines.length * 4.5 + 4)
+  if (!isModern && contactLines.length > 0) {
+    checkPageBreak(contactLines.length * 4.8 + 4)
     renderSectionTitle('CONTACT INFORMATION', y)
 
     contactLines.forEach((item) => {
-      doc.setFontSize(8.5)
+      doc.setFontSize(bodySize)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(...COLOR_DARK)
       doc.text(item.label, rightColX, y)
 
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(...COLOR_BODY)
-      doc.text(item.value, rightColX + 18, y)
-      y += 4.2
+      doc.text(item.value, rightColX + 20, y)
+      y += lineH + 0.4
     })
     y += 5
   }
@@ -98,7 +151,7 @@ export function generateCVPdf(data: CVData): jsPDF {
     renderSectionTitle('OBJECTIVE', y)
 
     // IMPORTANT: Reset to normal font immediately so text is NOT bold!
-    doc.setFontSize(8.5)
+    doc.setFontSize(bodySize)
     doc.setFont('helvetica', 'normal')
     doc.setTextColor(...COLOR_BODY)
 
@@ -106,58 +159,61 @@ export function generateCVPdf(data: CVData): jsPDF {
     paragraphs.forEach((p, idx) => {
       const cleanP = p.trim().replace(/\n/g, ' ')
       const objLines = doc.splitTextToSize(cleanP, rightColWidth)
-      checkPageBreak(objLines.length * 3.8 + 2)
+      checkPageBreak(objLines.length * lineH + 2)
       doc.text(objLines, rightColX, y)
-      y += objLines.length * 3.8 + (idx < paragraphs.length - 1 ? 3 : 5)
+      y += objLines.length * lineH + (idx < paragraphs.length - 1 ? 3 : 5)
     })
   }
 
   // ── 4. Experience ──
-  if (data.experiences && data.experiences.length > 0) {
+  const visibleExperiences = (data.experiences || []).filter((e) => !e.hidden)
+  if (visibleExperiences.length > 0) {
     checkPageBreak(25)
     renderSectionTitle('EXPERIENCE', y)
 
-    data.experiences.forEach((exp) => {
+    visibleExperiences.forEach((exp) => {
       checkPageBreak(16)
 
       // Period (Left sub-column)
-      doc.setFontSize(8)
+      doc.setFontSize(mutedSize)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(...COLOR_MUTED)
       const periodLines = doc.splitTextToSize(exp.period || '', periodWidth - 2)
       doc.text(periodLines, periodX, y)
 
       // Role (Bold)
-      doc.setFontSize(9.5)
+      doc.setFontSize(roleSize)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(...COLOR_DARK)
       doc.text(exp.role || 'Role', detailX, y)
-      y += 4
+      y += 4.5
 
       // Company
-      doc.setFontSize(8.5)
+      doc.setFontSize(bodySize)
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(71, 85, 105)
       doc.text(exp.company || 'Company', detailX, y)
-      y += 4
+      y += 4.5
 
       // Top-level Highlights
-      if (exp.highlights && exp.highlights.length > 0) {
-        doc.setFontSize(8)
+      const expHighlights = (exp.highlights || []).map((h) => h.trim()).filter(Boolean)
+      if (expHighlights.length > 0) {
+        doc.setFontSize(bodySize)
         doc.setFont('helvetica', 'normal')
         doc.setTextColor(...COLOR_BODY)
 
-        exp.highlights.forEach((hl) => {
+        expHighlights.forEach((hl) => {
           const bulletLines = doc.splitTextToSize(hl, detailWidth - 4)
-          checkPageBreak(bulletLines.length * 3.6 + 2)
+          checkPageBreak(bulletLines.length * lineH + 2)
           doc.text('•', detailX, y)
           doc.text(bulletLines, detailX + 3.5, y)
-          y += bulletLines.length * 3.6 + 1
+          y += bulletLines.length * lineH + 1
         })
       }
 
       // Sub-projects (nested inside company like LogiGear)
-      if (exp.subProjects && exp.subProjects.length > 0) {
+      const visibleSubProjects = (exp.subProjects || []).filter((sp) => !sp.hidden)
+      if (visibleSubProjects.length > 0) {
         y += 3
         checkPageBreak(12)
 
@@ -170,7 +226,7 @@ export function generateCVPdf(data: CVData): jsPDF {
         const subIndentX = detailX + 3.5
         const subWidth = detailWidth - 4
 
-        exp.subProjects.forEach((sp) => {
+        visibleSubProjects.forEach((sp) => {
           checkPageBreak(14)
           const startY = y - 1
 
@@ -295,22 +351,22 @@ export function generateCVPdf(data: CVData): jsPDF {
     data.educations.forEach((edu) => {
       checkPageBreak(10)
 
-      doc.setFontSize(8)
+      doc.setFontSize(mutedSize)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(...COLOR_MUTED)
       doc.text(edu.period || '', periodX, y)
 
-      doc.setFontSize(9)
+      doc.setFontSize(roleSize)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(...COLOR_DARK)
       doc.text(edu.degree || '', detailX, y)
-      y += 3.8
+      y += 4.5
 
-      doc.setFontSize(8.5)
+      doc.setFontSize(bodySize)
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(71, 85, 105)
       doc.text(edu.school || '', detailX, y)
-      y += 5.5
+      y += 6
     })
     y += 3
   }
@@ -324,42 +380,57 @@ export function generateCVPdf(data: CVData): jsPDF {
     renderSectionTitle('ACHIEVEMENTS', y)
 
     if (hasPrimary) {
-      doc.setFontSize(8.5)
+      doc.setFontSize(bodySize)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(...COLOR_DARK)
       doc.text('Primary Skills:', rightColX, y)
-      y += 4
+      y += 4.5
 
-      doc.setFontSize(8)
+      doc.setFontSize(bodySize)
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(...COLOR_BODY)
-      data.skills.primary.forEach((sk) => {
+      data.skills.primary.filter(Boolean).forEach((sk) => {
+        const colonIdx = sk.indexOf(':')
         const skLines = doc.splitTextToSize(sk, rightColWidth - 4)
-        checkPageBreak(skLines.length * 3.6 + 2)
+        checkPageBreak(skLines.length * lineH + 2)
         doc.text('•', rightColX, y)
-        doc.text(skLines, rightColX + 3.5, y)
-        y += skLines.length * 3.6 + 1
+        if (colonIdx > 0 && colonIdx <= 40 && skLines.length === 1) {
+          const labelPart = sk.slice(0, colonIdx + 1)
+          const restPart = sk.slice(colonIdx + 1)
+          doc.setFont('helvetica', 'bold')
+          doc.setTextColor(...COLOR_DARK)
+          doc.text(labelPart, rightColX + 3.5, y)
+          const labelW = doc.getTextWidth(labelPart)
+          doc.setFont('helvetica', 'normal')
+          doc.setTextColor(...COLOR_BODY)
+          doc.text(restPart, rightColX + 3.5 + labelW, y)
+        } else {
+          doc.setFont('helvetica', 'normal')
+          doc.setTextColor(...COLOR_BODY)
+          doc.text(skLines, rightColX + 3.5, y)
+        }
+        y += skLines.length * lineH + 1
       })
       y += 3
     }
 
     if (hasSecondary) {
       checkPageBreak(12)
-      doc.setFontSize(8.5)
+      doc.setFontSize(bodySize)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(...COLOR_DARK)
       doc.text('Secondary Skills:', rightColX, y)
-      y += 4
+      y += 4.5
 
-      doc.setFontSize(8)
+      doc.setFontSize(bodySize)
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(...COLOR_BODY)
-      data.skills.secondary.forEach((sk) => {
+      data.skills.secondary.filter(Boolean).forEach((sk) => {
         const skLines = doc.splitTextToSize(sk, rightColWidth - 4)
-        checkPageBreak(skLines.length * 3.6 + 2)
+        checkPageBreak(skLines.length * lineH + 2)
         doc.text('•', rightColX, y)
         doc.text(skLines, rightColX + 3.5, y)
-        y += skLines.length * 3.6 + 1
+        y += skLines.length * lineH + 1
       })
       y += 3
     }
@@ -371,16 +442,16 @@ export function generateCVPdf(data: CVData): jsPDF {
     checkPageBreak(16)
     renderSectionTitle('CERTIFICATIONS & COURSES', y)
 
-    doc.setFontSize(8)
+    doc.setFontSize(bodySize)
     doc.setFont('helvetica', 'normal')
     doc.setTextColor(...COLOR_BODY)
 
-    data.certifications.forEach((cert) => {
+    data.certifications.filter(Boolean).forEach((cert) => {
       const certLines = doc.splitTextToSize(cert, rightColWidth - 4)
-      checkPageBreak(certLines.length * 3.6 + 2)
+      checkPageBreak(certLines.length * lineH + 2)
       doc.text('•', rightColX, y)
       doc.text(certLines, rightColX + 3.5, y)
-      y += certLines.length * 3.6 + 1
+      y += certLines.length * lineH + 1
     })
   }
 

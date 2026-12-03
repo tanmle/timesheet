@@ -1,14 +1,20 @@
 'use client'
 
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import styles from './CVPreview.module.css'
 import { CVData } from './types'
 
 interface CVPreviewProps {
   data: CVData
+  onSelectExperience?: (expId: string) => void
+  showToolbar?: boolean
 }
 
-export default function CVPreview({ data }: CVPreviewProps) {
+export default function CVPreview({
+  data,
+  onSelectExperience,
+  showToolbar = true,
+}: CVPreviewProps) {
   const {
     fullName,
     jobTitle,
@@ -18,19 +24,204 @@ export default function CVPreview({ data }: CVPreviewProps) {
     educations = [],
     skills = { primary: [], secondary: [] },
     certifications = [],
+    theme,
   } = data
 
+  const [zoomMode, setZoomMode] = useState<'fit' | 0.75 | 0.85 | 1>('fit')
+  const [fitScale, setFitScale] = useState(1)
+  const [showPageGuides, setShowPageGuides] = useState(true)
+  const [pageBreakOffsets, setPageBreakOffsets] = useState<number[]>([])
+  const [estimatedPages, setEstimatedPages] = useState(1)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const paperRef = useRef<HTMLElement>(null)
+
+  const visibleExperiences = experiences.filter((e) => !e.hidden)
+  const accentColor = theme?.accentColor || '#1b365d'
+  const isModern = (theme?.layout || 'modern') === 'modern'
+  const densityClass =
+    theme?.density === 'compact'
+      ? styles.densityCompact
+      : theme?.density === 'relaxed'
+        ? styles.densityRelaxed
+        : ''
+
+  const renderSkillLine = (text: string) => {
+    const colonIdx = text.indexOf(':')
+    if (colonIdx > 0 && colonIdx <= 40) {
+      return (
+        <>
+          <strong style={{ color: '#0f172a' }}>{text.slice(0, colonIdx + 1)}</strong>
+          {text.slice(colonIdx + 1)}
+        </>
+      )
+    }
+    return text
+  }
+
+  const renderSection = (title: string, children: React.ReactNode) => {
+    if (isModern) {
+      return (
+        <section className={styles.modernSection}>
+          <div className={styles.modernSectionTitle}>{title}</div>
+          <div>{children}</div>
+        </section>
+      )
+    }
+    return (
+      <div className={styles.sectionRow}>
+        <div className={styles.sectionTitle}>{title}</div>
+        <div className={styles.sectionContent}>{children}</div>
+      </div>
+    )
+  }
+
+  useEffect(() => {
+    const containerEl = containerRef.current
+    const paperEl = paperRef.current
+    if (!containerEl || !paperEl) return
+
+    const updateLayout = () => {
+      const availableWidth = containerEl.clientWidth || 794
+      setFitScale(Math.min(1, Math.max(0.45, (availableWidth - 8) / 794)))
+
+      const height = paperEl.scrollHeight
+      const a4PageHeight = 794 * (297 / 210)
+      const count = Math.max(1, Math.ceil(height / a4PageHeight))
+      const offsets: number[] = []
+      for (let i = 1; i < count; i++) {
+        offsets.push(Math.round(i * a4PageHeight))
+      }
+      setEstimatedPages(count)
+      setPageBreakOffsets(offsets)
+    }
+
+    updateLayout()
+    const observer = new ResizeObserver(updateLayout)
+    observer.observe(containerEl)
+    observer.observe(paperEl)
+    return () => observer.disconnect()
+  }, [data, zoomMode])
+
+  const effectiveZoom = zoomMode === 'fit' ? fitScale : zoomMode
+
   return (
-    <div className={styles.previewContainer}>
-      <article className={styles.cvPaper} id="cv-printable-area">
+    <div className={styles.previewOuter}>
+      {showToolbar && (
+        <div className={`${styles.previewToolbar} no-print`}>
+          <div className={styles.toolbarGroup}>
+            <span>Est. {estimatedPages} A4 {estimatedPages === 1 ? 'page' : 'pages'}</span>
+            <button
+              type="button"
+              className={`${styles.zoomBtn} ${showPageGuides ? styles.zoomBtnActive : ''}`}
+              onClick={() => setShowPageGuides((v) => !v)}
+              title="Toggle A4 page break guides"
+            >
+              Page Guides
+            </button>
+          </div>
+          <div className={styles.toolbarGroup}>
+            <span>Zoom:</span>
+            <button
+              type="button"
+              className={`${styles.zoomBtn} ${zoomMode === 'fit' ? styles.zoomBtnActive : ''}`}
+              onClick={() => setZoomMode('fit')}
+            >
+              Fit ({Math.round(fitScale * 100)}%)
+            </button>
+            {([0.75, 0.85, 1] as const).map((z) => (
+              <button
+                key={z}
+                type="button"
+                className={`${styles.zoomBtn} ${zoomMode === z ? styles.zoomBtnActive : ''}`}
+                onClick={() => setZoomMode(z)}
+              >
+                {Math.round(z * 100)}%
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className={styles.previewContainer} ref={containerRef}>
+        <article
+          ref={paperRef}
+          className={`${styles.cvPaper} ${densityClass} ${isModern ? styles.layoutModern : ''}`}
+          id="cv-printable-area"
+          style={{
+            ['--cv-accent' as string]: accentColor,
+            position: 'relative',
+            zoom: effectiveZoom,
+          }}
+        >
+          {showPageGuides &&
+            pageBreakOffsets.map((topPx, idx) => (
+              <div
+                key={topPx}
+                className={styles.pageBreakLine}
+                style={{ top: `${topPx}px` }}
+              >
+                <span className={styles.pageBreakBadge}>Page {idx + 2}</span>
+              </div>
+            ))}
         {/* Header */}
         <header className={styles.header}>
           <h1 className={styles.fullName}>{fullName || 'Your Full Name'}</h1>
           <div className={styles.jobTitle}>{jobTitle || 'Your Professional Title'}</div>
+          {isModern && (
+            <div className={styles.contactBar}>
+              {contact.email && (
+                <span className={styles.contactChip}>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <rect x="2" y="4" width="20" height="16" rx="2" />
+                    <path d="m22 7-10 6L2 7" />
+                  </svg>
+                  {contact.email}
+                </span>
+              )}
+              {contact.phone && (
+                <span className={styles.contactChip}>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
+                  </svg>
+                  {contact.phone}
+                </span>
+              )}
+              {contact.address && (
+                <span className={styles.contactChip}>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                    <circle cx="12" cy="10" r="3" />
+                  </svg>
+                  {contact.address}
+                </span>
+              )}
+              {contact.linkedin && (
+                <span className={styles.contactChip}>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z" />
+                    <rect x="2" y="9" width="4" height="12" />
+                    <circle cx="4" cy="4" r="2" />
+                  </svg>
+                  {contact.linkedin}
+                </span>
+              )}
+              {contact.website && (
+                <span className={styles.contactChip}>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="2" y1="12" x2="22" y2="12" />
+                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                  </svg>
+                  {contact.website}
+                </span>
+              )}
+            </div>
+          )}
           <hr className={styles.divider} />
         </header>
 
-        {/* Contact Information */}
+        {/* Contact Information (Classic mode only) */}
+        {!isModern && (
         <div className={styles.sectionRow}>
           <div className={styles.sectionTitle}>CONTACT INFORMATION</div>
           <div className={styles.sectionContent}>
@@ -68,29 +259,31 @@ export default function CVPreview({ data }: CVPreviewProps) {
             </div>
           </div>
         </div>
-
-        {/* Objective */}
-        {objective && (
-          <div className={styles.sectionRow}>
-            <div className={styles.sectionTitle}>OBJECTIVE</div>
-            <div className={styles.sectionContent}>
-              <p className={styles.objectiveText}>{objective}</p>
-            </div>
-          </div>
         )}
 
+        {/* Objective */}
+        {objective && renderSection('OBJECTIVE', <p className={styles.objectiveText}>{objective}</p>)}
+
         {/* Experience */}
-        {experiences.length > 0 && (
-          <div className={styles.sectionRow}>
-            <div className={styles.sectionTitle}>EXPERIENCE</div>
-            <div className={styles.sectionContent}>
-              <div className={styles.experienceList}>
-                {experiences.map((exp) => (
-                  <div key={exp.id} className={styles.experienceItem}>
+        {visibleExperiences.length > 0 &&
+          renderSection(
+            'EXPERIENCE',
+            <div className={styles.experienceList}>
+              {visibleExperiences.map((exp) => {
+                const visibleSubProjects = (exp.subProjects || []).filter((sp) => !sp.hidden)
+                return (
+                  <div
+                    key={exp.id}
+                    className={`${styles.experienceItem} ${onSelectExperience ? styles.clickableExp : ''}`}
+                    onClick={() => onSelectExperience?.(exp.id)}
+                    title={onSelectExperience ? 'Click to edit in Editor' : undefined}
+                  >
                     <div className={styles.expPeriod}>{exp.period}</div>
                     <div className={styles.expDetails}>
-                      <div className={styles.expRole}>{exp.role}</div>
-                      <div className={styles.expCompany}>{exp.company}</div>
+                      <div className={styles.expHeader}>
+                        <div className={styles.expRole}>{exp.role}</div>
+                        <div className={styles.expCompany}>{exp.company}</div>
+                      </div>
 
                       {exp.highlights && exp.highlights.length > 0 && (
                         <ul className={styles.bulletList}>
@@ -103,13 +296,13 @@ export default function CVPreview({ data }: CVPreviewProps) {
                       )}
 
                       {/* Sub-projects / Client Engagements inside Company */}
-                      {exp.subProjects && exp.subProjects.length > 0 && (
+                      {visibleSubProjects.length > 0 && (
                         <div style={{ marginTop: '12px' }}>
                           <div className={styles.subProjectsLabel}>
                             Client Projects &amp; Engagements:
                           </div>
                           <div className={styles.subProjectsContainer}>
-                            {exp.subProjects.map((sp) => (
+                            {visibleSubProjects.map((sp) => (
                               <div key={sp.id} className={styles.subProjectItem}>
                                 <div className={styles.subProjectHeader}>
                                   <div className={styles.subProjectTitle}>
@@ -195,44 +388,40 @@ export default function CVPreview({ data }: CVPreviewProps) {
                       )}
                     </div>
                   </div>
-                ))}
-              </div>
+                )
+              })}
             </div>
-          </div>
-        )}
+          )}
 
         {/* Education */}
-        {educations.length > 0 && (
-          <div className={styles.sectionRow}>
-            <div className={styles.sectionTitle}>EDUCATION</div>
-            <div className={styles.sectionContent}>
-              <div className={styles.educationList}>
-                {educations.map((edu) => (
-                  <div key={edu.id} className={styles.educationItem}>
-                    <div className={styles.eduPeriod}>{edu.period}</div>
-                    <div className={styles.eduDetails}>
-                      <div className={styles.eduDegree}>{edu.degree}</div>
-                      <div className={styles.eduSchool}>{edu.school}</div>
-                    </div>
+        {educations.length > 0 &&
+          renderSection(
+            'EDUCATION',
+            <div className={styles.educationList}>
+              {educations.map((edu) => (
+                <div key={edu.id} className={styles.educationItem}>
+                  <div className={styles.eduPeriod}>{edu.period}</div>
+                  <div className={styles.eduDetails}>
+                    <div className={styles.eduDegree}>{edu.degree}</div>
+                    <div className={styles.eduSchool}>{edu.school}</div>
                   </div>
-                ))}
-              </div>
+                </div>
+              ))}
             </div>
-          </div>
-        )}
+          )}
 
         {/* Achievements / Skills */}
-        {((skills.primary && skills.primary.length > 0) || (skills.secondary && skills.secondary.length > 0)) && (
-          <div className={styles.sectionRow}>
-            <div className={styles.sectionTitle}>ACHIEVEMENTS</div>
-            <div className={styles.sectionContent}>
+        {((skills.primary && skills.primary.length > 0) || (skills.secondary && skills.secondary.length > 0)) &&
+          renderSection(
+            'ACHIEVEMENTS & SKILLS',
+            <>
               {skills.primary && skills.primary.length > 0 && (
                 <div className={styles.skillBlock}>
                   <div className={styles.skillTitle}>Primary Skills:</div>
                   <ul className={styles.bulletList}>
-                    {skills.primary.map((sk, i) => (
+                    {skills.primary.filter(Boolean).map((sk, i) => (
                       <li key={i} className={styles.bulletItem}>
-                        {sk}
+                        {renderSkillLine(sk)}
                       </li>
                     ))}
                   </ul>
@@ -243,34 +432,32 @@ export default function CVPreview({ data }: CVPreviewProps) {
                 <div className={styles.skillBlock}>
                   <div className={styles.skillTitle}>Secondary Skills:</div>
                   <ul className={styles.bulletList}>
-                    {skills.secondary.map((sk, i) => (
+                    {skills.secondary.filter(Boolean).map((sk, i) => (
                       <li key={i} className={styles.bulletItem}>
-                        {sk}
+                        {renderSkillLine(sk)}
                       </li>
                     ))}
                   </ul>
                 </div>
               )}
-            </div>
-          </div>
-        )}
+            </>
+          )}
 
         {/* Certifications & Courses */}
-        {certifications && certifications.length > 0 && (
-          <div className={styles.sectionRow}>
-            <div className={styles.sectionTitle}>CERTIFICATIONS &amp; COURSES</div>
-            <div className={styles.sectionContent}>
-              <ul className={styles.bulletList}>
-                {certifications.map((cert, i) => (
-                  <li key={i} className={styles.bulletItem}>
-                    {cert}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        )}
+        {certifications &&
+          certifications.length > 0 &&
+          renderSection(
+            'CERTIFICATIONS & COURSES',
+            <ul className={styles.bulletList}>
+              {certifications.filter(Boolean).map((cert, i) => (
+                <li key={i} className={styles.bulletItem}>
+                  {cert}
+                </li>
+              ))}
+            </ul>
+          )}
       </article>
+      </div>
     </div>
   )
 }

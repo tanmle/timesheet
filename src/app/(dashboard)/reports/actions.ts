@@ -19,7 +19,7 @@ export async function getReportData(projectId: string | null, userId: string | n
 
   let query = supabase
     .from('time_entries')
-    .select('*, profiles(full_name, hourly_rate, exchange_rate, pricing_type, fixed_salary), projects(name, rate, exchange_rate)')
+    .select('*, profiles(full_name, hourly_rate, exchange_rate, pricing_type, fixed_salary), projects(name, rate, exchange_rate, pricing_type, fixed_price)')
 
   // ENFORCE USER DATA ISOLATION
   if (!isAdmin) {
@@ -53,7 +53,31 @@ export async function getReportData(projectId: string | null, userId: string | n
 
   if (error) {
     console.error('Report Fetch Error:', error)
-    return { success: false, data: [], payrolls: [] }
+    return { success: false, data: [], payrolls: [], projectTotalHours: {} }
+  }
+
+  // For fixed-price projects, fetch total lifetime hours per project so Reports can prorate revenue
+  const projectTotalHours: Record<string, number> = {}
+  if (isAdmin && data && data.length > 0) {
+    const fixedProjectIds = Array.from(
+      new Set(
+        data
+          .filter((e: any) => e.projects?.pricing_type === 'fixed' && e.project_id)
+          .map((e: any) => e.project_id as string)
+      )
+    )
+
+    if (fixedProjectIds.length > 0) {
+      const { data: allFixedEntries } = await supabase
+        .from('time_entries')
+        .select('project_id, duration_minutes')
+        .in('project_id', fixedProjectIds)
+
+      for (const row of allFixedEntries || []) {
+        projectTotalHours[row.project_id] =
+          (projectTotalHours[row.project_id] || 0) + (row.duration_minutes || 0) / 60
+      }
+    }
   }
 
   // Fetch related payroll records (if any)
@@ -70,5 +94,5 @@ export async function getReportData(projectId: string | null, userId: string | n
     payrolls = pData || []
   }
 
-  return { success: true, data, payrolls }
+  return { success: true, data, payrolls, projectTotalHours }
 }

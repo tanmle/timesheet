@@ -15,6 +15,7 @@ export type CVSubProject = {
   technicalTools?: string
   trackingTools?: string
   developmentProcess?: string
+  hidden?: boolean
 }
 
 export type CVExperience = {
@@ -28,6 +29,7 @@ export type CVExperience = {
   technicalTools?: string
   trackingTools?: string
   developmentProcess?: string
+  hidden?: boolean
 }
 
 export type CVEducation = {
@@ -42,6 +44,12 @@ export type CVSkills = {
   secondary: string[]
 }
 
+export type CVTheme = {
+  accentColor?: string
+  density?: 'compact' | 'standard' | 'relaxed'
+  layout?: 'modern' | 'classic'
+}
+
 export type CVData = {
   fullName: string
   jobTitle: string
@@ -51,6 +59,7 @@ export type CVData = {
   educations: CVEducation[]
   skills: CVSkills
   certifications: string[]
+  theme?: CVTheme
 }
 
 export type CVRecord = {
