@@ -36,8 +36,8 @@ export default function CVPreview({
   const paperRef = useRef<HTMLElement>(null)
 
   const visibleExperiences = experiences.filter((e) => !e.hidden)
-  const accentColor = theme?.accentColor || '#1b365d'
-  const isModern = (theme?.layout || 'modern') === 'modern'
+  const accentColor = theme?.accentColor || '#1b4978'
+  const isModern = theme?.layout === 'modern'
   const densityClass =
     theme?.density === 'compact'
       ? styles.densityCompact

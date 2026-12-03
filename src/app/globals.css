@@ -691,6 +691,7 @@ input::-webkit-inner-spin-button {
   /* Reset document for clean white paper printing */
   html,
   body {
+    color-scheme: light !important;
     background: #ffffff !important;
     background-color: #ffffff !important;
     color: #000000 !important;
@@ -701,6 +702,11 @@ input::-webkit-inner-spin-button {
     overflow: visible !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+
+  body::before,
+  body::after {
+    display: none !important;
   }
 
   main#main-content {
@@ -725,7 +731,9 @@ input::-webkit-inner-spin-button {
     padding: 0 !important;
     margin: 0 !important;
     width: 100% !important;
+    min-width: 0 !important;
     max-width: 100% !important;
+    zoom: 1 !important;
     background: #ffffff !important;
     color: #1e293b !important;
   }

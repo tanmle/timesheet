@@ -326,6 +326,10 @@
     margin: 0 !important;
   }
 
+  .splitLayout {
+    display: block !important;
+  }
+
   .previewWrapper {
     position: static !important;
     max-height: none !important;
