@@ -22,7 +22,13 @@ type Entry = {
     pricing_type?: string | null;
     fixed_salary?: number | null;
   };
-  projects: { name: string; rate: number; exchange_rate: number };
+  projects: {
+    name: string;
+    rate: number;
+    exchange_rate: number;
+    pricing_type?: string | null;
+    fixed_price?: number | null;
+  };
 }
 
 export default function ReportClient({ initialProjects, initialProfiles, isAdmin }: { initialProjects: any[], initialProfiles: any[], isAdmin: boolean }) {
@@ -32,6 +38,7 @@ export default function ReportClient({ initialProjects, initialProfiles, isAdmin
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
   const [entries, setEntries] = useState<Entry[]>([])
   const [payrolls, setPayrolls] = useState<any[]>([])
+  const [projectTotalHours, setProjectTotalHours] = useState<Record<string, number>>({})
   const [loading, setLoading] = useState(true)
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar')
 
@@ -47,6 +54,7 @@ export default function ReportClient({ initialProjects, initialProfiles, isAdmin
     if (response.success) {
       setEntries(response.data as any)
       setPayrolls(response.payrolls || [])
+      setProjectTotalHours(response.projectTotalHours || {})
     }
     setLoading(false)
   }
@@ -61,10 +69,17 @@ export default function ReportClient({ initialProjects, initialProfiles, isAdmin
   }
 
   // Calculations (In VND)
-  const totalRevenue = entries.reduce((acc, e) => {
-    const xRate = e.projects?.exchange_rate || e.profiles?.exchange_rate || 25000
-    return acc + (e.duration_minutes / 60 * (e.projects?.rate || 0) * xRate)
-  }, 0)
+  const getEntryRevenue = (entry: Entry) => {
+    const entryHours = entry.duration_minutes / 60
+    if (entry.projects?.pricing_type === 'fixed') {
+      const totalProjHours = projectTotalHours[entry.project_id] || 0
+      return totalProjHours > 0 ? (entry.projects?.fixed_price || 0) * (entryHours / totalProjHours) : 0
+    }
+    const xRate = entry.projects?.exchange_rate || entry.profiles?.exchange_rate || 25000
+    return entryHours * (entry.projects?.rate || 0) * xRate
+  }
+
+  const totalRevenue = entries.reduce((acc, e) => acc + getEntryRevenue(e), 0)
 
   const computeEarningsForEntries = (list: Entry[]) => {
     const byUser = new Map<string, Entry[]>()
@@ -255,9 +270,8 @@ export default function ReportClient({ initialProjects, initialProfiles, isAdmin
         ) : (
           entries.map(entry => {
             const entryHours = entry.duration_minutes / 60
-            const revenueXRate = entry.projects?.exchange_rate || entry.profiles?.exchange_rate || 25000
             const earningsXRate = entry.profiles?.exchange_rate || 25000
-            const entryRevenue = entryHours * (entry.projects?.rate || 0) * revenueXRate
+            const entryRevenue = getEntryRevenue(entry)
             const entryEarnings = entryHours * (entry.profiles?.hourly_rate || 0) * earningsXRate
             return (
               <div key={entry.id} className="glass-card" style={{ padding: 'var(--space-4)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
