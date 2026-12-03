@@ -1,5 +1,6 @@
 import { createClient } from '@/utils/supabase/server'
 import RunClient from './RunClient'
+import { calculateFixedPayrollSummary, getBusinessDaysInMonth } from '@/utils/payroll'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,15 +37,7 @@ export default async function PayrollDetailsPage({ searchParams }: { searchParam
   
   let businessDaysInMonth = 22 // default fallback
   if (month !== undefined && year !== undefined) {
-    const m = parseInt(month)
-    const y = parseInt(year)
-    let days = 0
-    const d = new Date(y, m, 1)
-    while (d.getMonth() === m) {
-      if (d.getDay() !== 0 && d.getDay() !== 6) days++
-      d.setDate(d.getDate() + 1)
-    }
-    businessDaysInMonth = days
+    businessDaysInMonth = getBusinessDaysInMonth(parseInt(year), parseInt(month))
   }
 
   unpaidEntries.forEach(entry => {
@@ -66,13 +59,15 @@ export default async function PayrollDetailsPage({ searchParams }: { searchParam
      employeeData[pId].totalHours += hrs
 
      if (entry.profiles?.pricing_type === 'fixed') {
-       // Fixed salary is in VND
        const fixedSalaryVND = entry.profiles.fixed_salary || 0
        const exchangeRate = entry.profiles?.exchange_rate || 25000
-       const uniqueDays = new Set(employeeData[pId].entries.map((e: any) => e.date)).size
-       const proratedVND = fixedSalaryVND * (uniqueDays / businessDaysInMonth)
-       employeeData[pId].totalAmountUSD = proratedVND / exchangeRate
-       employeeData[pId].totalAmountVND = proratedVND
+       const { totalVND } = calculateFixedPayrollSummary(
+         employeeData[pId].entries,
+         fixedSalaryVND,
+         businessDaysInMonth
+       )
+       employeeData[pId].totalAmountUSD = totalVND / exchangeRate
+       employeeData[pId].totalAmountVND = totalVND
      } else {
        // Hourly: accumulate per entry
        const usdRate = entry.profiles.hourly_rate || 0

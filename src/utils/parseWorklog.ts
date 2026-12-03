@@ -53,28 +53,54 @@ export function parseWorklogExcel(data: ArrayBuffer): ParsedWorklog[] {
 
   if (rows.length === 0) return []
 
-  // Group by user
-  const userMap = new Map<string, ParsedProject[]>()
+  // Group by user → project → accumulated hours
+  const userMap = new Map<string, Map<string, number>>()
+  // Track which projects already have a "Total" row so we don't double-count
+  const projectsWithTotal = new Set<string>()
 
+  // First pass: collect projects that have an explicit "Total" row
   for (const row of rows) {
     const user = (row['User'] || '').toString().trim()
     const project = (row['Project'] || '').toString().trim()
     const issues = (row['Issues'] || '').toString().trim()
     const total = (row['Total'] || '').toString().trim()
 
-    // We only care about project totals (Issues = "Total", Project != "Total")
-    if (issues === 'Total' && project !== 'Total' && user !== 'Summary') {
-      const hours = parseDuration(total)
+    if (user === 'Summary' || project === 'Total') continue
 
-      if (!userMap.has(user)) {
-        userMap.set(user, [])
-      }
-      userMap.get(user)!.push({ name: project, totalHours: hours })
+    const key = `${user}:::${project}`
+
+    if (issues === 'Total') {
+      // Explicit project total row from Clockify
+      projectsWithTotal.add(key)
+      const hours = parseDuration(total)
+      if (!userMap.has(user)) userMap.set(user, new Map())
+      userMap.get(user)!.set(project, hours)
     }
   }
 
+  // Second pass: pick up individual issue rows for projects without a "Total" row
+  for (const row of rows) {
+    const user = (row['User'] || '').toString().trim()
+    const project = (row['Project'] || '').toString().trim()
+    const issues = (row['Issues'] || '').toString().trim()
+    const total = (row['Total'] || '').toString().trim()
+
+    if (user === 'Summary' || project === 'Total' || issues === 'Total') continue
+
+    const key = `${user}:::${project}`
+    if (projectsWithTotal.has(key)) continue // already counted via Total row
+
+    const hours = parseDuration(total)
+    if (!userMap.has(user)) userMap.set(user, new Map())
+    const projectMap = userMap.get(user)!
+    projectMap.set(project, (projectMap.get(project) || 0) + hours)
+  }
+
   const results: ParsedWorklog[] = []
-  for (const [user, projects] of userMap) {
+  for (const [user, projectMap] of userMap) {
+    const projects: ParsedProject[] = Array.from(projectMap.entries()).map(
+      ([name, totalHours]) => ({ name, totalHours })
+    )
     const grandTotal = projects.reduce((sum, p) => sum + p.totalHours, 0)
     results.push({ user, projects, grandTotalHours: grandTotal })
   }

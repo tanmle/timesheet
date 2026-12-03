@@ -7,6 +7,7 @@ import styles from './page.module.css'
 import Link from 'next/link'
 import { toggleEntryPaidStatus, processEmployeePayroll } from './actions'
 import ModalOverlay from '@/components/ModalOverlay'
+import { calculateEmployeeSelectedTotals } from '@/utils/payroll'
 
 type Profile = {
   id: string
@@ -79,26 +80,8 @@ export default function RunClient({
       }
 
       // Calculate the specific total for selected items
-      let selectedTotalVND = 0
-      let selectedTotalHours = 0
-      if (emp.isFixed || emp.profile.pricing_type === 'fixed') {
-        selectedForThisEmp.forEach(entry => {
-          selectedTotalHours += entry.duration_minutes / 60
-        })
-        if (selectedForThisEmp.length > 0) {
-          const fixedSalary = emp.profile.fixed_salary || 0
-          const uniqueDays = new Set(selectedForThisEmp.map(e => e.date)).size
-          selectedTotalVND = fixedSalary * (uniqueDays / businessDaysInMonth)
-        }
-      } else {
-        selectedForThisEmp.forEach(entry => {
-          const hrs = entry.duration_minutes / 60
-          const usdRate = emp.profile.hourly_rate || 0
-          const xRate = entry.projects?.exchange_rate || emp.profile.exchange_rate || 25000
-          selectedTotalVND += (hrs * usdRate) * xRate
-          selectedTotalHours += hrs
-        })
-      }
+      const { totalVND: selectedTotalVND, totalHours: selectedTotalHours } =
+        calculateEmployeeSelectedTotals(selectedForThisEmp, emp.profile, businessDaysInMonth)
 
       await processEmployeePayroll(
         emp.profile.id,
@@ -170,28 +153,12 @@ export default function RunClient({
           
           // Calculate filtered summary for this employee
           const selectedEntries = emp.entries.filter(e => selectedEntryIds.has(e.id))
-          let currentTotalVND = 0
-          let currentTotalHours = 0
-          let uniqueDays = 0
-          if (emp.isFixed || emp.profile.pricing_type === 'fixed') {
-            // Fixed salary: always the same amount if any entries are selected
-            selectedEntries.forEach(entry => {
-              currentTotalHours += entry.duration_minutes / 60
-            })
-            if (selectedEntries.length > 0) {
-              const fixedSalary = emp.profile.fixed_salary || 0
-              uniqueDays = new Set(selectedEntries.map(e => e.date)).size
-              currentTotalVND = fixedSalary * (uniqueDays / businessDaysInMonth)
-            }
-          } else {
-            selectedEntries.forEach(entry => {
-              const hrs = entry.duration_minutes / 60
-              const usdRate = emp.profile.hourly_rate || 0
-              const xRate = emp.profile.exchange_rate || 25000
-              currentTotalVND += (hrs * usdRate) * xRate
-              currentTotalHours += hrs
-            })
-          }
+          const {
+            totalVND: currentTotalVND,
+            totalHours: currentTotalHours,
+            uniqueDays,
+            businessDaysDisplay,
+          } = calculateEmployeeSelectedTotals(selectedEntries, emp.profile, businessDaysInMonth)
 
           return (
             <div key={emp.profile.id} className={`glass-card ${styles.employeeCard}`} style={{ padding: 'var(--space-5)' }}>
@@ -212,7 +179,7 @@ export default function RunClient({
                     <p className={styles.employeeRole} style={{ margin: '4px 0 0 0', fontSize: '0.85rem', color: 'var(--on-surface-variant)' }}>
                       {(emp.isFixed || emp.profile.pricing_type === 'fixed') ? (
                         <>
-                          Fixed: <strong style={{ color: 'var(--on-surface)' }}>{uniqueDays} / {businessDaysInMonth} days</strong> selected ({selectedEntries.length} items)
+                          Fixed: <strong style={{ color: 'var(--on-surface)' }}>{uniqueDays} / {businessDaysDisplay} days</strong> selected ({selectedEntries.length} items)
                         </>
                       ) : (
                         <>
@@ -276,21 +243,20 @@ export default function RunClient({
       {payingEmpId && (() => {
         const emp = employeeDataObj[payingEmpId]
         const selectedForThisEmp = emp.entries.filter(e => selectedEntryIds.has(e.id))
-        let selectedTotalVND = 0
-        if (emp.isFixed || emp.profile.pricing_type === 'fixed') {
-          if (selectedForThisEmp.length > 0) {
-            const fixedSalary = emp.profile.fixed_salary || 0
-            const uniqueDays = new Set(selectedForThisEmp.map(e => e.date)).size
-            selectedTotalVND = fixedSalary * (uniqueDays / businessDaysInMonth)
-          }
-        } else {
-          selectedForThisEmp.forEach(entry => {
-            const hrs = entry.duration_minutes / 60
-            const usdRate = emp.profile.hourly_rate || 0
-            const xRate = emp.profile.exchange_rate || 25000
-            selectedTotalVND += (hrs * usdRate) * xRate
-          })
-        }
+        const { totalVND: selectedTotalVND } = calculateEmployeeSelectedTotals(
+          selectedForThisEmp,
+          emp.profile,
+          businessDaysInMonth
+        )
+        const firstDate = selectedForThisEmp[0]?.date
+        const qrMonth =
+          initialParams?.month !== undefined
+            ? String(Number(initialParams.month) + 1).padStart(2, '0')
+            : firstDate
+              ? firstDate.slice(5, 7)
+              : String(new Date().getMonth() + 1).padStart(2, '0')
+        const qrYear =
+          initialParams?.year ?? (firstDate ? firstDate.slice(0, 4) : String(new Date().getFullYear()))
 
         return (
           <ModalOverlay onClose={closePayModal}>
@@ -318,7 +284,7 @@ export default function RunClient({
                 <div style={{ background: '#fff', padding: '16px', borderRadius: '16px', marginBottom: 'var(--space-6)' }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img 
-                    src={`https://img.vietqr.io/image/${emp.profile.bank_name}-${emp.profile.bank_number}-compact2.png?amount=${Math.round(selectedTotalVND)}&addInfo=${encodeURIComponent(`di khach ${String(Number(initialParams?.month ?? 0) + 1).padStart(2, '0')}${initialParams?.year ?? new Date().getFullYear()}`)}`} 
+                    src={`https://img.vietqr.io/image/${emp.profile.bank_name}-${emp.profile.bank_number}-compact2.png?amount=${Math.round(selectedTotalVND)}&addInfo=${encodeURIComponent(`di khach ${qrMonth}${qrYear}`)}`} 
                     alt="VietQR code" 
                     style={{ width: '250px', height: '250px', display: 'block' }}
                   />
