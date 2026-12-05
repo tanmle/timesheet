@@ -1,7 +1,13 @@
 import { createClient } from '@/utils/supabase/server'
+import { getAuthUser } from '@/utils/getAuthUser'
+import { redirect } from 'next/navigation'
 import TeamClient from './TeamClient'
 
 export default async function TeamPage() {
+  const profile = await getAuthUser()
+  if (!profile) redirect('/login')
+  if (profile.role !== 'admin') redirect('/')
+
   const supabase = await createClient()
 
   // Parallelize team members + projects fetch

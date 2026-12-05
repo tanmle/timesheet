@@ -1,12 +1,19 @@
 import { createClient } from '@/utils/supabase/server'
+import { getAuthUser } from '@/utils/getAuthUser'
+import { redirect } from 'next/navigation'
 import styles from './page.module.css'
 import Link from 'next/link'
 import { deletePayrollRun } from './actions'
 import DownloadPayslipButton from './DownloadPayslipButton'
+import { calculateEmployeeSelectedTotals } from '@/utils/payroll'
 
 export const dynamic = 'force-dynamic'
 
 export default async function PayrollDashboardPage() {
+  const profile = await getAuthUser()
+  if (!profile) redirect('/login')
+  if (profile.role !== 'admin') redirect('/')
+
   const supabase = await createClient()
 
   // Parallelize payroll runs + unpaid entries fetch
@@ -17,7 +24,7 @@ export default async function PayrollDashboardPage() {
       .order('created_at', { ascending: false }),
     supabase
       .from('time_entries')
-      .select('duration_minutes, date, user_id, profiles(hourly_rate, exchange_rate, pricing_type, fixed_salary)')
+      .select('duration_minutes, date, user_id, projects(exchange_rate), profiles(hourly_rate, exchange_rate, pricing_type, fixed_salary)')
       .eq('is_paid', false),
   ])
 
@@ -28,46 +35,18 @@ export default async function PayrollDashboardPage() {
   let unbilledHours = 0
   let unbilledAmountVND = 0
 
-  const userMonthGroups: Record<string, { profile: any, entries: any[] }> = {}
+  const userGroups = new Map<string, { profile: any; entries: any[] }>()
 
-  unpaidEntries.forEach((entry: any) => {
-    unbilledHours += (entry.duration_minutes / 60)
-    
-    // Group by user and month for accurate fixed salary proration
-    const [yStr, mStr] = entry.date.split('-') // e.g. "2026-09-30" -> "2026", "09"
-    const monthKey = `${yStr}-${parseInt(mStr) - 1}` // convert to 0-indexed month
-    const groupKey = `${entry.user_id}_${monthKey}`
+  for (const entry of unpaidEntries as any[]) {
+    unbilledHours += entry.duration_minutes / 60
+    const group = userGroups.get(entry.user_id) || { profile: entry.profiles, entries: [] }
+    group.entries.push(entry)
+    userGroups.set(entry.user_id, group)
+  }
 
-    if (!userMonthGroups[groupKey]) {
-      userMonthGroups[groupKey] = { profile: entry.profiles, entries: [] }
-    }
-    userMonthGroups[groupKey].entries.push(entry)
-  })
-
-  Object.entries(userMonthGroups).forEach(([key, group]) => {
-    const monthKeyMatch = key.split('_')[1].match(/(\d+)-(\d+)/)
-    if (!monthKeyMatch) return
-    const y = parseInt(monthKeyMatch[1])
-    const m = parseInt(monthKeyMatch[2])
-
-    if (group.profile?.pricing_type === 'fixed') {
-      let businessDaysInMonth = 0
-      const d = new Date(y, m, 1)
-      while (d.getMonth() === m) {
-        if (d.getDay() !== 0 && d.getDay() !== 6) businessDaysInMonth++
-        d.setDate(d.getDate() + 1)
-      }
-      
-      const uniqueDays = new Set(group.entries.map(e => e.date)).size
-      unbilledAmountVND += (group.profile.fixed_salary || 0) * (uniqueDays / (businessDaysInMonth || 22))
-    } else {
-      const rate = group.profile?.hourly_rate || 0
-      const exRate = group.profile?.exchange_rate || 25000
-      let hrs = 0
-      group.entries.forEach(e => hrs += (e.duration_minutes / 60))
-      unbilledAmountVND += hrs * rate * exRate
-    }
-  })
+  for (const group of userGroups.values()) {
+    unbilledAmountVND += calculateEmployeeSelectedTotals(group.entries, group.profile).totalVND
+  }
 
   return (
     <>

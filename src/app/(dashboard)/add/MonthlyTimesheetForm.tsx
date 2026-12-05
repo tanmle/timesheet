@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { toast } from 'sonner'
 import styles from './page.module.css'
 import { addTimeEntry, deleteTimeEntries, requestPayment } from './actions'
@@ -30,15 +30,41 @@ export default function MonthlyTimesheetForm({
   const [selectedProjectId, setSelectedProjectId] = useState(projects[0]?.id || '')
   const supabase = useMemo(() => createClient(), [])
 
-  // 1. Real-time Synchronization EFFECT
+  // 1. Month-scoped fetch + Real-time Synchronization
+  const fetchMonthEntries = useCallback(async (targetMonth: number, targetYear: number) => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return
+
+    const firstDate = `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-01`
+    const lastDay = new Date(targetYear, targetMonth + 1, 0).getDate()
+    const lastDate = `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
+
+    const { data } = await supabase
+      .from('time_entries')
+      .select('date, duration_minutes, project_id, is_paid')
+      .eq('user_id', user.id)
+      .gte('date', firstDate)
+      .lte('date', lastDate)
+
+    if (data) {
+      setCurrentEntries(data as TimeEntry[])
+    }
+  }, [supabase])
+
   useEffect(() => {
+    let active = true
+
+    if (month !== initialMonth || year !== initialYear) {
+      fetchMonthEntries(month, year)
+    }
+
     const syncData = async () => {
       const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
+      if (!user || !active) return
 
       // Specific channel for THIS user to avoid global noise
       const channel = supabase
-        .channel(`timesheet-sync-${user.id}`)
+        .channel(`timesheet-sync-${user.id}-${year}-${month}`)
         .on(
           'postgres_changes',
           {
@@ -47,43 +73,28 @@ export default function MonthlyTimesheetForm({
             table: 'time_entries',
             filter: `user_id=eq.${user.id}`,
           },
-          async (payload) => {
-            console.log('🔄 Realtime Sync Triggered:', payload.eventType)
-            
-            // Re-fetch current month's data to ensure absolute accuracy
-            const firstDate = `${year}-${String(month + 1).padStart(2, '0')}-01`
-            const lastDay = new Date(year, month + 1, 0).getDate()
-            const lastDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
-            
-            const { data } = await supabase
-              .from('time_entries')
-              .select('*')
-              .eq('user_id', user.id)
-              .gte('date', firstDate)
-              .lte('date', lastDate)
-            
-            if (data) {
-              setCurrentEntries(data as TimeEntry[])
-            }
+          async () => {
+            await fetchMonthEntries(month, year)
           }
         )
-        .subscribe((status) => {
-          console.log('📡 Sync Channel Status:', status)
-        })
+        .subscribe()
 
       return channel
     }
 
     const channelPromise = syncData()
     return () => {
+      active = false
       channelPromise.then(c => c && supabase.removeChannel(c))
     }
-  }, [month, year]) // supabase is stable via useMemo
+  }, [month, year, initialMonth, initialYear, fetchMonthEntries, supabase])
 
-  // Sync state if initialEntries prop changes (e.g. on first load)
+  // Sync state if initialEntries prop changes (e.g. after server action revalidation on initial month)
   useEffect(() => {
-    setCurrentEntries(initialEntries)
-  }, [initialEntries])
+    if (month === initialMonth && year === initialYear) {
+      setCurrentEntries(initialEntries)
+    }
+  }, [initialEntries, month, year, initialMonth, initialYear])
 
   // Calendar logic helpers
   const firstDay = new Date(year, month, 1).getDay()

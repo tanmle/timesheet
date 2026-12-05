@@ -1,10 +1,16 @@
 import { createClient } from '@/utils/supabase/server'
+import { getAuthUser } from '@/utils/getAuthUser'
+import { redirect } from 'next/navigation'
 import RunClient from './RunClient'
-import { calculateFixedPayrollSummary, getBusinessDaysInMonth } from '@/utils/payroll'
+import { calculateEmployeeSelectedTotals, getBusinessDaysInMonth } from '@/utils/payroll'
 
 export const dynamic = 'force-dynamic'
 
 export default async function PayrollDetailsPage({ searchParams }: { searchParams: Promise<{ user_id?: string, month?: string, year?: string }> }) {
+  const profile = await getAuthUser()
+  if (!profile) redirect('/login')
+  if (profile.role !== 'admin') redirect('/')
+
   const supabase = await createClient()
 
   const { user_id, month, year } = await searchParams
@@ -32,7 +38,7 @@ export default async function PayrollDetailsPage({ searchParams }: { searchParam
   
   const unpaidEntries = entries || []
 
-  // Group unpaid entries by employee
+  // Group unpaid entries by employee in O(N), then compute totals once per employee
   const employeeData: Record<string, any> = {}
   
   let businessDaysInMonth = 22 // default fallback
@@ -40,42 +46,32 @@ export default async function PayrollDetailsPage({ searchParams }: { searchParam
     businessDaysInMonth = getBusinessDaysInMonth(parseInt(year), parseInt(month))
   }
 
-  unpaidEntries.forEach(entry => {
-     const pId = entry.user_id
-     if (!employeeData[pId]) {
-       employeeData[pId] = { 
-         profile: entry.profiles, 
-         totalHours: 0, 
-         totalAmountUSD: 0, 
-         totalAmountVND: 0,
-         isFixed: entry.profiles?.pricing_type === 'fixed',
-         entries: [] 
-       }
-     }
-     
-     employeeData[pId].entries.push(entry)
-     
-     const hrs = entry.duration_minutes / 60
-     employeeData[pId].totalHours += hrs
+  for (const entry of unpaidEntries) {
+    const pId = entry.user_id
+    if (!employeeData[pId]) {
+      employeeData[pId] = {
+        profile: entry.profiles,
+        totalHours: 0,
+        totalAmountUSD: 0,
+        totalAmountVND: 0,
+        isFixed: entry.profiles?.pricing_type === 'fixed',
+        entries: [],
+      }
+    }
+    employeeData[pId].entries.push(entry)
+  }
 
-     if (entry.profiles?.pricing_type === 'fixed') {
-       const fixedSalaryVND = entry.profiles.fixed_salary || 0
-       const exchangeRate = entry.profiles?.exchange_rate || 25000
-       const { totalVND } = calculateFixedPayrollSummary(
-         employeeData[pId].entries,
-         fixedSalaryVND,
-         businessDaysInMonth
-       )
-       employeeData[pId].totalAmountUSD = totalVND / exchangeRate
-       employeeData[pId].totalAmountVND = totalVND
-     } else {
-       // Hourly: accumulate per entry
-       const usdRate = entry.profiles.hourly_rate || 0
-       const exchangeRate = entry.profiles?.exchange_rate || 25000
-       employeeData[pId].totalAmountUSD += hrs * usdRate
-       employeeData[pId].totalAmountVND += (hrs * usdRate) * exchangeRate
-     }
-  })
+  for (const emp of Object.values(employeeData)) {
+    const { totalVND, totalHours } = calculateEmployeeSelectedTotals(
+      emp.entries,
+      emp.profile,
+      businessDaysInMonth
+    )
+    const fallbackXRate = emp.profile?.exchange_rate || 25000
+    emp.totalHours = totalHours
+    emp.totalAmountVND = totalVND
+    emp.totalAmountUSD = totalVND / fallbackXRate
+  }
 
   return <RunClient employeeDataObj={employeeData} initialParams={{ user_id, month, year }} businessDaysInMonth={businessDaysInMonth} />
 }

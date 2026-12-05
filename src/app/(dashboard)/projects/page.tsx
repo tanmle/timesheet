@@ -1,25 +1,45 @@
 import { createClient } from '@/utils/supabase/server'
+import { getAuthUser } from '@/utils/getAuthUser'
+import { redirect } from 'next/navigation'
 import { calculateEmployeeSelectedTotals } from '@/utils/payroll'
 import ProjectClient from './ProjectClient'
 
 export const dynamic = 'force-dynamic'
 
 export default async function ProjectsPage() {
+  const profile = await getAuthUser()
+  if (!profile) redirect('/login')
+  if (profile.role !== 'admin') redirect('/')
+
   const supabase = await createClient()
   
-  // Fetch projects with their time entries and profiles to calculate economics
-  const { data: projectsData, error } = await supabase
-    .from('projects')
-    .select('*, time_entries(*, profiles(hourly_rate, exchange_rate, pricing_type, fixed_salary))')
-    .order('created_at', { ascending: false })
+  // Fetch projects and only paid entries (minimal columns) to calculate economics
+  const [projectsRes, paidEntriesRes] = await Promise.all([
+    supabase
+      .from('projects')
+      .select('*')
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('time_entries')
+      .select('project_id, user_id, date, duration_minutes, is_paid, profiles(hourly_rate, exchange_rate, pricing_type, fixed_salary)')
+      .eq('is_paid', true),
+  ])
 
-  const projects = (projectsData || []).map(project => {
+  const projectsData = projectsRes.data || []
+  const paidEntriesByProject = new Map<string, any[]>()
+  for (const entry of paidEntriesRes.data || []) {
+    const list = paidEntriesByProject.get(entry.project_id) || []
+    list.push(entry)
+    paidEntriesByProject.set(entry.project_id, list)
+  }
+
+  const projects = projectsData.map(project => {
     let actualHours = 0
     let totalRevenue = 0
     let totalPaid = 0
 
     const projXRate = project.exchange_rate || 25000
-    const paidEntries = (project.time_entries || []).filter((entry: any) => entry.is_paid)
+    const paidEntries = paidEntriesByProject.get(project.id) || []
 
     const entriesByUser = new Map<string, any[]>()
     for (const entry of paidEntries) {
