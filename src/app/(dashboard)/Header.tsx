@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { getAuthUser } from '@/utils/getAuthUser'
 import { signOut } from './actions'
 import styles from './page.module.css'
@@ -41,9 +42,9 @@ export default async function GlobalHeader() {
               </svg>
             </button>
           </form>
-          <div className={styles.avatar} id="user-avatar">
+          <Link href="/settings" className={styles.avatar} id="user-avatar" title="Profile & Settings" aria-label="Profile & Settings" style={{ textDecoration: 'none' }}>
             <span>{initial}</span>
-          </div>
+          </Link>
         </div>
       </div>
       <p className={styles.date} suppressHydrationWarning>{currentDate}</p>

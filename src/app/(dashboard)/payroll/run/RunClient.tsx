@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { toggleEntryPaidStatus, processEmployeePayroll } from './actions'
 import ModalOverlay from '@/components/ModalOverlay'
 import { calculateEmployeeSelectedTotals } from '@/utils/payroll'
+import { getVietQRUrl } from '@/utils/vietqr'
 
 type Profile = {
   id: string
@@ -41,6 +42,8 @@ export default function RunClient({
 }) {
   const router = useRouter()
   const [payingEmpId, setPayingEmpId] = useState<string | null>(null)
+  const [transferNote, setTransferNote] = useState('')
+  const [qrError, setQrError] = useState(false)
   
   // Track selected IDs for all entries across all employees
   const allInitialIds = Object.values(employeeDataObj).flatMap(emp => emp.entries.map(e => e.id))
@@ -49,11 +52,33 @@ export default function RunClient({
   const employeeData = Object.values(employeeDataObj)
 
   const handlePayClick = (empId: string) => {
+    const emp = employeeDataObj[empId]
+    const firstDate = emp?.entries.find((e) => selectedEntryIds.has(e.id))?.date
+    const qrMonth =
+      initialParams?.month !== undefined
+        ? String(Number(initialParams.month) + 1).padStart(2, '0')
+        : firstDate
+          ? firstDate.slice(5, 7)
+          : String(new Date().getMonth() + 1).padStart(2, '0')
+    const qrYear =
+      initialParams?.year ?? (firstDate ? firstDate.slice(0, 4) : String(new Date().getFullYear()))
+    setTransferNote(`Thanh toan luong T${qrMonth}/${qrYear}`)
+    setQrError(false)
     setPayingEmpId(empId)
   }
 
   const closePayModal = () => {
     setPayingEmpId(null)
+    setQrError(false)
+  }
+
+  const handleCopyAccount = async (accountNumber: string) => {
+    try {
+      await navigator.clipboard.writeText(accountNumber)
+      toast.success('Account number copied')
+    } catch {
+      toast.error('Failed to copy account number')
+    }
   }
 
   const toggleEntry = (id: string) => {
@@ -281,18 +306,54 @@ export default function RunClient({
               </p>
 
               {emp.profile.bank_name && emp.profile.bank_number ? (
-                <div style={{ background: '#fff', padding: '16px', borderRadius: '16px', marginBottom: 'var(--space-6)' }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img 
-                    src={`https://img.vietqr.io/image/${emp.profile.bank_name}-${emp.profile.bank_number}-compact2.png?amount=${Math.round(selectedTotalVND)}&addInfo=${encodeURIComponent(`di khach ${qrMonth}${qrYear}`)}`} 
-                    alt="VietQR code" 
-                    style={{ width: '250px', height: '250px', display: 'block' }}
-                  />
-                </div>
+                qrError ? (
+                  <div style={{ background: 'rgba(239, 68, 68, 0.1)', color: '#EF4444', padding: 'var(--space-5)', borderRadius: '16px', marginBottom: 'var(--space-4)', width: '100%' }}>
+                    <p style={{ fontWeight: 600, margin: 0 }}>Could not load VietQR</p>
+                    <p style={{ fontSize: '0.8rem', margin: '4px 0 0 0', opacity: 0.8 }}>
+                      Check that Bank Name ({emp.profile.bank_name}) is a valid VietQR bank code (e.g. VCB, TCB, MB, TPB).
+                    </p>
+                  </div>
+                ) : (
+                  <div style={{ background: '#fff', padding: '16px', borderRadius: '16px', marginBottom: 'var(--space-4)' }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={getVietQRUrl({
+                        bankName: emp.profile.bank_name,
+                        bankNumber: emp.profile.bank_number,
+                        amount: selectedTotalVND,
+                        addInfo: transferNote || `Thanh toan luong T${qrMonth}/${qrYear}`,
+                        accountName: emp.profile.full_name,
+                      })}
+                      alt="VietQR code"
+                      onError={() => setQrError(true)}
+                      style={{ width: '250px', height: '250px', display: 'block' }}
+                    />
+                  </div>
+                )
               ) : (
-                <div style={{ background: 'rgba(239, 68, 68, 0.1)', color: '#EF4444', padding: 'var(--space-6)', borderRadius: '16px', marginBottom: 'var(--space-6)', width: '100%' }}>
+                <div style={{ background: 'rgba(239, 68, 68, 0.1)', color: '#EF4444', padding: 'var(--space-6)', borderRadius: '16px', marginBottom: 'var(--space-4)', width: '100%' }}>
                   <p style={{ fontWeight: 600, margin: 0 }}>Missing Bank Details</p>
                   <p style={{ fontSize: '0.8rem', margin: '4px 0 0 0', opacity: 0.8 }}>This employee has not linked a valid bank account for VietQR processing.</p>
+                </div>
+              )}
+
+              {emp.profile.bank_name && emp.profile.bank_number && (
+                <div style={{ width: '100%', marginBottom: 'var(--space-4)', textAlign: 'left' }}>
+                  <label htmlFor="vietqr-transfer-note" className="input-label" style={{ marginBottom: '6px', display: 'block' }}>
+                    Transfer Note
+                  </label>
+                  <input
+                    id="vietqr-transfer-note"
+                    type="text"
+                    className="input-field"
+                    value={transferNote}
+                    onChange={(e) => {
+                      setQrError(false)
+                      setTransferNote(e.target.value)
+                    }}
+                    placeholder={`Thanh toan luong T${qrMonth}/${qrYear}`}
+                    style={{ fontSize: '0.85rem', padding: '8px 12px' }}
+                  />
                 </div>
               )}
 
@@ -301,9 +362,21 @@ export default function RunClient({
                   <span style={{ color: 'var(--on-surface-variant)' }}>Bank Name</span>
                   <strong style={{ color: 'var(--on-surface)' }}>{emp.profile.bank_name || 'N/A'}</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ color: 'var(--on-surface-variant)' }}>Account Number</span>
-                  <strong style={{ color: 'var(--on-surface)' }}>{emp.profile.bank_number || 'N/A'}</strong>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <strong style={{ color: 'var(--on-surface)' }}>{emp.profile.bank_number || 'N/A'}</strong>
+                    {emp.profile.bank_number && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyAccount(emp.profile.bank_number!)}
+                        className="btn btn-ghost"
+                        style={{ padding: '2px 8px', fontSize: '0.75rem', minHeight: 'auto' }}
+                      >
+                        Copy
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
