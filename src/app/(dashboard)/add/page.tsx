@@ -9,8 +9,14 @@ export default async function AddPage() {
 
   const supabase = await createClient()
 
-  // Fetch profile projects + time entries in parallel
+  // Fetch profile projects + current month's time entries in parallel
   const projectIds = user.projects || []
+  const now = new Date()
+  const currentMonth = now.getMonth()
+  const currentYear = now.getFullYear()
+  const firstDate = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-01`
+  const lastDay = new Date(currentYear, currentMonth + 1, 0).getDate()
+  const lastDate = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
 
   const [projectsRes, entriesRes] = await Promise.all([
     projectIds.length > 0
@@ -23,7 +29,9 @@ export default async function AddPage() {
     supabase
       .from('time_entries')
       .select('date, duration_minutes, project_id, is_paid')
-      .eq('user_id', user.id),
+      .eq('user_id', user.id)
+      .gte('date', firstDate)
+      .lte('date', lastDate),
   ])
 
   const activeProjects = projectsRes.data || []
@@ -39,8 +47,8 @@ export default async function AddPage() {
       <MonthlyTimesheetForm 
         projects={activeProjects} 
         entries={timeEntries} 
-        month={new Date().getMonth()} 
-        year={new Date().getFullYear()} 
+        month={currentMonth} 
+        year={currentYear} 
       />
     </>
   )

@@ -51,6 +51,10 @@ export async function processEmployeePayroll(
   await requireAuth('admin')
   const supabase = createAdminClient()
 
+  if (entryIds.length === 0) {
+    throw new Error('No entries selected for payroll')
+  }
+
   // 1. Derive period label from the entries' actual dates
   const { data: selectedEntries } = await supabase
     .from('time_entries')
@@ -58,36 +62,58 @@ export async function processEmployeePayroll(
     .in('id', entryIds)
 
   const monthName = formatPeriodFromDates((selectedEntries || []).map(e => e.date))
-  
-  const { data: run, error: runError } = await supabase
-    .from('payroll')
-    .insert({
-      month_name: `${empName} - ${monthName}`,
-      total_amount: totalAmount,
-      total_hours: totalHours,
-      employee_count: 1,
-      status: 'paid'
-    })
-    .select()
-    .single()
+  const fullMonthName = `${empName} - ${monthName}`
 
-  if (runError) {
-    console.error('Run Error:', runError)
-    throw new Error('Failed to create payroll history record')
-  }
+  // 2. Run atomically via Postgres RPC when available; fall back only if RPC is not yet deployed
+  const { error: rpcError } = await supabase.rpc('process_employee_payroll', {
+    p_month_name: fullMonthName,
+    p_total_hours: totalHours,
+    p_total_amount: totalAmount,
+    p_entry_ids: entryIds,
+  })
 
-  // 2. Mark all those specific entries as paid and link to the run
-  const { error: updateError } = await supabase
-    .from('time_entries')
-    .update({ 
-      is_paid: true,
-      payroll_id: run.id 
-    })
-    .in('id', entryIds)
+  if (rpcError) {
+    const isMissingRpc =
+      rpcError.code === 'PGRST202' ||
+      rpcError.code === '42883' ||
+      rpcError.message?.includes('process_employee_payroll')
 
-  if (updateError) {
-    console.error('Update Error:', updateError)
-    throw new Error('Failed to mark entries as paid')
+    if (!isMissingRpc) {
+      console.error('Atomic Payroll RPC Error:', rpcError)
+      throw new Error('Failed to process payroll atomically')
+    }
+
+    const { data: run, error: runError } = await supabase
+      .from('payroll')
+      .insert({
+        month_name: fullMonthName,
+        total_amount: totalAmount,
+        total_hours: totalHours,
+        employee_count: 1,
+        status: 'paid',
+      })
+      .select()
+      .single()
+
+    if (runError || !run) {
+      console.error('Run Error:', runError)
+      throw new Error('Failed to create payroll history record')
+    }
+
+    const { error: updateError } = await supabase
+      .from('time_entries')
+      .update({
+        is_paid: true,
+        payroll_id: run.id,
+      })
+      .in('id', entryIds)
+
+    if (updateError) {
+      // Best-effort rollback of orphan payroll row if fallback update fails
+      await supabase.from('payroll').delete().eq('id', run.id)
+      console.error('Update Error:', updateError)
+      throw new Error('Failed to mark entries as paid')
+    }
   }
 
   // Notify the employee

@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server'
 import { parseWorklogExcel } from '@/utils/parseWorklog'
 import { generateInvoicePdf, type InvoiceData } from '@/utils/generateInvoicePdf'
-import { getNextInvoiceNumber, saveInvoice } from '@/app/(dashboard)/invoice/actions'
 import { createClient } from '@supabase/supabase-js'
 
 // We need a service role client to bypass RLS in the webhook (since there's no active user session)
@@ -12,29 +11,38 @@ const supabaseAdmin = createClient(
 
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN
 const AUTHORIZED_CHAT_ID = process.env.TELEGRAM_CHAT_ID
+const TELEGRAM_WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET
 
 const DEFAULT_PROJECT_MAPPING: Record<string, string> = {
   'FITRADIO 2': 'FitRadio',
   'Hype Sports': 'Hype',
 }
 
-const DEFAULT_SENDER = 'Khoa Nguyen'
-const DEFAULT_BILL_TO = 'Social Study Media LLC'
-const DEFAULT_RATE = 22.5
-const MAX_BILLABLE_HOURS = 70
+const DEFAULT_SENDER = process.env.INVOICE_SENDER_NAME || 'Khoa Nguyen'
+const DEFAULT_BILL_TO = process.env.INVOICE_BILL_TO || 'Social Study Media LLC'
+const DEFAULT_RATE = Number(process.env.INVOICE_HOURLY_RATE) || 22.5
+const MAX_BILLABLE_HOURS = Number(process.env.INVOICE_MAX_HOURS) || 70
 const DEFAULT_BANK = {
-  bankName: 'Community Federal Savings Bank',
-  address: '89-16 Jamaica Ave, Woodhaven, NY, 11421, United States',
-  routingNumber: '026073150',
-  accountNumber: '8312933725',
+  bankName: process.env.INVOICE_BANK_NAME || 'Community Federal Savings Bank',
+  address: process.env.INVOICE_BANK_ADDRESS || '89-16 Jamaica Ave, Woodhaven, NY, 11421, United States',
+  routingNumber: process.env.INVOICE_BANK_ROUTING || '',
+  accountNumber: process.env.INVOICE_BANK_ACCOUNT || '',
 }
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json()
+    if (TELEGRAM_WEBHOOK_SECRET) {
+      const secretHeader = req.headers.get('x-telegram-bot-api-secret-token')
+      if (secretHeader !== TELEGRAM_WEBHOOK_SECRET) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      }
+    }
 
-    // Log the incoming message for debugging
-    console.log('Telegram Webhook payload:', JSON.stringify(body))
+    if (!TELEGRAM_BOT_TOKEN || !AUTHORIZED_CHAT_ID) {
+      return NextResponse.json({ error: 'Telegram integration not configured' }, { status: 500 })
+    }
+
+    const body = await req.json()
 
     const message = body.message
     if (!message) return NextResponse.json({ status: 'ignored' })

@@ -3,12 +3,11 @@
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { requireAuth } from '@/utils/auth'
 
 export async function seedDemoData() {
+  const { user } = await requireAuth('admin')
   const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error("Must be logged in to seed data")
 
   // Seed Projects
   const { data: projects, error: pErr } = await supabase.from('projects').insert([
@@ -23,9 +22,9 @@ export async function seedDemoData() {
   }
 
   // Seed Payroll
-  const { data: payrolls, error: payErr } = await supabase.from('payroll').insert([
+  await supabase.from('payroll').insert([
     { month_name: 'October 2026', total_amount: 12450, total_hours: 156, employee_count: 12, status: 'draft' }
-  ]).select()
+  ])
 
   // Seed Time Entries
   const today = new Date().toISOString().split('T')[0]

@@ -65,29 +65,19 @@ export default async function DashboardPage() {
     .select('project_id, date, duration_minutes')
     .gte('date', startOfLastMonthStr)
 
-  // Fetch all-time entries for total project hours
-  const allProjectEntriesPromise = supabase
-    .from('time_entries')
-    .select('project_id, duration_minutes')
+  // Fetch aggregated project hours via Postgres RPC (avoids loading every time_entry row)
+  const projectHoursRpcPromise = supabase.rpc('get_project_hours_summary')
 
-  const [projectsRes, recentEntriesRes, statsEntriesRes, allProjectEntriesRes] = await Promise.all([
+  const [projectsRes, recentEntriesRes, statsEntriesRes, projectHoursRpcRes] = await Promise.all([
     projectsPromise,
     recentEntriesPromise,
     statsEntriesPromise,
-    allProjectEntriesPromise,
+    projectHoursRpcPromise,
   ])
 
   const projects = projectsRes.data || []
   const recentEntries = recentEntriesRes.data || []
   const statsEntries = statsEntriesRes.data || []
-  const allProjectEntries = allProjectEntriesRes.data || []
-
-  const currentDate = now.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  })
 
   let hoursToday = 0
   let hoursThisMonth = 0
@@ -100,12 +90,21 @@ export default async function DashboardPage() {
     if (e.date >= startOfLastMonthStr && e.date <= endOfLastMonthStr) hoursLastMonth += h
   })
 
-  // Aggregate all-time hours per project
+  // Aggregate all-time hours per project (fallback to direct query only if RPC is not yet deployed)
   const projectHours: Record<string, number> = {}
-  allProjectEntries.forEach(e => {
-    const h = e.duration_minutes / 60
-    projectHours[e.project_id] = (projectHours[e.project_id] || 0) + h
-  })
+  if (!projectHoursRpcRes.error && Array.isArray(projectHoursRpcRes.data)) {
+    for (const row of projectHoursRpcRes.data as { project_id: string; total_hours: number }[]) {
+      projectHours[row.project_id] = Number(row.total_hours) || 0
+    }
+  } else {
+    const { data: allProjectEntries } = await supabase
+      .from('time_entries')
+      .select('project_id, duration_minutes')
+
+    for (const e of allProjectEntries || []) {
+      projectHours[e.project_id] = (projectHours[e.project_id] || 0) + e.duration_minutes / 60
+    }
+  }
 
   // Dynamic stats calculation
   const QUICK_STATS = [
