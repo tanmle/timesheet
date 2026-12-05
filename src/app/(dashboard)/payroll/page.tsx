@@ -2,6 +2,7 @@ import { createClient } from '@/utils/supabase/server'
 import styles from './page.module.css'
 import Link from 'next/link'
 import { deletePayrollRun } from './actions'
+import DownloadPayslipButton from './DownloadPayslipButton'
 
 export const dynamic = 'force-dynamic'
 
@@ -151,6 +152,8 @@ export default async function PayrollDashboardPage() {
                   <span className={`badge ${run.status === 'paid' ? 'badge-success' : 'badge-info'}`}>{run.status}</span>
                 </div>
                 
+                <DownloadPayslipButton runId={run.id} />
+
                 {/* Delete Payout History Button */}
                 <form action={deletePayrollRun.bind(null, run.id)} style={{ margin: 0 }}>
                   <button 

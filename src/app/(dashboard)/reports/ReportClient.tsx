@@ -1,11 +1,13 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { toast } from 'sonner'
 import { getReportData } from './actions'
 import styles from './page.module.css'
 import DeleteEntryButton from '../components/DeleteEntryButton'
 import TeamCalendar from './TeamCalendar'
 import { calculateEmployeeSelectedTotals } from '@/utils/payroll'
+import { generatePayslipPdf } from '@/utils/generatePayslipPdf'
 
 type Entry = {
   id: string;
@@ -15,12 +17,15 @@ type Entry = {
   duration_minutes: number;
   task_description: string;
   is_paid: boolean;
+  payroll_id?: string | null;
   profiles: {
     full_name: string;
     hourly_rate: number;
     exchange_rate: number;
     pricing_type?: string | null;
     fixed_salary?: number | null;
+    bank_name?: string | null;
+    bank_number?: string | null;
   };
   projects: {
     name: string;
@@ -103,6 +108,44 @@ export default function ReportClient({ initialProjects, initialProfiles, isAdmin
   const pendingEarnings = totalEarnings - paidEarnings
   const totalHours = entries.reduce((acc, e) => acc + (e.duration_minutes / 60), 0)
   const totalProfit = totalRevenue - totalEarnings
+
+  const handleDownloadPayslip = async (pay: any) => {
+    const toastId = toast.loading('Generating payslip PDF...')
+    try {
+      const runEntries = entries.filter((e) => e.payroll_id === pay.id)
+      const firstProfile = runEntries[0]?.profiles
+      const employeeName = firstProfile?.full_name || pay.month_name.split(' - ')[0] || 'Employee'
+
+      const doc = await generatePayslipPdf({
+        payrollId: pay.id,
+        periodLabel: pay.month_name,
+        paidAt: pay.created_at,
+        status: pay.status || 'paid',
+        employeeName,
+        pricingType: firstProfile?.pricing_type,
+        hourlyRate: firstProfile?.hourly_rate,
+        fixedSalary: firstProfile?.fixed_salary,
+        exchangeRate: firstProfile?.exchange_rate,
+        bankName: firstProfile?.bank_name,
+        bankNumber: firstProfile?.bank_number,
+        totalHours: Number(pay.total_hours) || 0,
+        totalAmountVND: Number(pay.total_amount) || 0,
+        entries: runEntries.map((e) => ({
+          date: e.date,
+          projectName: e.projects?.name || '-',
+          taskDescription: e.task_description,
+          hours: e.duration_minutes / 60,
+        })),
+      })
+
+      const safeName = pay.month_name.replace(/[^a-zA-Z0-9_-]+/g, '_')
+      doc.save(`Payslip_${safeName}.pdf`)
+      toast.success('Payslip downloaded', { id: toastId })
+    } catch (err) {
+      console.error('Payslip PDF error:', err)
+      toast.error('Failed to generate payslip PDF', { id: toastId })
+    }
+  }
 
   return (
     <div style={{ paddingBottom: '100px' }}>
@@ -312,21 +355,32 @@ export default function ReportClient({ initialProjects, initialProfiles, isAdmin
       </div>
 
       {/* Payout History Section */}
-      {!isAdmin && payrolls.length > 0 && (
+      {payrolls.length > 0 && (
         <>
           <h3 style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--outline)', letterSpacing: '0.06em', marginBottom: 'var(--space-4)' }}>PAYOUT HISTORY</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
             {payrolls.map(pay => (
-              <div key={pay.id} className="glass-card" style={{ padding: 'var(--space-4)', borderLeft: '4px solid #10B981', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div key={pay.id} className="glass-card" style={{ padding: 'var(--space-4)', borderLeft: '4px solid #10B981', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                 <div>
                   <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700 }}>{pay.month_name}</h4>
                   <p className="text-muted" style={{ fontSize: '0.75rem', margin: '4px 0 0 0' }}>
                     Successfully processed on {new Date(pay.created_at).toLocaleDateString()}
                   </p>
                 </div>
-                <div style={{ textAlign: 'right' }}>
-                  <p style={{ fontSize: '1rem', fontWeight: 800, color: '#10B981', margin: 0 }}>{formatVND(pay.total_amount)}</p>
-                  <p className="text-muted" style={{ fontSize: '0.75rem', margin: 0 }}>{pay.total_hours}h total</p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginLeft: 'auto' }}>
+                  <div style={{ textAlign: 'right' }}>
+                    <p style={{ fontSize: '1rem', fontWeight: 800, color: '#10B981', margin: 0 }}>{formatVND(pay.total_amount)}</p>
+                    <p className="text-muted" style={{ fontSize: '0.75rem', margin: 0 }}>{pay.total_hours}h total</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadPayslip(pay)}
+                    className="btn btn-ghost"
+                    style={{ padding: '6px 12px', fontSize: '0.75rem' }}
+                    title="Download Payslip PDF"
+                  >
+                    Payslip PDF
+                  </button>
                 </div>
               </div>
             ))}

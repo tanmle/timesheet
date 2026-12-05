@@ -19,7 +19,7 @@ export async function getReportData(projectId: string | null, userId: string | n
 
   let query = supabase
     .from('time_entries')
-    .select('*, profiles(full_name, hourly_rate, exchange_rate, pricing_type, fixed_salary), projects(name, rate, exchange_rate, pricing_type, fixed_price)')
+    .select('*, profiles(full_name, hourly_rate, exchange_rate, pricing_type, fixed_salary, bank_name, bank_number), projects(name, rate, exchange_rate, pricing_type, fixed_price)')
 
   // ENFORCE USER DATA ISOLATION
   if (!isAdmin) {
