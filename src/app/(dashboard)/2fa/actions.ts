@@ -204,6 +204,8 @@ export async function saveVaultIdentityKeys(input: {
   if (metaRes.error || pubRes.error) {
     throw new Error('Failed to save identity keys')
   }
+  revalidatePath('/2fa')
+  revalidatePath('/credentials')
 }
 
 export async function addTotpEntry(input: z.infer<typeof addEntrySchema>): Promise<EncryptedTotpRecord> {

@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation'
 import BottomNav from '@/components/BottomNav'
 import CommandPalette from '@/components/CommandPalette'
 import { VaultProvider } from '@/components/VaultContext'
@@ -12,7 +13,8 @@ export default async function AppShellLayout({
   children: React.ReactNode
 }) {
   const user = await getAuthUser()
-  const role = user?.role || 'user'
+  if (!user) redirect('/login')
+  const role = user.role || 'user'
 
   return (
     <VaultProvider>

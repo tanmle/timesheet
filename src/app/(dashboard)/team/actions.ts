@@ -183,6 +183,14 @@ export async function toggleUserStatus(id: string, currentStatus: string) {
     throw new Error('Could not update user status')
   }
 
+  // Also ban/unban in Supabase Auth so inactive users cannot obtain new tokens or log in.
+  const { error: banError } = await admin.auth.admin.updateUserById(id, {
+    ban_duration: newStatus === 'inactive' ? '876000h' : 'none',
+  })
+  if (banError) {
+    console.error('Auth ban toggle error:', banError)
+  }
+
   revalidateTag('profiles', 'max')
   revalidatePath('/team', 'layout')
 }

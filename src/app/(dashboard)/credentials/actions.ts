@@ -106,6 +106,7 @@ export async function getFullVaultData(): Promise<{
     auditRes,
     profilesRes,
     pubKeysRes,
+    metaPubKeysRes,
   ] = await Promise.all([
     supabase.from('totp_vault_meta').select('*').eq('user_id', user.id).maybeSingle(),
     supabase
@@ -141,8 +142,9 @@ export async function getFullVaultData(): Promise<{
       .eq('owner_id', user.id)
       .order('created_at', { ascending: false })
       .limit(30),
-    admin.from('profiles').select('id, full_name, email').eq('status', 'active').order('full_name'),
-    supabase.from('vault_public_keys').select('user_id, public_key'),
+    admin.from('profiles').select('id, full_name, email, status').order('full_name'),
+    admin.from('vault_public_keys').select('user_id, public_key'),
+    admin.from('totp_vault_meta').select('user_id, public_key').not('public_key', 'is', null),
   ])
 
   const nameMap = new Map<string, string>()
@@ -151,6 +153,11 @@ export async function getFullVaultData(): Promise<{
   }
 
   const pubKeyMap = new Map<string, string>()
+  if (!metaPubKeysRes.error) {
+    for (const k of metaPubKeysRes.data || []) {
+      if (k.public_key) pubKeyMap.set(k.user_id, k.public_key)
+    }
+  }
   if (!pubKeysRes.error) {
     for (const k of pubKeysRes.data || []) {
       pubKeyMap.set(k.user_id, k.public_key)
@@ -158,7 +165,7 @@ export async function getFullVaultData(): Promise<{
   }
 
   const members: ShareableMember[] = (profilesRes.data || [])
-    .filter((p) => p.id !== user.id)
+    .filter((p) => p.id !== user.id && p.status !== 'inactive')
     .map((p) => ({
       id: p.id,
       full_name: p.full_name,

@@ -188,7 +188,9 @@ export default function VaultShareModal({
 
         {readyMembers.length === 0 ? (
           <div style={{ padding: 12, borderRadius: 10, background: 'rgba(251, 191, 36, 0.08)', fontSize: '0.82rem', color: 'var(--warning)' }}>
-            No teammates have initialized their Vault yet. Ask them to open /2fa or /credentials once to generate their public key.
+            {members.length === 0
+              ? 'No other team members found.'
+              : 'No teammates have an E2EE sharing key yet. Ask them to lock & unlock /2fa or /credentials once after the latest update.'}
           </div>
         ) : (
           <form onSubmit={handleShare} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

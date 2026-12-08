@@ -19,9 +19,13 @@ export async function requireAuth(requiredRole?: 'admin'): Promise<AuthResult> {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('role')
+    .select('role, status')
     .eq('id', user.id)
     .single()
+
+  if (profile?.status === 'inactive') {
+    throw new Error('Account is inactive')
+  }
 
   const role = profile?.role || 'user'
 

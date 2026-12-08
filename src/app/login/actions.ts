@@ -13,10 +13,21 @@ export async function login(formData: FormData) {
     password: formData.get('password') as string,
   }
 
-  const { error } = await supabase.auth.signInWithPassword(data)
+  const { data: authData, error } = await supabase.auth.signInWithPassword(data)
 
-  if (error) {
+  if (error || !authData.user) {
     redirect('/login?message=Could not authenticate user')
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('status')
+    .eq('id', authData.user.id)
+    .single()
+
+  if (profile?.status === 'inactive') {
+    await supabase.auth.signOut()
+    redirect('/login?message=Your account is inactive. Please contact an admin.')
   }
 
   revalidatePath('/', 'layout')

@@ -21,7 +21,7 @@ const getCachedProfile = unstable_cache(
     const admin = createAdminClient()
     const { data } = await admin
       .from('profiles')
-      .select('full_name, role, projects, hourly_rate, exchange_rate, pricing_type, fixed_salary, employment_type')
+      .select('full_name, role, status, projects, hourly_rate, exchange_rate, pricing_type, fixed_salary, employment_type')
       .eq('id', userId)
       .single()
     return data
@@ -43,6 +43,7 @@ export const getAuthUser = cache(async (): Promise<UserProfile | null> => {
   if (error || !claims?.sub) return null
 
   const profile = await getCachedProfile(claims.sub)
+  if (profile?.status === 'inactive') return null
 
   return {
     id: claims.sub,
