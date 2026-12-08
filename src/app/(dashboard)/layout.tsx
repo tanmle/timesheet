@@ -13,7 +13,7 @@ export default async function AppShellLayout({
   children: React.ReactNode
 }) {
   const user = await getAuthUser()
-  if (!user) redirect('/login')
+  if (!user) redirect('/auth/signout?message=Session+expired+or+account+inactive')
   const role = user.role || 'user'
 
   return (
