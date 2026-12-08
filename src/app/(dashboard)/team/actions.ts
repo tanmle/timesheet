@@ -168,7 +168,7 @@ export async function deleteMember(formData: FormData) {
     throw new Error('Could not delete user account')
   }
 
-  revalidateTag('profiles', 'max')
+  revalidateTag('profiles', { expire: 0 })
   revalidatePath('/team', 'layout')
 }
 
@@ -191,7 +191,7 @@ export async function toggleUserStatus(id: string, currentStatus: string) {
     console.error('Auth ban toggle error:', banError)
   }
 
-  revalidateTag('profiles', 'max')
+  revalidateTag('profiles', { expire: 0 })
   revalidatePath('/team', 'layout')
 }
 
