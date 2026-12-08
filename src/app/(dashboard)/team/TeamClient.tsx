@@ -3,7 +3,13 @@
 import { useState, useEffect } from 'react'
 import { toast } from 'sonner'
 import styles from './page.module.css'
-import { createMember, updateMember, deleteMember, toggleUserStatus } from './actions'
+import {
+  createMember,
+  deleteMember,
+  generateMemberInviteLink,
+  toggleUserStatus,
+  updateMember,
+} from './actions'
 import ModalOverlay from '@/components/ModalOverlay'
 
 type Project = { id: string, name: string }
@@ -43,7 +49,7 @@ function StatusToggleForm({ id, currentStatus }: { id: string; currentStatus: st
   )
 }
 
-function MemberCard({ member, projectsList, onEdit, AVATAR_COLORS, index }: { member: Member, projectsList: Project[], onEdit: (m: Member, assignedNames: string) => void, AVATAR_COLORS: string[], index: number }) {
+function MemberCard({ member, projectsList, onEdit, onResetLink, AVATAR_COLORS, index }: { member: Member, projectsList: Project[], onEdit: (m: Member, assignedNames: string) => void, onResetLink: (m: Member) => void, AVATAR_COLORS: string[], index: number }) {
   const initials = (member.full_name || 'U').split(' ').map((n: string) => n[0]).join('').substring(0, 2)
   const assignedProjects = projectsList.filter(p => (member.projects || []).includes(p.id))
   const assignedNames = assignedProjects.map(p => p.name).join(', ')
@@ -172,6 +178,17 @@ function MemberCard({ member, projectsList, onEdit, AVATAR_COLORS, index }: { me
       <div className={styles.cardFooter} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', marginTop: 'var(--space-5)' }}>
         <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
             <button onClick={() => onEdit(member, assignedNames)} className="btn btn-ghost btn-sm" style={{ flex: 1, minHeight: '36px', background: 'rgba(255,255,255,0.05)' }}>Edit</button>
+            {member.email && (
+              <button
+                type="button"
+                onClick={() => onResetLink(member)}
+                className="btn btn-ghost btn-sm"
+                style={{ flex: 1, minHeight: '36px', background: 'rgba(129, 140, 248, 0.1)', color: 'var(--primary)' }}
+                title="Generate invite / password reset link"
+              >
+                Reset Link
+              </button>
+            )}
             <form onSubmit={handleDelete} style={{ flex: 1, margin: 0 }}>
                 <input type="hidden" name="id" value={member.id} />
                 <button type="submit" className="btn btn-ghost btn-sm" style={{ width: '100%', minHeight: '36px', background: 'rgba(239, 68, 68, 0.1)', color: '#EF4444' }}>
@@ -189,6 +206,7 @@ export default function TeamClient({ teamMembers, projects }: { teamMembers: Mem
   const [activeMember, setActiveMember] = useState<Member | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [pricingType, setPricingType] = useState<'hourly' | 'fixed'>('hourly')
+  const [inviteModal, setInviteModal] = useState<{ title: string; link: string } | null>(null)
   const [banks, setBanks] = useState<{ id: number, name: string, code: string, bin: string, shortName: string }[]>([])
 
   useEffect(() => {
@@ -236,9 +254,18 @@ export default function TeamClient({ teamMembers, projects }: { teamMembers: Mem
     
     try {
       if (modalMode === 'add') {
-        const result = await createMember(formData) as any
-        if (result?.error) throw new Error(result.error)
-        toast.success('Member added successfully', { id: toastId })
+        const result = await createMember(formData)
+        if (result?.emailSent) {
+          toast.success('Member added & invite email sent!', { id: toastId })
+        } else {
+          toast.success('Member added (copy invite link below)', { id: toastId })
+        }
+        if (result?.inviteLink) {
+          setInviteModal({
+            title: `Invite Link for ${String(formData.get('full_name') || 'New Member')}`,
+            link: result.inviteLink,
+          })
+        }
       } else {
         await updateMember(activeMember!.id, formData)
         toast.success('Member updated successfully', { id: toastId })
@@ -246,6 +273,21 @@ export default function TeamClient({ teamMembers, projects }: { teamMembers: Mem
       closeForm()
     } catch (error: any) {
       toast.error(error.message || 'Failed to save member', { id: toastId })
+    }
+  }
+
+  const handleGenerateResetLink = async (member: Member) => {
+    if (!member.email) return
+    const toastId = toast.loading(`Generating reset link for ${member.full_name}...`)
+    try {
+      const { inviteLink } = await generateMemberInviteLink(member.email)
+      toast.dismiss(toastId)
+      setInviteModal({
+        title: `Password Reset Link for ${member.full_name}`,
+        link: inviteLink,
+      })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to generate link', { id: toastId })
     }
   }
 
@@ -302,7 +344,15 @@ export default function TeamClient({ teamMembers, projects }: { teamMembers: Mem
           </div>
         ) : (
           filteredMembers.map((member, index) => (
-            <MemberCard key={member.id} member={member} projectsList={projects} onEdit={openEdit} AVATAR_COLORS={AVATAR_COLORS} index={index} />
+            <MemberCard
+              key={member.id}
+              member={member}
+              projectsList={projects}
+              onEdit={openEdit}
+              onResetLink={handleGenerateResetLink}
+              AVATAR_COLORS={AVATAR_COLORS}
+              index={index}
+            />
           ))
         )}
       </div>
@@ -428,6 +478,59 @@ export default function TeamClient({ teamMembers, projects }: { teamMembers: Mem
                 <button type="submit" className="btn btn-primary" style={{ flex: 2 }}>{modalMode === 'add' ? 'Add Member' : 'Save Changes'}</button>
               </div>
             </form>
+          </div>
+        </ModalOverlay>
+      )}
+
+      {inviteModal && (
+        <ModalOverlay onClose={() => setInviteModal(null)}>
+          <div
+            style={{
+              background: '#0F172A',
+              width: '100%',
+              maxWidth: '480px',
+              borderRadius: '20px',
+              padding: 'var(--space-6)',
+              boxShadow: '0 20px 60px rgba(0,0,0,0.6)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
+            }}
+          >
+            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>{inviteModal.title}</h3>
+            <p className="text-muted" style={{ margin: 0, fontSize: '0.82rem' }}>
+              Copy and send this one-time link to the member so they can set their password.
+            </p>
+            <input
+              type="text"
+              readOnly
+              value={inviteModal.link}
+              onFocus={(e) => e.currentTarget.select()}
+              style={{
+                width: '100%',
+                background: 'rgba(255,255,255,0.05)',
+                padding: '10px 12px',
+                borderRadius: '10px',
+                border: '1px solid rgba(255,255,255,0.12)',
+                color: '#f1f5f9',
+                fontSize: '0.78rem',
+              }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+              <button type="button" className="btn btn-ghost" onClick={() => setInviteModal(null)}>
+                Close
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(inviteModal.link)
+                  toast.success('Invite link copied!')
+                }}
+              >
+                Copy Invite Link
+              </button>
+            </div>
           </div>
         </ModalOverlay>
       )}

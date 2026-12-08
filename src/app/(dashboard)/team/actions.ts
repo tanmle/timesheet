@@ -53,19 +53,57 @@ export async function createMember(formData: FormData) {
        throw new Error('Could not update user profile')
     }
 
-    // Send password reset email so the new user can set their own password
-    const { error: inviteError } = await admin.auth.admin.generateLink({
-      type: 'recovery',
-      email: input.email,
+    // Send password-setup email via Supabase SMTP; fall back to a copyable link if SMTP fails.
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/+$/, '')
+    const redirectTo = `${appUrl}/auth/callback?type=recovery`
+
+    const { error: emailError } = await admin.auth.resetPasswordForEmail(input.email, {
+      redirectTo,
     })
-    if (inviteError) {
-      console.error('Password reset invite error:', inviteError)
-      // Non-blocking: user was created, they can use "Forgot Password" manually
+
+    let fallbackInviteLink: string | null = null
+    if (emailError) {
+      console.error('Invite email error (falling back to manual link):', emailError)
+      const { data: linkData } = await admin.auth.admin.generateLink({
+        type: 'recovery',
+        email: input.email,
+        options: { redirectTo },
+      })
+      fallbackInviteLink = linkData?.properties?.action_link || null
     }
+
+    revalidateTag('profiles', 'max')
+    revalidatePath('/team', 'layout')
+    return { inviteLink: fallbackInviteLink, emailSent: !emailError }
   }
 
   revalidateTag('profiles', 'max')
   revalidatePath('/team', 'layout')
+  return { inviteLink: null, emailSent: false }
+}
+
+/** Generate a fresh password-reset / invite link for an existing member (no SMTP required). */
+export async function generateMemberInviteLink(email: string): Promise<{ inviteLink: string }> {
+  await requireAuth('admin')
+  const admin = createAdminClient()
+
+  const trimmed = email.trim()
+  if (!trimmed) throw new Error('Member has no email address')
+
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/+$/, '')
+  const { data, error } = await admin.auth.admin.generateLink({
+    type: 'recovery',
+    email: trimmed,
+    options: {
+      redirectTo: `${appUrl}/auth/callback?type=recovery`,
+    },
+  })
+
+  if (error || !data?.properties?.action_link) {
+    throw new Error(error?.message || 'Could not generate reset link')
+  }
+
+  return { inviteLink: data.properties.action_link }
 }
 
 export async function updateMember(id: string, formData: FormData) {
