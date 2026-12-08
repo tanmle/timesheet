@@ -1,7 +1,7 @@
-# Outside-in uptime check for the self-hosted deployment on los-mac-mini.
+# Outside-in uptime check for Supabase API (api.myday.io.vn) and app (www.myday.io.vn).
 #
-# Runs from GitHub's network, so it catches the failures nothing on the Mac
-# can report: the Mac being off, Tailscale/Funnel stopped, or Docker down.
+# Runs from GitHub's network, so it catches outages that the host itself
+# cannot report (tunnel/proxy stopped, Docker down, or app unreachable).
 #
 # Required repo secrets:
 #   SUPABASE_ANON_KEY    the public anon key (Kong rejects /auth/v1/health without it)
@@ -25,8 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      API_URL: https://los-mac-mini.tail4e0b47.ts.net:8443
-      APP_URL: https://los-mac-mini.tail4e0b47.ts.net
+      API_URL: https://api.myday.io.vn
+      APP_URL: https://www.myday.io.vn
     steps:
       - name: Probe Supabase API and app
         id: probe
