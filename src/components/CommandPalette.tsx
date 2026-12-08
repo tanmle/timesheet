@@ -2,17 +2,25 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { useVault } from './VaultContext'
+import { generateTotp } from '@/utils/totp'
 
 type CommandItem = {
+  id: string
   label: string
   hint: string
-  href: string
+  kind: 'page' | 'totp'
+  href?: string
+  code?: string
+  remaining?: number
   adminOnly?: boolean
 }
 
-const COMMANDS: CommandItem[] = [
+const PAGE_COMMANDS: Omit<CommandItem, 'id' | 'kind'>[] = [
   { label: 'Dashboard', hint: 'Overview & recent activity', href: '/', adminOnly: true },
   { label: 'Log Timesheet', hint: 'Monthly calendar & quick fill', href: '/add' },
+  { label: '2FA Vault', hint: 'Encrypted TOTP authenticator', href: '/2fa' },
   { label: 'Reports', hint: 'Worklog calendar & summaries', href: '/reports' },
   { label: 'Projects', hint: 'Rates, budgets & status', href: '/projects', adminOnly: true },
   { label: 'Payroll Overview', hint: 'Unbilled hours & run history', href: '/payroll', adminOnly: true },
@@ -25,23 +33,61 @@ const COMMANDS: CommandItem[] = [
 
 export default function CommandPalette({ role }: { role: string }) {
   const router = useRouter()
+  const { isUnlocked, entries, touchActivity } = useVault()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
+  const [totpItems, setTotpItems] = useState<CommandItem[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const available = useMemo(
-    () => COMMANDS.filter((c) => !c.adminOnly || role === 'admin'),
-    [role]
-  )
+  useEffect(() => {
+    if (!open || !isUnlocked || entries.length === 0) {
+      setTotpItems([])
+      return
+    }
+    let cancelled = false
+    const update = async () => {
+      const items = await Promise.all(
+        entries.map(async (e) => {
+          const snap = await generateTotp(e.secret, {
+            digits: e.digits,
+            period: e.period,
+            algorithm: e.algorithm,
+          })
+          return {
+            id: `totp-${e.id}`,
+            kind: 'totp' as const,
+            label: `${e.title || e.issuer}${e.accountLabel ? ` (${e.accountLabel})` : ''}`,
+            hint: `Copy 2FA · ${snap.remainingSeconds}s`,
+            code: snap.code,
+            remaining: snap.remainingSeconds,
+          }
+        })
+      )
+      if (!cancelled) setTotpItems(items)
+    }
+    update()
+    const id = setInterval(update, 1000)
+    return () => {
+      cancelled = true
+      clearInterval(id)
+    }
+  }, [open, isUnlocked, entries])
+
+  const allItems = useMemo<CommandItem[]>(() => {
+    const pages: CommandItem[] = PAGE_COMMANDS.filter((c) => !c.adminOnly || role === 'admin').map(
+      (c) => ({ ...c, id: `page-${c.href}`, kind: 'page' })
+    )
+    return [...totpItems, ...pages]
+  }, [role, totpItems])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return available
-    return available.filter(
+    if (!q) return allItems
+    return allItems.filter(
       (c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q)
     )
-  }, [available, query])
+  }, [allItems, query])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -71,9 +117,15 @@ export default function CommandPalette({ role }: { role: string }) {
 
   if (!open) return null
 
-  const go = (href: string) => {
+  const activate = async (item: CommandItem) => {
     setOpen(false)
-    router.push(href)
+    if (item.kind === 'totp' && item.code) {
+      touchActivity()
+      await navigator.clipboard.writeText(item.code)
+      toast.success(`Copied ${item.label}: ${item.code}`)
+      return
+    }
+    if (item.href) router.push(item.href)
   }
 
   return (
@@ -99,7 +151,7 @@ export default function CommandPalette({ role }: { role: string }) {
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: '480px',
+          maxWidth: '500px',
           background: 'var(--surface-container)',
           border: '1px solid rgba(148, 163, 184, 0.18)',
           borderRadius: '18px',
@@ -125,10 +177,14 @@ export default function CommandPalette({ role }: { role: string }) {
                 setActiveIndex((i) => Math.max(i - 1, 0))
               } else if (e.key === 'Enter' && filtered[activeIndex]) {
                 e.preventDefault()
-                go(filtered[activeIndex].href)
+                activate(filtered[activeIndex])
               }
             }}
-            placeholder="Jump to page... (Timesheet, Payroll, Invoice, CV...)"
+            placeholder={
+              isUnlocked
+                ? 'Search 2FA codes or pages... (Enter to copy / jump)'
+                : 'Jump to page... (Unlock 2FA Vault to search codes here)'
+            }
             style={{
               width: '100%',
               background: 'transparent',
@@ -139,17 +195,17 @@ export default function CommandPalette({ role }: { role: string }) {
             }}
           />
         </div>
-        <div style={{ maxHeight: '320px', overflowY: 'auto', padding: '8px' }}>
+        <div style={{ maxHeight: '340px', overflowY: 'auto', padding: '8px' }}>
           {filtered.length === 0 ? (
             <p className="text-muted" style={{ padding: '16px', textAlign: 'center', fontSize: '0.85rem' }}>
-              No matching pages
+              No matching results
             </p>
           ) : (
             filtered.map((item, idx) => (
               <button
-                key={item.href}
+                key={item.id}
                 type="button"
-                onClick={() => go(item.href)}
+                onClick={() => activate(item)}
                 onMouseEnter={() => setActiveIndex(idx)}
                 style={{
                   width: '100%',
@@ -166,7 +222,13 @@ export default function CommandPalette({ role }: { role: string }) {
                 }}
               >
                 <span style={{ fontWeight: 600, fontSize: '0.875rem' }}>{item.label}</span>
-                <span style={{ fontSize: '0.75rem', color: 'var(--on-surface-variant)' }}>{item.hint}</span>
+                {item.kind === 'totp' && item.code ? (
+                  <span className="tabular-nums" style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--tertiary)' }}>
+                    {item.code} <span style={{ fontWeight: 500, fontSize: '0.72rem', color: 'var(--on-surface-variant)' }}>({item.remaining}s)</span>
+                  </span>
+                ) : (
+                  <span style={{ fontSize: '0.75rem', color: 'var(--on-surface-variant)' }}>{item.hint}</span>
+                )}
               </button>
             ))
           )}

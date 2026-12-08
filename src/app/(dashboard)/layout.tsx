@@ -1,5 +1,6 @@
 import BottomNav from '@/components/BottomNav'
 import CommandPalette from '@/components/CommandPalette'
+import { VaultProvider } from '@/components/VaultContext'
 import styles from './AppShell.module.css'
 import { getAuthUser } from '@/utils/getAuthUser'
 
@@ -14,15 +15,17 @@ export default async function AppShellLayout({
   const role = user?.role || 'user'
 
   return (
-    <div className={styles.shell}>
-      <main className={styles.main} id="main-content">
-        <div className="container animate-fade-in">
-          <GlobalHeader />
-          {children}
-        </div>
-      </main>
-      <BottomNav role={role} />
-      <CommandPalette role={role} />
-    </div>
+    <VaultProvider>
+      <div className={styles.shell}>
+        <main className={styles.main} id="main-content">
+          <div className="container animate-fade-in">
+            <GlobalHeader />
+            {children}
+          </div>
+        </main>
+        <BottomNav role={role} />
+        <CommandPalette role={role} />
+      </div>
+    </VaultProvider>
   )
 }
