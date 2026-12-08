@@ -10,16 +10,18 @@ type CommandItem = {
   id: string
   label: string
   hint: string
-  kind: 'page' | 'totp'
+  kind: 'page' | 'totp' | 'credential'
   href?: string
   code?: string
   remaining?: number
+  password?: string
   adminOnly?: boolean
 }
 
 const PAGE_COMMANDS: Omit<CommandItem, 'id' | 'kind'>[] = [
   { label: 'Dashboard', hint: 'Overview & recent activity', href: '/', adminOnly: true },
   { label: 'Log Timesheet', hint: 'Monthly calendar & quick fill', href: '/add' },
+  { label: 'Credentials Vault', hint: 'Encrypted logins & passwords', href: '/credentials' },
   { label: '2FA Vault', hint: 'Encrypted TOTP authenticator', href: '/2fa' },
   { label: 'Reports', hint: 'Worklog calendar & summaries', href: '/reports' },
   { label: 'Projects', hint: 'Rates, budgets & status', href: '/projects', adminOnly: true },
@@ -33,7 +35,7 @@ const PAGE_COMMANDS: Omit<CommandItem, 'id' | 'kind'>[] = [
 
 export default function CommandPalette({ role }: { role: string }) {
   const router = useRouter()
-  const { isUnlocked, entries, touchActivity } = useVault()
+  const { isUnlocked, entries, credentials, sharedCredentials, touchActivity } = useVault()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
@@ -78,8 +80,17 @@ export default function CommandPalette({ role }: { role: string }) {
     const pages: CommandItem[] = PAGE_COMMANDS.filter((c) => !c.adminOnly || role === 'admin').map(
       (c) => ({ ...c, id: `page-${c.href}`, kind: 'page' })
     )
-    return [...totpItems, ...pages]
-  }, [role, totpItems])
+    const creds: CommandItem[] = isUnlocked
+      ? [...credentials, ...sharedCredentials].map((c) => ({
+          id: `cred-${c.id}`,
+          kind: 'credential',
+          label: `${c.title}${c.username ? ` (${c.username})` : ''}`,
+          hint: c.sharedBy ? `Copy password · Shared by ${c.sharedBy}` : 'Copy password',
+          password: c.password,
+        }))
+      : []
+    return [...totpItems, ...creds, ...pages]
+  }, [role, totpItems, isUnlocked, credentials, sharedCredentials])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -123,6 +134,12 @@ export default function CommandPalette({ role }: { role: string }) {
       touchActivity()
       await navigator.clipboard.writeText(item.code)
       toast.success(`Copied ${item.label}: ${item.code}`)
+      return
+    }
+    if (item.kind === 'credential' && item.password !== undefined) {
+      touchActivity()
+      await navigator.clipboard.writeText(item.password)
+      toast.success(`Copied password for ${item.label}`)
       return
     }
     if (item.href) router.push(item.href)

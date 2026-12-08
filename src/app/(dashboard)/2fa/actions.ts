@@ -12,6 +12,9 @@ export type VaultMetaRecord = {
   recovery_salt: string | null
   recovery_ciphertext: string | null
   recovery_iv: string | null
+  public_key?: string | null
+  encrypted_private_key?: string | null
+  private_key_iv?: string | null
 }
 
 export type EncryptedTotpRecord = {
@@ -42,6 +45,9 @@ const initVaultSchema = z.object({
   recoverySalt: z.string().min(8),
   recoveryCiphertext: z.string().min(8),
   recoveryIv: z.string().min(8),
+  publicKey: z.string().min(16).optional(),
+  encryptedPrivateKey: z.string().min(16).optional(),
+  privateKeyIv: z.string().min(8).optional(),
 })
 
 const addEntrySchema = z.object({
@@ -148,10 +154,56 @@ export async function initVault(input: z.infer<typeof initVaultSchema>) {
     recovery_salt: valid.recoverySalt,
     recovery_ciphertext: valid.recoveryCiphertext,
     recovery_iv: valid.recoveryIv,
+    ...(valid.publicKey
+      ? {
+          public_key: valid.publicKey,
+          encrypted_private_key: valid.encryptedPrivateKey,
+          private_key_iv: valid.privateKeyIv,
+        }
+      : {}),
   })
 
   if (error) throw new Error('Failed to initialize 2FA vault')
+  if (valid.publicKey) {
+    await supabase.from('vault_public_keys').upsert({
+      user_id: user.id,
+      public_key: valid.publicKey,
+      updated_at: new Date().toISOString(),
+    })
+  }
   revalidatePath('/2fa')
+  revalidatePath('/credentials')
+}
+
+export async function saveVaultIdentityKeys(input: {
+  publicKey: string
+  encryptedPrivateKey: string
+  privateKeyIv: string
+}) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error('Unauthorized')
+
+  const [metaRes, pubRes] = await Promise.all([
+    supabase
+      .from('totp_vault_meta')
+      .update({
+        public_key: input.publicKey,
+        encrypted_private_key: input.encryptedPrivateKey,
+        private_key_iv: input.privateKeyIv,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_id', user.id),
+    supabase.from('vault_public_keys').upsert({
+      user_id: user.id,
+      public_key: input.publicKey,
+      updated_at: new Date().toISOString(),
+    }),
+  ])
+
+  if (metaRes.error || pubRes.error) {
+    throw new Error('Failed to save identity keys')
+  }
 }
 
 export async function addTotpEntry(input: z.infer<typeof addEntrySchema>): Promise<EncryptedTotpRecord> {

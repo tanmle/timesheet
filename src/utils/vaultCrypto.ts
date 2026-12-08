@@ -99,3 +99,80 @@ export async function decryptVaultText(
   )
   return new TextDecoder().decode(decrypted)
 }
+
+/** Generate an ECDH P-256 identity keypair (base64 SPKI + PKCS8) for zero-knowledge sharing. */
+export async function generateIdentityKeyPair(): Promise<{
+  publicKeySpkiB64: string
+  privateKeyPkcs8B64: string
+}> {
+  const pair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveKey']
+  )
+  const [spki, pkcs8] = await Promise.all([
+    globalThis.crypto.subtle.exportKey('spki', pair.publicKey),
+    globalThis.crypto.subtle.exportKey('pkcs8', pair.privateKey),
+  ])
+  return {
+    publicKeySpkiB64: toBase64(new Uint8Array(spki)),
+    privateKeyPkcs8B64: toBase64(new Uint8Array(pkcs8)),
+  }
+}
+
+/** Derive a shared AES-256-GCM key between our private key and a peer's public key. */
+export async function deriveEcdhSharedKey(
+  myPrivateKeyPkcs8B64: string,
+  peerPublicKeySpkiB64: string
+): Promise<CryptoKey> {
+  const [privKey, pubKey] = await Promise.all([
+    globalThis.crypto.subtle.importKey(
+      'pkcs8',
+      new Uint8Array(fromBase64(myPrivateKeyPkcs8B64)),
+      { name: 'ECDH', namedCurve: 'P-256' },
+      false,
+      ['deriveKey']
+    ),
+    globalThis.crypto.subtle.importKey(
+      'spki',
+      new Uint8Array(fromBase64(peerPublicKeySpkiB64)),
+      { name: 'ECDH', namedCurve: 'P-256' },
+      false,
+      []
+    ),
+  ])
+
+  return globalThis.crypto.subtle.deriveKey(
+    { name: 'ECDH', public: pubKey },
+    privKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  )
+}
+
+/** Generate a cryptographically random password with mixed character classes. */
+export function generateStrongPassword(length = 20): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+  const lower = 'abcdefghijkmnopqrstuvwxyz'
+  const digits = '23456789'
+  const symbols = '!@#$%^&*-_=+'
+  const all = upper + lower + digits + symbols
+
+  const pick = (pool: string, byte: number) => pool[byte % pool.length]
+  const bytes = new Uint8Array(length)
+  globalThis.crypto.getRandomValues(bytes)
+
+  const chars = Array.from(bytes, (b) => pick(all, b))
+  if (length >= 4) {
+    chars[0] = pick(upper, bytes[0])
+    chars[1] = pick(lower, bytes[1])
+    chars[2] = pick(digits, bytes[2])
+    chars[3] = pick(symbols, bytes[3])
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = bytes[i] % (i + 1)
+      ;[chars[i], chars[j]] = [chars[j], chars[i]]
+    }
+  }
+  return chars.join('')
+}

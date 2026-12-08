@@ -77,7 +77,36 @@ describe('issuerLogo', () => {
     expect(resolveIssuerDomain('Amazon Web Services (AWS)')).toBe('aws.amazon.com')
     expect(resolveIssuerDomain('myday.io.vn')).toBe('myday.io.vn')
     expect(resolveIssuerDomain('Custom App')).toBeNull()
+    expect(resolveIssuerDomain('Example')).toBeNull()
+    expect(resolveIssuerDomain('X')).toBe('x.com')
     expect(getIssuerLogoUrl('Custom App')).toBeNull()
     expect(getIssuerLogoUrl('Vercel')).toContain('vercel.com')
+  })
+})
+
+import {
+  deriveEcdhSharedKey,
+  generateIdentityKeyPair,
+  generateStrongPassword,
+} from './vaultCrypto'
+
+describe('ECDH sharing & password generator', () => {
+  it('derives identical AES-GCM shared keys for sender and recipient', async () => {
+    const alice = await generateIdentityKeyPair()
+    const bob = await generateIdentityKeyPair()
+
+    const aliceShared = await deriveEcdhSharedKey(alice.privateKeyPkcs8B64, bob.publicKeySpkiB64)
+    const bobShared = await deriveEcdhSharedKey(bob.privateKeyPkcs8B64, alice.publicKeySpkiB64)
+
+    const { ciphertext, iv } = await encryptVaultText(aliceShared, 'top-secret-password')
+    expect(await decryptVaultText(bobShared, ciphertext, iv)).toBe('top-secret-password')
+  })
+
+  it('generates strong passwords of requested length', () => {
+    const pw = generateStrongPassword(24)
+    expect(pw).toHaveLength(24)
+    expect(/[A-Z]/.test(pw)).toBe(true)
+    expect(/[a-z]/.test(pw)).toBe(true)
+    expect(/[0-9]/.test(pw)).toBe(true)
   })
 })

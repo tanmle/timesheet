@@ -1,6 +1,6 @@
 import { getAuthUser } from '@/utils/getAuthUser'
 import { redirect } from 'next/navigation'
-import { getVaultData } from './actions'
+import { getFullVaultData } from '../credentials/actions'
 import TwoFactorClient from './TwoFactorClient'
 
 export const dynamic = 'force-dynamic'
@@ -14,13 +14,17 @@ export default async function TwoFactorPage() {
   const user = await getAuthUser()
   if (!user) redirect('/login')
 
-  const { meta, entries, projects } = await getVaultData()
+  const full = await getFullVaultData()
 
   return (
     <TwoFactorClient
-      initialMeta={meta}
-      initialEncryptedEntries={entries}
-      initialProjects={projects}
+      initialMeta={full.meta}
+      initialEncryptedEntries={full.totpEntries}
+      initialCredentialEntries={full.credentialEntries}
+      initialProjects={full.projects}
+      initialReceivedShares={full.receivedShares}
+      initialSentShares={full.sentShares}
+      shareableMembers={full.members}
     />
   )
 }

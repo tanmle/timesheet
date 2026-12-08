@@ -76,7 +76,12 @@ export function resolveIssuerDomain(issuer: string): string | null {
   }
 
   for (const [key, domain] of Object.entries(ISSUER_DOMAINS)) {
-    if (raw === key || raw.includes(key)) {
+    if (key.length <= 2) {
+      if (raw === key) return domain
+      continue
+    }
+    const wordRe = new RegExp(`(^|[^a-z0-9])${key}([^a-z0-9]|$)`)
+    if (raw === key || wordRe.test(raw)) {
       return domain
     }
   }
