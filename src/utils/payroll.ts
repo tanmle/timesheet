@@ -1,4 +1,14 @@
 /**
+ * Round a VND amount to a whole dong. VND has no minor unit, so every amount we
+ * show, store or pay must be an integer; doing it in one place keeps the UI,
+ * the QR code and the stored payroll total in agreement.
+ */
+export function roundVND(amount: number): number {
+  if (!Number.isFinite(amount)) return 0
+  return Math.round(amount)
+}
+
+/**
  * Count weekday business days (Monday-Friday) in a 0-indexed month.
  */
 export function getBusinessDaysInMonth(year: number, monthIndex: number): number {
@@ -56,7 +66,7 @@ export function calculateFixedPayrollSummary(
     totalVND += fixedSalary * (dates.size / (bizDays || fallbackBusinessDays))
   }
 
-  return { totalVND, totalHours, uniqueDays, businessDaysDisplay }
+  return { totalVND: roundVND(totalVND), totalHours, uniqueDays, businessDaysDisplay }
 }
 
 export interface PayrollEntryInput {
@@ -97,7 +107,7 @@ export function calculateEmployeeSelectedTotals(
   }
 
   return {
-    totalVND,
+    totalVND: roundVND(totalVND),
     totalHours,
     uniqueDays: new Set(entries.map((e) => e.date)).size,
     businessDaysDisplay: fallbackBusinessDays,

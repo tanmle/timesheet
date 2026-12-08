@@ -1,3 +1,8 @@
+-- LEGACY INITIAL SCHEMA (historical reference only).
+-- For fresh setups or production deployments, apply the ordered files in
+-- `supabase/migrations/` instead — those include tightened RLS policies,
+-- invoices, CVs, payroll integrity triggers, and RPC functions.
+
 -- Set up the public schema
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 

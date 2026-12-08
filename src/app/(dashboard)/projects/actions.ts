@@ -3,26 +3,21 @@
 import { createAdminClient } from '@/utils/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import { requireAuth } from '@/utils/auth'
+import { parseFormData, projectInputSchema } from '@/utils/validation'
 
 export async function createProject(formData: FormData) {
   await requireAuth('admin')
   const admin = createAdminClient()
 
-  const name = formData.get('name') as string
-  const rate = parseFloat(formData.get('rate') as string) || 0
-  const exchange_rate = parseFloat(formData.get('exchange_rate') as string) || 25000
-  const pricing_type = (formData.get('pricing_type') as string) || 'hourly'
-  const fixed_price = parseFloat(formData.get('fixed_price') as string) || 0
-
-  if (!name) throw new Error("Name required")
+  const input = parseFormData(projectInputSchema, formData)
 
   const { error } = await admin.from('projects').insert({
-    name,
-    rate,
-    exchange_rate,
-    pricing_type,
-    fixed_price,
-    description: formData.get('description') as string || '',
+    name: input.name,
+    rate: input.rate,
+    exchange_rate: input.exchange_rate,
+    pricing_type: input.pricing_type,
+    fixed_price: input.fixed_price,
+    description: input.description,
     status: 'active',
   })
 
@@ -38,24 +33,16 @@ export async function updateProject(id: string, formData: FormData) {
   await requireAuth('admin')
   const admin = createAdminClient()
 
-  const name = formData.get('name') as string
-  const rate = parseFloat(formData.get('rate') as string) || 0
-  const exchange_rate = parseFloat(formData.get('exchange_rate') as string) || 25000
-  const pricing_type = (formData.get('pricing_type') as string) || 'hourly'
-  const fixed_price = parseFloat(formData.get('fixed_price') as string) || 0
-  const description = formData.get('description') as string || ''
-  const status = formData.get('status') as string || 'active'
-
-  if (!name) throw new Error("Name required")
+  const input = parseFormData(projectInputSchema, formData)
 
   const { error } = await admin.from('projects').update({
-    name,
-    rate,
-    exchange_rate,
-    pricing_type,
-    fixed_price,
-    description,
-    status
+    name: input.name,
+    rate: input.rate,
+    exchange_rate: input.exchange_rate,
+    pricing_type: input.pricing_type,
+    fixed_price: input.fixed_price,
+    description: input.description,
+    status: input.status,
   }).eq('id', id)
 
   if (error) {

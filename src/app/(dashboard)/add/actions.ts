@@ -2,89 +2,94 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
 import { notifyAdmins } from '@/utils/notifications'
 import { sendTelegramMessage } from '@/utils/telegram'
+import {
+  type ActionResult,
+  describeDbError,
+  parseDatesInput,
+  parseDurationMinutes,
+} from '@/utils/timesheet'
 
-export async function addTimeEntry(formData: FormData) {
+/**
+ * Save hours for one project on one or more dates (overwrite semantics).
+ * Runs as a single database transaction via `save_time_entries`, which refuses
+ * to touch dates that are already paid.
+ */
+export async function addTimeEntry(formData: FormData): Promise<ActionResult> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { ok: false, error: 'Not logged in' }
 
-  if (!user) {
-    throw new Error('Not logged in')
-  }
+  const projectId = formData.get('project_id')
+  const dates = parseDatesInput(formData.get('dates'))
+  const durationMin = parseDurationMinutes(formData.get('duration'))
+  const task = formData.get('task')
 
-  const projectId = formData.get('project_id') as string
-  const task = formData.get('task') as string || 'General Work'
-  const rawDates = formData.get('dates') as string
-  if (!rawDates) throw new Error('No dates provided')
-    
-  const datesArray = rawDates.split(',')
+  if (typeof projectId !== 'string' || !projectId) return { ok: false, error: 'Please choose a project' }
+  if (!dates) return { ok: false, error: 'Please select valid dates' }
+  if (!durationMin) return { ok: false, error: 'Duration must be between 1 minute and 24 hours' }
 
-  const durationMin = parseInt(formData.get('duration') as string)
-
-  if (!projectId || !durationMin) {
-    throw new Error('Missing required fields')
-  }
-
-  const inserts = datesArray.map(date => ({
-    user_id: user.id,
-    project_id: projectId,
-    task_description: task,
-    date,
-    duration_minutes: durationMin,
-    is_paid: false
-  }))
-
-  // Overwrite semantics: delete previously logged entries for these dates and project first
-  await supabase
-    .from('time_entries')
-    .delete()
-    .eq('user_id', user.id)
-    .eq('project_id', projectId)
-    .in('date', datesArray)
-
-  const { error } = await supabase
-    .from('time_entries')
-    .insert(inserts)
-
-  // We should also increment the project's total_work_hour (ideally via an RPC or DB trigger)
-  // But for simple purposes, let's just do a naive read/write to keep it simple, or leave it.
+  const { error } = await supabase.rpc('save_time_entries', {
+    p_project_id: projectId,
+    p_dates: dates,
+    p_duration_minutes: durationMin,
+    p_task: typeof task === 'string' && task.trim() ? task.trim() : 'General Work',
+  })
 
   if (error) {
-    console.error(error)
-    throw new Error('Failed to save entry')
+    console.error('save_time_entries failed:', error)
+    return { ok: false, error: describeDbError(error) }
   }
 
-  // Just revalidate layout to refresh data everywhere, but don't redirect
   revalidatePath('/', 'layout')
+  return { ok: true }
 }
 
-export async function deleteTimeEntries(formData: FormData) {
+/** Clear the user's UNPAID hours for one project on the given dates. */
+export async function deleteTimeEntries(formData: FormData): Promise<ActionResult> {
   const supabase = await createClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) throw new Error('Not authenticated')
+  if (authError || !user) return { ok: false, error: 'Not authenticated' }
 
-  const projectId = formData.get('project_id') as string
-  const rawDates = formData.get('dates') as string
-  if (!rawDates || !projectId) throw new Error('Missing fields')
+  const projectId = formData.get('project_id')
+  const dates = parseDatesInput(formData.get('dates'))
+  if (typeof projectId !== 'string' || !projectId || !dates) return { ok: false, error: 'Missing fields' }
 
-  const datesArray = rawDates.split(',')
+  const { data: paid, error: paidError } = await supabase
+    .from('time_entries')
+    .select('date')
+    .eq('user_id', user.id)
+    .eq('project_id', projectId)
+    .in('date', dates)
+    .eq('is_paid', true)
 
+  if (paidError) {
+    console.error(paidError)
+    return { ok: false, error: 'Failed to delete entries' }
+  }
+  if (paid && paid.length > 0) {
+    const list = [...new Set(paid.map(p => p.date))].sort().join(', ')
+    return { ok: false, error: `Cannot clear hours that are already paid: ${list}` }
+  }
+
+  // RLS also restricts this to the user's own unpaid rows.
   const { error } = await supabase
     .from('time_entries')
     .delete()
     .eq('user_id', user.id)
     .eq('project_id', projectId)
-    .in('date', datesArray)
+    .in('date', dates)
+    .eq('is_paid', false)
 
   if (error) {
     console.error(error)
-    throw new Error('Failed to delete entries')
+    return { ok: false, error: 'Failed to delete entries' }
   }
 
   revalidatePath('/', 'layout')
+  return { ok: true }
 }
 
 export async function requestPayment(month: string, year: string) {

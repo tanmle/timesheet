@@ -23,9 +23,9 @@ export async function getCVs(): Promise<{ success: boolean; data: CVRecord[]; er
     }
 
     return { success: true, data: data || [] }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('getCVs error:', err)
-    return { success: false, data: [], error: err?.message || 'Failed to fetch CVs' }
+    return { success: false, data: [], error: err instanceof Error ? err.message : 'Failed to fetch CVs' }
   }
 }
 
@@ -79,9 +79,9 @@ export async function saveCV(
       revalidatePath('/cv')
       return { success: true, id: inserted?.id }
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('saveCV error:', err)
-    return { success: false, error: err?.message || 'Failed to save CV' }
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to save CV' }
   }
 }
 
@@ -104,8 +104,76 @@ export async function deleteCV(id: string): Promise<{ success: boolean; error?: 
 
     revalidatePath('/cv')
     return { success: true }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('deleteCV error:', err)
-    return { success: false, error: err?.message || 'Failed to delete CV' }
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to delete CV' }
+  }
+}
+
+export type CVProjectHistoryItem = {
+  projectName: string
+  description: string
+  totalHours: number
+  firstDate: string
+  lastDate: string
+}
+
+/**
+ * Aggregate logged hours per project from `time_entries` so the CV builder
+ * can populate verified project history ("worked Xh on Project Y").
+ */
+export async function getProjectHistoryForCV(): Promise<{
+  success: boolean
+  data: CVProjectHistoryItem[]
+  error?: string
+}> {
+  try {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { success: false, data: [], error: 'Unauthorized' }
+
+    const { data, error } = await supabase
+      .from('time_entries')
+      .select('date, duration_minutes, projects(name, description)')
+
+    if (error) {
+      return { success: false, data: [], error: error.message }
+    }
+
+    const map = new Map<string, CVProjectHistoryItem>()
+    for (const row of data || []) {
+      const proj = (Array.isArray(row.projects) ? row.projects[0] : row.projects) as
+        | { name?: string; description?: string | null }
+        | null
+      const name = proj?.name || 'General'
+      const hours = (row.duration_minutes || 0) / 60
+      const existing = map.get(name)
+      if (!existing) {
+        map.set(name, {
+          projectName: name,
+          description: proj?.description || '',
+          totalHours: hours,
+          firstDate: row.date,
+          lastDate: row.date,
+        })
+      } else {
+        existing.totalHours += hours
+        if (row.date < existing.firstDate) existing.firstDate = row.date
+        if (row.date > existing.lastDate) existing.lastDate = row.date
+      }
+    }
+
+    const items = Array.from(map.values())
+      .map((item) => ({ ...item, totalHours: Math.round(item.totalHours) }))
+      .filter((item) => item.totalHours > 0)
+      .sort((a, b) => b.totalHours - a.totalHours)
+
+    return { success: true, data: items }
+  } catch (err: unknown) {
+    return {
+      success: false,
+      data: [],
+      error: err instanceof Error ? err.message : 'Failed to load project history',
+    }
   }
 }

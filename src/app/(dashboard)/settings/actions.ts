@@ -2,6 +2,7 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { parseFormData, updateOwnProfileSchema } from '@/utils/validation'
 
 export async function updateOwnProfile(formData: FormData) {
   const supabase = await createClient()
@@ -15,21 +16,15 @@ export async function updateOwnProfile(formData: FormData) {
     throw new Error('Not authenticated')
   }
 
-  const fullName = (formData.get('full_name') as string | null)?.trim() || ''
-  const bankName = (formData.get('bank_name') as string | null)?.trim() || null
-  const bankNumber = (formData.get('bank_number') as string | null)?.trim() || null
-
-  if (!fullName) {
-    throw new Error('Full name is required')
-  }
+  const input = parseFormData(updateOwnProfileSchema, formData)
 
   // Only update user-editable fields; compensation, role, and project assignments remain admin-only.
   const { error } = await supabase
     .from('profiles')
     .update({
-      full_name: fullName,
-      bank_name: bankName,
-      bank_number: bankNumber,
+      full_name: input.full_name,
+      bank_name: input.bank_name,
+      bank_number: input.bank_number,
     })
     .eq('id', user.id)
 

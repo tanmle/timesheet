@@ -4,7 +4,8 @@ import { createAdminClient } from '@/utils/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import { createNotification } from '@/utils/notifications'
 import { requireAuth } from '@/utils/auth'
-import { formatPeriodFromDates } from '@/utils/payroll'
+import { calculateEmployeeSelectedTotals, formatPeriodFromDates, roundVND } from '@/utils/payroll'
+import { type ActionResult, describeDbError } from '@/utils/timesheet'
 
 export async function toggleEntryPaidStatus(entryId: string, currentlyPaid: boolean) {
   await requireAuth('admin')
@@ -16,7 +17,8 @@ export async function toggleEntryPaidStatus(entryId: string, currentlyPaid: bool
     .eq('id', entryId)
 
   if (error) {
-    throw new Error('Failed to update entry payment status')
+    // e.g. trying to un-pay an entry that belongs to a payroll run
+    throw new Error(describeDbError(error))
   }
 
   // Notify the user about the payment status update
@@ -41,91 +43,89 @@ export async function toggleEntryPaidStatus(entryId: string, currentlyPaid: bool
   revalidatePath('/payroll')
 }
 
+
+/**
+ * Pay out the selected unpaid entries for one employee.
+ *
+ * The amount is recomputed here from the database, never taken from the client.
+ * `expectedAmountVND` is the amount the admin saw (and paid via QR); if the
+ * server-side figure differs, the payout is refused so the recorded amount
+ * always matches what was actually transferred.
+ */
 export async function processEmployeePayroll(
-  empId: string, 
-  empName: string, 
-  totalHours: number, 
-  totalAmount: number, 
+  empId: string,
+  expectedAmountVND: number,
   entryIds: string[]
-) {
-  await requireAuth('admin')
+): Promise<ActionResult> {
+  const { user: actor } = await requireAuth('admin')
   const supabase = createAdminClient()
 
-  if (entryIds.length === 0) {
-    throw new Error('No entries selected for payroll')
+  const uniqueIds = [...new Set(entryIds)]
+  if (uniqueIds.length === 0) return { ok: false, error: 'No entries selected for payroll' }
+
+  const [{ data: entries, error: entriesError }, { data: profile, error: profileError }] = await Promise.all([
+    supabase
+      .from('time_entries')
+      .select('id, user_id, date, duration_minutes, is_paid, projects(exchange_rate)')
+      .in('id', uniqueIds),
+    supabase
+      .from('profiles')
+      .select('full_name, pricing_type, hourly_rate, fixed_salary, exchange_rate')
+      .eq('id', empId)
+      .single(),
+  ])
+
+  if (entriesError || profileError || !entries || !profile) {
+    console.error('Payroll load error:', entriesError || profileError)
+    return { ok: false, error: 'Failed to load payroll data' }
   }
 
-  // 1. Derive period label from the entries' actual dates
-  const { data: selectedEntries } = await supabase
-    .from('time_entries')
-    .select('date')
-    .in('id', entryIds)
+  if (entries.length !== uniqueIds.length || entries.some(e => e.user_id !== empId || e.is_paid)) {
+    return { ok: false, error: 'Some selected entries were already paid or changed. Refresh and try again.' }
+  }
 
-  const monthName = formatPeriodFromDates((selectedEntries || []).map(e => e.date))
-  const fullMonthName = `${empName} - ${monthName}`
+  const normalized = entries.map(e => ({
+    date: e.date as string,
+    duration_minutes: e.duration_minutes as number,
+    // PostgREST types embedded many-to-one relations loosely; normalise to an object.
+    projects: (Array.isArray(e.projects) ? e.projects[0] : e.projects) as { exchange_rate?: number | null } | null,
+  }))
 
-  // 2. Run atomically via Postgres RPC when available; fall back only if RPC is not yet deployed
+  const { totalVND, totalHours } = calculateEmployeeSelectedTotals(normalized, profile)
+
+  if (Math.abs(totalVND - roundVND(expectedAmountVND)) > 1) {
+    return {
+      ok: false,
+      error: `Amount changed since the page loaded (now ${totalVND.toLocaleString('vi-VN')}đ). Refresh and try again.`,
+    }
+  }
+
+  const periodLabel = formatPeriodFromDates(normalized.map(e => e.date))
+  const fullMonthName = `${profile.full_name} - ${periodLabel}`
+
   const { error: rpcError } = await supabase.rpc('process_employee_payroll', {
+    p_user_id: empId,
     p_month_name: fullMonthName,
-    p_total_hours: totalHours,
-    p_total_amount: totalAmount,
-    p_entry_ids: entryIds,
+    p_total_hours: Math.round(totalHours * 100) / 100,
+    p_total_amount: totalVND,
+    p_entry_ids: uniqueIds,
+    p_actor_id: actor.id,
   })
 
   if (rpcError) {
-    const isMissingRpc =
-      rpcError.code === 'PGRST202' ||
-      rpcError.code === '42883' ||
-      rpcError.message?.includes('process_employee_payroll')
-
-    if (!isMissingRpc) {
-      console.error('Atomic Payroll RPC Error:', rpcError)
-      throw new Error('Failed to process payroll atomically')
-    }
-
-    const { data: run, error: runError } = await supabase
-      .from('payroll')
-      .insert({
-        month_name: fullMonthName,
-        total_amount: totalAmount,
-        total_hours: totalHours,
-        employee_count: 1,
-        status: 'paid',
-      })
-      .select()
-      .single()
-
-    if (runError || !run) {
-      console.error('Run Error:', runError)
-      throw new Error('Failed to create payroll history record')
-    }
-
-    const { error: updateError } = await supabase
-      .from('time_entries')
-      .update({
-        is_paid: true,
-        payroll_id: run.id,
-      })
-      .in('id', entryIds)
-
-    if (updateError) {
-      // Best-effort rollback of orphan payroll row if fallback update fails
-      await supabase.from('payroll').delete().eq('id', run.id)
-      console.error('Update Error:', updateError)
-      throw new Error('Failed to mark entries as paid')
-    }
+    console.error('process_employee_payroll failed:', rpcError)
+    return { ok: false, error: describeDbError(rpcError) }
   }
 
-  // Notify the employee
   await createNotification({
     userId: empId,
     title: 'Payroll Paid! 💰',
-    message: `Your payroll for ${monthName} has been processed: ${totalAmount.toLocaleString()}đ.`,
-    type: 'payment'
+    message: `Your payroll for ${periodLabel} has been processed: ${totalVND.toLocaleString('vi-VN')}đ.`,
+    type: 'payment',
   })
 
   revalidatePath('/payroll/run')
   revalidatePath('/payroll')
   revalidatePath('/projects')
-  return { success: true }
+  return { ok: true }
 }

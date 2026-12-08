@@ -18,16 +18,19 @@ export default function DownloadPayslipButton({ runId }: { runId: string }) {
       const employeeName =
         firstProfile?.full_name || run.month_name.split(' - ')[0] || 'Employee'
 
+      // Prefer the rates snapshotted on the run (what was actually paid);
+      // fall back to the current profile only for runs created before snapshots existed.
+      const hasSnapshot = run.pricing_type != null
       const doc = await generatePayslipPdf({
         payrollId: run.id,
         periodLabel: run.month_name,
         paidAt: run.created_at,
         status: run.status || 'paid',
         employeeName,
-        pricingType: firstProfile?.pricing_type,
-        hourlyRate: firstProfile?.hourly_rate,
-        fixedSalary: firstProfile?.fixed_salary,
-        exchangeRate: firstProfile?.exchange_rate,
+        pricingType: hasSnapshot ? run.pricing_type : firstProfile?.pricing_type,
+        hourlyRate: hasSnapshot ? run.hourly_rate : firstProfile?.hourly_rate,
+        fixedSalary: hasSnapshot ? run.fixed_salary : firstProfile?.fixed_salary,
+        exchangeRate: hasSnapshot ? run.exchange_rate : firstProfile?.exchange_rate,
         bankName: firstProfile?.bank_name,
         bankNumber: firstProfile?.bank_number,
         totalHours: Number(run.total_hours) || 0,

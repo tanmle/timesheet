@@ -5,32 +5,19 @@ import { revalidatePath } from 'next/cache'
 import { requireAuth } from '@/utils/auth'
 
 export async function deletePayrollRun(runId: string) {
-  await requireAuth('admin')
+  const { user } = await requireAuth('admin')
   const supabase = createAdminClient()
 
-  // 1. Un-mark entries as paid and clear their link to this run
-  const { error: resetError } = await supabase
-    .from('time_entries')
-    .update({ 
-      is_paid: false, 
-      payroll_id: null 
-    })
-    .eq('payroll_id', runId)
+  // Atomically un-pays the run's entries, snapshots the run into
+  // payroll_audit, and deletes it.
+  const { error } = await supabase.rpc('delete_payroll_run', {
+    p_run_id: runId,
+    p_actor_id: user.id,
+  })
 
-  if (resetError) {
-    console.error('Reset Error:', resetError)
-    throw new Error('Failed to un-mark entries as paid')
-  }
-
-  // 2. Delete the actual history record
-  const { error: deleteError } = await supabase
-    .from('payroll')
-    .delete()
-    .eq('id', runId)
-
-  if (deleteError) {
-    console.error('Delete Error:', deleteError)
-    throw new Error('Failed to delete payroll record')
+  if (error) {
+    console.error('delete_payroll_run failed:', error)
+    throw new Error('Failed to delete payroll run')
   }
 
   revalidatePath('/payroll')

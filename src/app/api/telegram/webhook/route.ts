@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { parseWorklogExcel } from '@/utils/parseWorklog'
 import { generateInvoicePdf, type InvoiceData } from '@/utils/generateInvoicePdf'
+import { getInvoiceDefaultsFromEnv } from '@/utils/invoiceConfig'
 import { createClient } from '@supabase/supabase-js'
 
 // We need a service role client to bypass RLS in the webhook (since there's no active user session)
@@ -13,21 +14,13 @@ const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN
 const AUTHORIZED_CHAT_ID = process.env.TELEGRAM_CHAT_ID
 const TELEGRAM_WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET
 
-const DEFAULT_PROJECT_MAPPING: Record<string, string> = {
-  'FITRADIO 2': 'FitRadio',
-  'Hype Sports': 'Hype',
-}
-
-const DEFAULT_SENDER = process.env.INVOICE_SENDER_NAME || 'Khoa Nguyen'
-const DEFAULT_BILL_TO = process.env.INVOICE_BILL_TO || 'Social Study Media LLC'
-const DEFAULT_RATE = Number(process.env.INVOICE_HOURLY_RATE) || 22.5
-const MAX_BILLABLE_HOURS = Number(process.env.INVOICE_MAX_HOURS) || 70
-const DEFAULT_BANK = {
-  bankName: process.env.INVOICE_BANK_NAME || 'Community Federal Savings Bank',
-  address: process.env.INVOICE_BANK_ADDRESS || '89-16 Jamaica Ave, Woodhaven, NY, 11421, United States',
-  routingNumber: process.env.INVOICE_BANK_ROUTING || '',
-  accountNumber: process.env.INVOICE_BANK_ACCOUNT || '',
-}
+const invoiceDefaults = getInvoiceDefaultsFromEnv()
+const DEFAULT_PROJECT_MAPPING = invoiceDefaults.projectMapping
+const DEFAULT_SENDER = invoiceDefaults.senderName || 'Sender'
+const DEFAULT_BILL_TO = invoiceDefaults.billTo || 'Client'
+const DEFAULT_RATE = invoiceDefaults.hourlyRate
+const MAX_BILLABLE_HOURS = invoiceDefaults.maxBillableHours || Infinity
+const DEFAULT_BANK = invoiceDefaults.bank
 
 export async function POST(req: Request) {
   try {

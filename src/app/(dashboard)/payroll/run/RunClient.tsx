@@ -104,17 +104,15 @@ export default function RunClient({
         return
       }
 
-      // Calculate the specific total for selected items
-      const { totalVND: selectedTotalVND, totalHours: selectedTotalHours } =
+      // Amount shown in the modal / QR; the server recomputes and must agree.
+      const { totalVND: selectedTotalVND } =
         calculateEmployeeSelectedTotals(selectedForThisEmp, emp.profile, businessDaysInMonth)
 
-      await processEmployeePayroll(
-        emp.profile.id,
-        emp.profile.full_name,
-        selectedTotalHours,
-        selectedTotalVND,
-        entryIds
-      )
+      const res = await processEmployeePayroll(emp.profile.id, selectedTotalVND, entryIds)
+      if (!res.ok) {
+        toast.error(res.error, { id: toastId })
+        return
+      }
       
       toast.success(`Payroll processed for ${emp.profile.full_name}`, { id: toastId })
       closePayModal()

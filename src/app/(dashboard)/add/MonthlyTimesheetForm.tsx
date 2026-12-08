@@ -28,6 +28,18 @@ export default function MonthlyTimesheetForm({
   const [selectedDates, setSelectedDates] = useState<string[]>([])
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [selectedProjectId, setSelectedProjectId] = useState(projects[0]?.id || '')
+
+  const handleSave = async (formData: FormData) => {
+    const res = await addTimeEntry(formData)
+    if (res.ok) toast.success('Hours saved')
+    else toast.error(res.error)
+  }
+
+  const handleClear = async (formData: FormData) => {
+    const res = await deleteTimeEntries(formData)
+    if (res.ok) toast.success('Hours cleared')
+    else toast.error(res.error)
+  }
   const supabase = useMemo(() => createClient(), [])
 
   // 1. Month-scoped fetch + Real-time Synchronization
@@ -261,7 +273,7 @@ export default function MonthlyTimesheetForm({
                     boxShadow: '0 20px 50px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.1)', zIndex: 9999, width: '220px',
                     border: '1px solid rgba(255,255,255,0.05)', animation: 'popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
                   }}>
-                    <form action={addTimeEntry} onSubmit={() => setTimeout(() => { setIsModalOpen(false); setSelectedDates([]) }, 500)} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <form action={handleSave} onSubmit={() => setTimeout(() => { setIsModalOpen(false); setSelectedDates([]) }, 500)} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                       <input type="hidden" name="dates" value={selectedDates.join(',')} />
                       <input type="hidden" name="project_id" value={selectedProjectId} />
                       <input type="hidden" name="task" value="General Work" />
@@ -273,7 +285,7 @@ export default function MonthlyTimesheetForm({
                         {hasLoggedTimeInSelection && (
                           <button 
                             type="submit"
-                            formAction={deleteTimeEntries}
+                            formAction={handleClear}
                             onClick={() => setTimeout(() => { setIsModalOpen(false); setSelectedDates([]) }, 500)}
                             style={{ background: 'rgba(239, 68, 68, 0.1)', border: 'none', color: '#f87171', fontSize: '0.6rem', fontWeight: 700, cursor: 'pointer', padding: '4px 8px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '4px', transition: 'all 0.2s' }}
                           >

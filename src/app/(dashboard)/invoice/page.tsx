@@ -1,4 +1,6 @@
 import { getAuthUser } from '@/utils/getAuthUser'
+import { createAdminClient } from '@/utils/supabase/admin'
+import { getInvoiceDefaultsFromEnv } from '@/utils/invoiceConfig'
 import { redirect } from 'next/navigation'
 import { getNextInvoiceNumber, getInvoiceHistory } from './actions'
 import InvoiceClient from './InvoiceClient'
@@ -13,10 +15,19 @@ export default async function InvoicePage() {
     redirect('/')
   }
 
-  const [nextNumber, history] = await Promise.all([
+  const admin = createAdminClient()
+  const [nextNumber, history, membersRes] = await Promise.all([
     getNextInvoiceNumber(),
     getInvoiceHistory(),
+    admin.from('profiles').select('id, full_name').eq('status', 'active').order('full_name'),
   ])
 
-  return <InvoiceClient nextInvoiceNumber={nextNumber} invoiceHistory={history} />
+  return (
+    <InvoiceClient
+      nextInvoiceNumber={nextNumber}
+      invoiceHistory={history}
+      defaults={getInvoiceDefaultsFromEnv()}
+      members={membersRes.data || []}
+    />
+  )
 }

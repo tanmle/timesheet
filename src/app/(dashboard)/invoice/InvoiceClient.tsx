@@ -7,22 +7,9 @@ import styles from './page.module.css'
 import { parseWorklogExcel, type ParsedWorklog } from '@/utils/parseWorklog'
 import { downloadInvoicePdf, type InvoiceData } from '@/utils/generateInvoicePdf'
 import { saveInvoice, deleteInvoice, toggleInvoicePaid } from './actions'
-
-type InvoiceHistoryItem = {
-  id: string
-  invoice_number: number
-  sender_name: string
-  bill_to: string
-  invoice_date: string
-  items: { name: string; quantity: number; rate: number; amount: number }[]
-  subtotal: number
-  tax_rate: number
-  total: number
-  notes: string | null
-  is_paid: boolean
-  date_range_str: string | null
-  created_at: string
-}
+import type { InvoiceDefaults } from '@/utils/invoiceConfig'
+import InvoiceHistoryList, { type InvoiceHistoryItem } from './InvoiceHistoryList'
+import TimesheetInvoicePicker from './TimesheetInvoicePicker'
 
 type ProjectEditItem = {
   originalName: string
@@ -31,30 +18,16 @@ type ProjectEditItem = {
   billableHours: number // capped by maxBillableHours
 }
 
-// Default hardcoded values
-const DEFAULT_SENDER = 'Khoa Nguyen'
-const DEFAULT_BILL_TO = 'Social Study Media LLC'
-const DEFAULT_RATE = 22.5
-const DEFAULT_MAX_BILLABLE_HOURS = 70
-const DEFAULT_BANK = {
-  bankName: 'Community Federal Savings Bank',
-  address: '89-16 Jamaica Ave, Woodhaven, NY, 11421, United States',
-  routingNumber: '026073150',
-  accountNumber: '8312933725',
-}
-
-// Default project name mappings (Excel name → Invoice display name)
-const DEFAULT_PROJECT_MAPPING: Record<string, string> = {
-  'FITRADIO 2': 'FitRadio',
-  'Hype Sports': 'Hype',
-}
-
 export default function InvoiceClient({
   nextInvoiceNumber,
   invoiceHistory,
+  defaults,
+  members,
 }: {
   nextInvoiceNumber: number
   invoiceHistory: InvoiceHistoryItem[]
+  defaults: InvoiceDefaults
+  members: { id: string; full_name: string }[]
 }) {
   const router = useRouter()
 
@@ -67,16 +40,16 @@ export default function InvoiceClient({
   const [fileName, setFileName] = useState('')
   const [dateRangeStr, setDateRangeStr] = useState('')
 
-  // Form state
-  const [senderName, setSenderName] = useState(DEFAULT_SENDER)
-  const [billTo, setBillTo] = useState(DEFAULT_BILL_TO)
+  // Form state (seeded from server-provided env defaults; never hardcoded PII)
+  const [senderName, setSenderName] = useState(defaults.senderName)
+  const [billTo, setBillTo] = useState(defaults.billTo)
   const [invoiceNumber, setInvoiceNumber] = useState(nextInvoiceNumber)
   const [invoiceDate, setInvoiceDate] = useState(() => {
     const d = new Date()
     return d.toISOString().split('T')[0]
   })
-  const [rate, setRate] = useState(DEFAULT_RATE)
-  const [maxBillableHours, setMaxBillableHours] = useState(DEFAULT_MAX_BILLABLE_HOURS)
+  const [rate, setRate] = useState(defaults.hourlyRate)
+  const [maxBillableHours, setMaxBillableHours] = useState(defaults.maxBillableHours)
 
   // Drag state
   const [isDragging, setIsDragging] = useState(false)
@@ -99,13 +72,12 @@ export default function InvoiceClient({
         return
       }
 
-      // Take the first user (Khoa)
       const userData = results[0]
       setParsedData(userData)
       setProjects(
         userData.projects.map(p => ({
           originalName: p.name,
-          displayName: DEFAULT_PROJECT_MAPPING[p.name] || p.name,
+          displayName: defaults.projectMapping[p.name] || p.name,
           totalHours: p.totalHours,
           billableHours: p.totalHours,
         }))
@@ -126,7 +98,7 @@ export default function InvoiceClient({
     } catch {
       toast.error('Failed to parse the Excel file')
     }
-  }, [])
+  }, [defaults.projectMapping])
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -182,7 +154,7 @@ export default function InvoiceClient({
         rate,
       })),
       taxRate: 0,
-      bankDetails: DEFAULT_BANK,
+      bankDetails: defaults.bank,
     }
   }
 
@@ -214,7 +186,7 @@ export default function InvoiceClient({
         subtotal,
         taxRate: 0,
         total,
-        notes: `Bank Name: ${DEFAULT_BANK.bankName}\nAddress: ${DEFAULT_BANK.address}\nRouting Number: ${DEFAULT_BANK.routingNumber}\nAccount Number: ${DEFAULT_BANK.accountNumber}`,
+        notes: `Bank Name: ${defaults.bank.bankName}\nAddress: ${defaults.bank.address}\nRouting Number: ${defaults.bank.routingNumber}\nAccount Number: ${defaults.bank.accountNumber}`,
       })
 
       downloadInvoicePdf(data)
@@ -261,7 +233,7 @@ export default function InvoiceClient({
         rate: i.rate,
       })),
       taxRate: item.tax_rate,
-      bankDetails: DEFAULT_BANK,
+      bankDetails: defaults.bank,
     }
     downloadInvoicePdf(data)
     toast.success('Invoice re-downloaded!')
@@ -320,31 +292,53 @@ export default function InvoiceClient({
         )}
       </div>
 
-      {/* Step 1: Upload */}
+      {/* Step 1: Upload or Load from Timesheet */}
       {step === 1 && (
-        <div
-          className={`glass-card ${styles.uploadArea} ${isDragging ? styles.dragActive : ''} animate-fade-in-up delay-2`}
-          onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
-          onDragLeave={() => setIsDragging(false)}
-          onDrop={handleDrop}
-        >
-          <input
-            type="file"
-            accept=".xlsx,.xls"
-            onChange={handleInputChange}
-            className={styles.fileInput}
-            id="file-upload"
-          />
-          <div className={styles.uploadIcon}>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-              <polyline points="17 8 12 3 7 8" />
-              <line x1="12" y1="3" x2="12" y2="15" />
-            </svg>
+        <>
+          <div
+            className={`glass-card ${styles.uploadArea} ${isDragging ? styles.dragActive : ''} animate-fade-in-up delay-2`}
+            onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
+          >
+            <input
+              type="file"
+              accept=".xlsx,.xls"
+              onChange={handleInputChange}
+              className={styles.fileInput}
+              id="file-upload"
+            />
+            <div className={styles.uploadIcon}>
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+            </div>
+            <p className={styles.uploadTitle}>Drop your worklog Excel file here</p>
+            <p className={styles.uploadHint}>or click to browse • Supports .xlsx, .xls</p>
           </div>
-          <p className={styles.uploadTitle}>Drop your worklog Excel file here</p>
-          <p className={styles.uploadHint}>or click to browse • Supports .xlsx, .xls</p>
-        </div>
+
+          <TimesheetInvoicePicker
+            members={members}
+            onLoaded={({ projects: loaded, startDate, endDate, label }) => {
+              const grandTotal = loaded.reduce((s, p) => s + p.totalHours, 0)
+              setParsedData({ user: label, projects: loaded, grandTotalHours: grandTotal })
+              setProjects(
+                loaded.map((p) => ({
+                  originalName: p.name,
+                  displayName: defaults.projectMapping[p.name] || p.name,
+                  totalHours: p.totalHours,
+                  billableHours: p.totalHours,
+                }))
+              )
+              setFileName(label)
+              setDateRangeStr(`${startDate}_${endDate}`)
+              setInvoiceDate(endDate)
+              setStep(2)
+            }}
+          />
+        </>
       )}
 
       {/* Step 2: Review & Configure */}
@@ -546,10 +540,10 @@ export default function InvoiceClient({
             {/* Notes */}
             <div className={styles.previewNotes}>
               <p className={styles.previewNotesTitle}>Notes</p>
-              <p className={styles.previewNoteLine}>Bank Name: {DEFAULT_BANK.bankName}</p>
-              <p className={styles.previewNoteLine}>Address: {DEFAULT_BANK.address}</p>
-              <p className={styles.previewNoteLine}>Routing Number: {DEFAULT_BANK.routingNumber}</p>
-              <p className={styles.previewNoteLine}>Account Number: {DEFAULT_BANK.accountNumber}</p>
+              <p className={styles.previewNoteLine}>Bank Name: {defaults.bank.bankName}</p>
+              <p className={styles.previewNoteLine}>Address: {defaults.bank.address}</p>
+              <p className={styles.previewNoteLine}>Routing Number: {defaults.bank.routingNumber}</p>
+              <p className={styles.previewNoteLine}>Account Number: {defaults.bank.accountNumber}</p>
             </div>
           </div>
 
@@ -572,91 +566,12 @@ export default function InvoiceClient({
         </div>
       )}
 
-      {/* Invoice History */}
-      <section className={`${styles.historySection} animate-fade-in-up delay-3`}>
-        <div className={styles.historyHeader}>
-          <h3 style={{ fontSize: '1rem', fontWeight: 700 }}>Invoice History</h3>
-          {invoiceHistory.length > 0 && (
-            <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
-              <span className={styles.grandTotal} style={{ background: 'rgba(34, 197, 94, 0.1)', color: 'var(--tertiary)' }}>
-                ${invoiceHistory.filter(i => i.is_paid).reduce((s, i) => s + i.total, 0).toFixed(2)} paid
-              </span>
-              <span className={styles.grandTotal} style={{ background: 'rgba(234, 179, 8, 0.1)', color: '#FACC15' }}>
-                ${invoiceHistory.filter(i => !i.is_paid).reduce((s, i) => s + i.total, 0).toFixed(2)} unpaid
-              </span>
-            </div>
-          )}
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          {invoiceHistory.length === 0 && (
-            <p className="text-muted" style={{ padding: '1rem' }}>No invoices generated yet.</p>
-          )}
-          {invoiceHistory.map(inv => (
-            <div key={inv.id} className={`glass-card ${styles.historyCard}`}>
-              <div className={styles.historyInfo}>
-                <div className={styles.historyIcon}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-                    <polyline points="14 2 14 8 20 8" />
-                    <line x1="16" y1="13" x2="8" y2="13" />
-                    <line x1="16" y1="17" x2="8" y2="17" />
-                  </svg>
-                </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <p className={styles.historyName}>Invoice #{inv.invoice_number}</p>
-                    <span className={`badge ${inv.is_paid ? 'badge-success' : 'badge-info'}`}>
-                      {inv.is_paid ? 'Paid' : 'Unpaid'}
-                    </span>
-                  </div>
-                  <p className={styles.historyMeta}>
-                    {inv.sender_name} → {inv.bill_to} •{' '}
-                    {(() => {
-                      const [y, m, d] = inv.invoice_date.split('-').map(Number)
-                      return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-                    })()}
-                  </p>
-                </div>
-              </div>
-              <div className={styles.historyRight}>
-                <span className={styles.historyTotal}>${inv.total.toFixed(2)}</span>
-                <button
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => handleTogglePaid(inv.id, inv.is_paid)}
-                  title={inv.is_paid ? 'Mark as unpaid' : 'Mark as paid'}
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={inv.is_paid ? 'var(--tertiary)' : 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M22 11.08V12a10 10 0 11-5.93-9.14" />
-                    {inv.is_paid && <polyline points="22 4 12 14.01 9 11.01" />}
-                    {!inv.is_paid && <circle cx="12" cy="12" r="1" />}
-                  </svg>
-                </button>
-                <button
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => handleRedownload(inv)}
-                  title="Re-download PDF"
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-                    <polyline points="7 10 12 15 17 10" />
-                    <line x1="12" y1="15" x2="12" y2="3" />
-                  </svg>
-                </button>
-                <button
-                  className={styles.deleteBtn}
-                  onClick={() => handleDeleteInvoice(inv.id)}
-                  title="Delete Invoice"
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="3 6 5 6 21 6" />
-                    <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+      <InvoiceHistoryList
+        invoiceHistory={invoiceHistory}
+        onTogglePaid={(inv) => handleTogglePaid(inv.id, inv.is_paid)}
+        onDownload={handleRedownload}
+        onDelete={handleDeleteInvoice}
+      />
     </div>
   )
 }

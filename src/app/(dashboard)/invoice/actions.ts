@@ -1,7 +1,10 @@
 'use server'
 
 import { createClient } from '@/utils/supabase/server'
+import { createAdminClient } from '@/utils/supabase/admin'
 import { revalidatePath } from 'next/cache'
+import { requireAuth } from '@/utils/auth'
+import { saveInvoiceSchema } from '@/utils/validation'
 
 export async function getNextInvoiceNumber(): Promise<number> {
   const supabase = await createClient()
@@ -47,17 +50,19 @@ export async function saveInvoice(invoice: {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
 
+  const valid = saveInvoiceSchema.parse(invoice)
+
   const { error } = await supabase.from('invoices').insert({
-    invoice_number: invoice.invoiceNumber,
-    sender_name: invoice.senderName,
-    bill_to: invoice.billTo,
-    invoice_date: invoice.invoiceDate,
-    date_range_str: invoice.dateRangeStr,
-    items: invoice.items,
-    subtotal: invoice.subtotal,
-    tax_rate: invoice.taxRate,
-    total: invoice.total,
-    notes: invoice.notes,
+    invoice_number: valid.invoiceNumber,
+    sender_name: valid.senderName,
+    bill_to: valid.billTo,
+    invoice_date: valid.invoiceDate,
+    date_range_str: valid.dateRangeStr,
+    items: valid.items,
+    subtotal: valid.subtotal,
+    tax_rate: valid.taxRate,
+    total: valid.total,
+    notes: valid.notes,
     created_by: user.id,
   })
 
@@ -93,4 +98,57 @@ export async function toggleInvoicePaid(invoiceId: string, isPaid: boolean) {
   if (error) throw new Error('Failed to update invoice status')
 
   revalidatePath('/invoice')
+}
+
+export type TimesheetInvoiceProject = {
+  name: string
+  totalHours: number
+}
+
+/**
+ * Aggregate logged timesheet hours per project for a date range (and optional member)
+ * so an admin can generate an invoice directly without exporting/uploading Excel.
+ */
+export async function getTimesheetSummaryForInvoice(params: {
+  startDate: string
+  endDate: string
+  userId?: string
+}): Promise<TimesheetInvoiceProject[]> {
+  await requireAuth('admin')
+  const admin = createAdminClient()
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(params.startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(params.endDate)) {
+    throw new Error('Invalid date range')
+  }
+
+  let query = admin
+    .from('time_entries')
+    .select('duration_minutes, projects(name)')
+    .gte('date', params.startDate)
+    .lte('date', params.endDate)
+
+  if (params.userId) {
+    query = query.eq('user_id', params.userId)
+  }
+
+  const { data, error } = await query
+  if (error) {
+    console.error('getTimesheetSummaryForInvoice error:', error)
+    throw new Error('Failed to load timesheet entries')
+  }
+
+  const byProject = new Map<string, number>()
+  for (const row of data || []) {
+    const project = Array.isArray(row.projects) ? row.projects[0] : row.projects
+    const name = (project as { name?: string } | null)?.name || 'General'
+    byProject.set(name, (byProject.get(name) || 0) + (row.duration_minutes || 0) / 60)
+  }
+
+  return Array.from(byProject.entries())
+    .map(([name, hours]) => ({
+      name,
+      totalHours: Math.round(hours * 100) / 100,
+    }))
+    .filter((p) => p.totalHours > 0)
+    .sort((a, b) => b.totalHours - a.totalHours)
 }
