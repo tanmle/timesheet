@@ -59,36 +59,49 @@ export default async function DashboardPage() {
   const endOfLastMonthStr = formatYMD(new Date(now.getFullYear(), now.getMonth(), 0))
   const todayStr = formatYMD(now)
 
-  // Fetch entries from last month onward for stats (today, this month, last month)
-  const statsEntriesPromise = supabase
-    .from('time_entries')
-    .select('project_id, date, duration_minutes')
-    .gte('date', startOfLastMonthStr)
+  // Aggregate dashboard stats in Postgres (single-row RPC instead of fetching all rows)
+  const dashboardHoursRpcPromise = supabase.rpc('get_dashboard_hours_summary', {
+    p_today: todayStr,
+    p_this_month_start: startOfThisMonthStr,
+    p_last_month_start: startOfLastMonthStr,
+    p_last_month_end: endOfLastMonthStr,
+  })
 
   // Fetch aggregated project hours via Postgres RPC (avoids loading every time_entry row)
   const projectHoursRpcPromise = supabase.rpc('get_project_hours_summary')
 
-  const [projectsRes, recentEntriesRes, statsEntriesRes, projectHoursRpcRes] = await Promise.all([
+  const [projectsRes, recentEntriesRes, dashboardHoursRpcRes, projectHoursRpcRes] = await Promise.all([
     projectsPromise,
     recentEntriesPromise,
-    statsEntriesPromise,
+    dashboardHoursRpcPromise,
     projectHoursRpcPromise,
   ])
 
   const projects = projectsRes.data || []
   const recentEntries = recentEntriesRes.data || []
-  const statsEntries = statsEntriesRes.data || []
 
   let hoursToday = 0
   let hoursThisMonth = 0
   let hoursLastMonth = 0
 
-  statsEntries.forEach(e => {
-    const h = e.duration_minutes / 60
-    if (e.date === todayStr) hoursToday += h
-    if (e.date >= startOfThisMonthStr) hoursThisMonth += h
-    if (e.date >= startOfLastMonthStr && e.date <= endOfLastMonthStr) hoursLastMonth += h
-  })
+  const summaryRow = Array.isArray(dashboardHoursRpcRes.data) ? dashboardHoursRpcRes.data[0] : dashboardHoursRpcRes.data
+  if (!dashboardHoursRpcRes.error && summaryRow) {
+    hoursToday = Number(summaryRow.hours_today) || 0
+    hoursThisMonth = Number(summaryRow.hours_this_month) || 0
+    hoursLastMonth = Number(summaryRow.hours_last_month) || 0
+  } else {
+    const { data: statsEntries } = await supabase
+      .from('time_entries')
+      .select('project_id, date, duration_minutes')
+      .gte('date', startOfLastMonthStr)
+
+    for (const e of statsEntries || []) {
+      const h = e.duration_minutes / 60
+      if (e.date === todayStr) hoursToday += h
+      if (e.date >= startOfThisMonthStr) hoursThisMonth += h
+      if (e.date >= startOfLastMonthStr && e.date <= endOfLastMonthStr) hoursLastMonth += h
+    }
+  }
 
   // Aggregate all-time hours per project (fallback to direct query only if RPC is not yet deployed)
   const projectHours: Record<string, number> = {}

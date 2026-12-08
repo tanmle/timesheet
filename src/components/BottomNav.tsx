@@ -111,7 +111,11 @@ export default function BottomNav({ role }: BottomNavProps) {
   const navItems = role === 'admin' ? ADMIN_NAV_ITEMS : USER_NAV_ITEMS
 
   return (
-    <nav className={`${styles.nav} no-print`} id="bottom-navigation">
+    <nav className={`${styles.nav} no-print`} id="bottom-navigation" aria-label="Primary navigation">
+      <div className={styles.brand}>
+        <span className={styles.brandDot} aria-hidden="true" />
+        <span>Timesheet</span>
+      </div>
       <div className={styles.navInner}>
         {navItems.map((item) => {
           const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href))
@@ -130,6 +134,14 @@ export default function BottomNav({ role }: BottomNavProps) {
           )
         })}
       </div>
+      <button
+        type="button"
+        className={styles.kbdHint}
+        onClick={() => window.dispatchEvent(new CustomEvent('open-command-palette'))}
+      >
+        <span>Quick jump</span>
+        <kbd className={styles.kbdKey}>Ctrl K</kbd>
+      </button>
     </nav>
   )
 }

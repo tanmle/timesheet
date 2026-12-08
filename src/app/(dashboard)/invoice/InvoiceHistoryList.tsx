@@ -79,7 +79,7 @@ export default function InvoiceHistoryList({
               </div>
             </div>
             <div className={styles.historyRight}>
-              <span className={styles.historyTotal}>${inv.total.toFixed(2)}</span>
+              <span className={`${styles.historyTotal} tabular-nums`}>${inv.total.toFixed(2)}</span>
               <button
                 className="btn btn-ghost btn-sm"
                 onClick={() => onTogglePaid(inv)}

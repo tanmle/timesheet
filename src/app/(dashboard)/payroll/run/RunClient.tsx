@@ -44,6 +44,7 @@ export default function RunClient({
   const [payingEmpId, setPayingEmpId] = useState<string | null>(null)
   const [transferNote, setTransferNote] = useState('')
   const [qrError, setQrError] = useState(false)
+  const [filterMode, setFilterMode] = useState<'all' | 'hourly' | 'fixed' | 'missing-bank'>('all')
   
   // Track selected IDs for all entries across all employees
   const allInitialIds = Object.values(employeeDataObj).flatMap(emp => emp.entries.map(e => e.id))
@@ -169,9 +170,62 @@ export default function RunClient({
          </div>
       )}
 
+      {/* Summary & Quick Filters */}
+      {employeeData.length > 0 && (() => {
+        let grandTotalVND = 0
+        let missingBankCount = 0
+        for (const emp of employeeData) {
+          const sel = emp.entries.filter(e => selectedEntryIds.has(e.id))
+          grandTotalVND += calculateEmployeeSelectedTotals(sel, emp.profile, businessDaysInMonth).totalVND
+          if (!emp.profile.bank_name || !emp.profile.bank_number) missingBankCount++
+        }
+        return (
+          <section className="glass-card animate-fade-in-up delay-1" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-5)', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-4)' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-5)', alignItems: 'center' }}>
+              <div>
+                <div className="text-muted" style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>Total Selected Payout</div>
+                <div className="tabular-nums" style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--tertiary)' }}>
+                  {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(grandTotalVND)}
+                </div>
+              </div>
+              <div>
+                <div className="text-muted" style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>Employees</div>
+                <div className="tabular-nums" style={{ fontSize: '1.1rem', fontWeight: 700 }}>{employeeData.length}</div>
+              </div>
+              {missingBankCount > 0 && (
+                <span className="badge badge-warning">{missingBankCount} missing bank info</span>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {([
+                { id: 'all', label: 'All' },
+                { id: 'hourly', label: 'Hourly' },
+                { id: 'fixed', label: 'Fixed' },
+                { id: 'missing-bank', label: 'Missing Bank' },
+              ] as const).map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilterMode(tab.id)}
+                  className={filterMode === tab.id ? 'btn btn-primary' : 'btn btn-ghost'}
+                  style={{ fontSize: '0.75rem', padding: '5px 10px', borderRadius: '999px', minHeight: 'auto' }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </section>
+        )
+      })()}
+
       {/* Employee List */}
       <div className={`${styles.employeeList} animate-fade-in-up delay-1`} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-        {employeeData.map((emp) => {
+        {employeeData.filter(emp => {
+          if (filterMode === 'hourly') return emp.profile.pricing_type !== 'fixed'
+          if (filterMode === 'fixed') return emp.profile.pricing_type === 'fixed'
+          if (filterMode === 'missing-bank') return !emp.profile.bank_name || !emp.profile.bank_number
+          return true
+        }).map((emp) => {
           const initials = (emp.profile.full_name || 'U').split(' ').map((n: string) => n[0]).join('').substring(0, 2)
           
           // Calculate filtered summary for this employee
@@ -216,7 +270,7 @@ export default function RunClient({
                   </div>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px' }}>
-                  <span className={styles.totalAmount} style={{ fontSize: '1.5rem', fontWeight: 800, color: currentTotalVND > 0 ? 'var(--primary)' : 'var(--outline)' }}>
+                  <span className={`${styles.totalAmount} tabular-nums`} style={{ fontSize: '1.5rem', fontWeight: 800, color: currentTotalVND > 0 ? 'var(--primary)' : 'var(--outline)' }}>
                     {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(currentTotalVND)}
                   </span>
                   <button 

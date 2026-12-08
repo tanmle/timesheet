@@ -69,7 +69,8 @@ export default function TimesheetInvoicePicker({ members, onLoaded }: TimesheetI
           <label className={styles.formLabel}>From</label>
           <input
             type="date"
-            className="input"
+            className={styles.formInput}
+            style={{ colorScheme: 'dark' }}
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
           />
@@ -78,22 +79,36 @@ export default function TimesheetInvoicePicker({ members, onLoaded }: TimesheetI
           <label className={styles.formLabel}>To</label>
           <input
             type="date"
-            className="input"
+            className={styles.formInput}
+            style={{ colorScheme: 'dark' }}
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
           />
         </div>
         <div className={styles.formGroup}>
           <label className={styles.formLabel}>Team Member</label>
-          <select className="input" value={userId} onChange={(e) => setUserId(e.target.value)}>
-            <option value="">All Team Members</option>
+          <select
+            className={styles.formInput}
+            style={{ colorScheme: 'dark' }}
+            value={userId}
+            onChange={(e) => setUserId(e.target.value)}
+          >
+            <option value="" style={{ background: '#0f172a', color: '#f1f5f9' }}>All Team Members</option>
             {members.map((m) => (
-              <option key={m.id} value={m.id}>{m.full_name}</option>
+              <option key={m.id} value={m.id} style={{ background: '#0f172a', color: '#f1f5f9' }}>
+                {m.full_name}
+              </option>
             ))}
           </select>
         </div>
         <div className={styles.formGroup}>
-          <button type="button" className="btn btn-primary" onClick={handleLoad} disabled={loading}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ height: '42px', width: '100%' }}
+            onClick={handleLoad}
+            disabled={loading}
+          >
             {loading ? 'Loading...' : 'Load from Timesheet'}
           </button>
         </div>

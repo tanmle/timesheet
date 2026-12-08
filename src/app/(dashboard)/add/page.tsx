@@ -48,7 +48,13 @@ export default async function AddPage() {
         projects={activeProjects} 
         entries={timeEntries} 
         month={currentMonth} 
-        year={currentYear} 
+        year={currentYear}
+        compensation={{
+          pricing_type: user.pricing_type,
+          hourly_rate: user.hourly_rate,
+          fixed_salary: user.fixed_salary,
+          exchange_rate: user.exchange_rate,
+        }}
       />
     </>
   )

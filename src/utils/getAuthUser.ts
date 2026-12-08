@@ -1,5 +1,7 @@
 import { cache } from 'react'
+import { unstable_cache } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
+import { createAdminClient } from '@/utils/supabase/admin'
 
 export type UserProfile = {
   id: string
@@ -14,25 +16,37 @@ export type UserProfile = {
   employment_type?: string
 }
 
+const getCachedProfile = unstable_cache(
+  async (userId: string) => {
+    const admin = createAdminClient()
+    const { data } = await admin
+      .from('profiles')
+      .select('full_name, role, projects, hourly_rate, exchange_rate, pricing_type, fixed_salary, employment_type')
+      .eq('id', userId)
+      .single()
+    return data
+  },
+  ['user-profile-by-id'],
+  { revalidate: 60, tags: ['profiles'] }
+)
+
 /**
- * Cached auth + profile fetch. Deduplicates across components in a single render pass.
- * Returns null if not authenticated.
+ * Cached auth + profile fetch.
+ * Verifies the JWT via `getClaims()` (local verification when asymmetric, avoiding a
+ * redundant GoTrue round-trip) and caches the profile row across navigations.
  */
 export const getAuthUser = cache(async (): Promise<UserProfile | null> => {
   const supabase = await createClient()
-  
-  const { data: { user }, error } = await supabase.auth.getUser()
-  if (error || !user) return null
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('full_name, role, projects, hourly_rate, exchange_rate, pricing_type, fixed_salary, employment_type')
-    .eq('id', user.id)
-    .single()
+  const { data: claimsData, error } = await supabase.auth.getClaims()
+  const claims = claimsData?.claims
+  if (error || !claims?.sub) return null
+
+  const profile = await getCachedProfile(claims.sub)
 
   return {
-    id: user.id,
-    email: user.email ?? undefined,
+    id: claims.sub,
+    email: typeof claims.email === 'string' ? claims.email : undefined,
     full_name: profile?.full_name ?? undefined,
     role: profile?.role || 'user',
     projects: profile?.projects ?? undefined,

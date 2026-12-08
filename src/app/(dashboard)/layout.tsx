@@ -1,4 +1,5 @@
 import BottomNav from '@/components/BottomNav'
+import CommandPalette from '@/components/CommandPalette'
 import styles from './AppShell.module.css'
 import { getAuthUser } from '@/utils/getAuthUser'
 
@@ -21,6 +22,7 @@ export default async function AppShellLayout({
         </div>
       </main>
       <BottomNav role={role} />
+      <CommandPalette role={role} />
     </div>
   )
 }

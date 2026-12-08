@@ -8,3 +8,10 @@
   flex: 1;
   padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
 }
+
+@media (min-width: 1024px) {
+  .main {
+    margin-left: 224px;
+    padding-bottom: var(--space-8);
+  }
+}

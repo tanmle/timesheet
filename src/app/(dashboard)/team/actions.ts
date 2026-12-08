@@ -1,7 +1,7 @@
 'use server'
 
 import { createAdminClient } from '@/utils/supabase/admin'
-import { revalidatePath } from 'next/cache'
+import { revalidatePath, revalidateTag } from 'next/cache'
 import { requireAuth } from '@/utils/auth'
 import { memberInputSchema, parseFormData, updateMemberSchema } from '@/utils/validation'
 import crypto from 'crypto'
@@ -64,6 +64,7 @@ export async function createMember(formData: FormData) {
     }
   }
 
+  revalidateTag('profiles', 'max')
   revalidatePath('/team', 'layout')
 }
 
@@ -107,6 +108,7 @@ export async function updateMember(id: string, formData: FormData) {
     }
   }
 
+  revalidateTag('profiles', 'max')
   revalidatePath('/team', 'layout')
 }
 
@@ -128,6 +130,7 @@ export async function deleteMember(formData: FormData) {
     throw new Error('Could not delete user account')
   }
 
+  revalidateTag('profiles', 'max')
   revalidatePath('/team', 'layout')
 }
 
@@ -142,6 +145,7 @@ export async function toggleUserStatus(id: string, currentStatus: string) {
     throw new Error('Could not update user status')
   }
 
+  revalidateTag('profiles', 'max')
   revalidatePath('/team', 'layout')
 }
 

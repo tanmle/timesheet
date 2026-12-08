@@ -8,13 +8,20 @@ export default async function GlobalHeader() {
   const user = await getAuthUser()
   if (!user) return null
 
-  const hour = new Date().getHours()
+  const now = new Date()
+  const hour = Number(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      hour: 'numeric',
+      hour12: false,
+    }).format(now)
+  )
   let greeting = 'Good Evening'
   if (hour < 12) greeting = 'Good Morning'
   else if (hour < 17) greeting = 'Good Afternoon'
 
-  const now = new Date()
   const currentDate = now.toLocaleDateString('en-US', {
+    timeZone: 'Asia/Ho_Chi_Minh',
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -32,7 +39,7 @@ export default async function GlobalHeader() {
           <h1 className={styles.userName}>{firstName}</h1>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
-          <NotificationCenter />
+          <NotificationCenter userId={user.id} />
           <form action={signOut}>
             <button type="submit" className="btn-icon" style={{ color: 'var(--error)' }} aria-label="Sign Out" title="Sign Out">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

@@ -1,7 +1,7 @@
 'use server'
 
 import { createClient } from '@/utils/supabase/server'
-import { revalidatePath } from 'next/cache'
+import { revalidatePath, revalidateTag } from 'next/cache'
 import { parseFormData, updateOwnProfileSchema } from '@/utils/validation'
 
 export async function updateOwnProfile(formData: FormData) {
@@ -33,6 +33,7 @@ export async function updateOwnProfile(formData: FormData) {
     throw new Error('Failed to update profile')
   }
 
+  revalidateTag('profiles', 'max')
   revalidatePath('/', 'layout')
   return { success: true }
 }

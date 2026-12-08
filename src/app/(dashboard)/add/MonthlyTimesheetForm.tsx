@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import styles from './page.module.css'
 import { addTimeEntry, deleteTimeEntries, requestPayment } from './actions'
 import { createClient } from '@/utils/supabase/client'
+import { calculateEmployeeSelectedTotals, type PayrollProfileInput } from '@/utils/payroll'
 
 type Project = { id: string, name: string }
 type TimeEntry = { date: string, duration_minutes: number, project_id: string, is_paid: boolean }
@@ -14,13 +15,15 @@ interface MonthlyTimesheetFormProps {
   entries: TimeEntry[]
   month: number
   year: number
+  compensation?: PayrollProfileInput
 }
 
 export default function MonthlyTimesheetForm({ 
   projects, 
   entries: initialEntries, 
   month: initialMonth, 
-  year: initialYear 
+  year: initialYear,
+  compensation,
 }: MonthlyTimesheetFormProps) {
   const [month, setMonth] = useState(initialMonth)
   const [year, setYear] = useState(initialYear)
@@ -182,9 +185,82 @@ export default function MonthlyTimesheetForm({
   }
 
   const hasLoggedTimeInSelection = selectedDates.some(d => (hoursByDate[d] || 0) > 0)
+  const [fillingWeekdays, setFillingWeekdays] = useState(false)
+  const [taskInput, setTaskInput] = useState('General Work')
+
+  const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`
+  const monthEntries = currentEntries.filter(e => e.date.startsWith(monthPrefix))
+  const totalMonthHours = monthEntries.reduce((s, e) => s + e.duration_minutes / 60, 0)
+  const paidMonthHours = monthEntries.filter(e => e.is_paid).reduce((s, e) => s + e.duration_minutes / 60, 0)
+  const unpaidMonthEntries = monthEntries.filter(e => !e.is_paid)
+  const unpaidPayoutVND = compensation
+    ? calculateEmployeeSelectedTotals(unpaidMonthEntries, compensation).totalVND
+    : 0
+
+  const handleFillWeekdays = async () => {
+    if (!selectedProjectId || fillingWeekdays) return
+    const emptyWeekdays: string[] = []
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dateStr = `${monthPrefix}-${String(d).padStart(2, '0')}`
+      const dow = new Date(year, month, d).getDay()
+      const isWeekday = dow !== 0 && dow !== 6
+      if (isWeekday && !paidByDate.has(dateStr) && !(hoursByDate[dateStr] > 0)) {
+        emptyWeekdays.push(dateStr)
+      }
+    }
+    if (emptyWeekdays.length === 0) {
+      toast.info('All weekdays in this month already have logged hours.')
+      return
+    }
+    if (!window.confirm(`Fill 8h for ${emptyWeekdays.length} unlogged weekday(s) in ${monthNames[month]}?`)) {
+      return
+    }
+    setFillingWeekdays(true)
+    try {
+      const fd = new FormData()
+      fd.set('project_id', selectedProjectId)
+      fd.set('dates', emptyWeekdays.join(','))
+      fd.set('duration', '480')
+      fd.set('task', 'General Work')
+      const res = await addTimeEntry(fd)
+      if (res.ok) {
+        toast.success(`Filled 8h on ${emptyWeekdays.length} weekday(s)`)
+        await fetchMonthEntries(month, year)
+      } else {
+        toast.error(res.error)
+      }
+    } finally {
+      setFillingWeekdays(false)
+    }
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+      {/* 0. Personal Monthly Summary */}
+      <section className="glass-card animate-fade-in-up" style={{ padding: 'var(--space-4)', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-3)' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-5)', alignItems: 'center' }}>
+          <div>
+            <div className="text-muted" style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>{monthNames[month]} Logged</div>
+            <div className="tabular-nums" style={{ fontSize: '1.15rem', fontWeight: 800 }}>{totalMonthHours.toFixed(1)}h</div>
+          </div>
+          <div>
+            <div className="text-muted" style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>Paid</div>
+            <div className="tabular-nums" style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--tertiary)' }}>{paidMonthHours.toFixed(1)}h</div>
+          </div>
+          {unpaidPayoutVND > 0 && (
+            <div>
+              <div className="text-muted" style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>Est. Unpaid</div>
+              <div className="tabular-nums" style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--primary)' }}>
+                {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(unpaidPayoutVND)}
+              </div>
+            </div>
+          )}
+        </div>
+        <span className={`badge ${monthEntries.length === 0 ? 'badge-info' : unpaidMonthEntries.length === 0 ? 'badge-success' : 'badge-warning'}`}>
+          {monthEntries.length === 0 ? 'No entries' : unpaidMonthEntries.length === 0 ? 'All Paid' : 'Pending Payout'}
+        </span>
+      </section>
+
       {/* 1. Project Selection */}
       <section className="animate-fade-in-up">
         <label className="input-label" style={{ marginBottom: 'var(--space-3)', display: 'block' }}>1. SELECT PROJECT</label>
@@ -211,22 +287,34 @@ export default function MonthlyTimesheetForm({
 
       {/* 2. Calendar Grid */}
       <section className="glass-card-elevated animate-fade-in-up delay-1" style={{ padding: 'var(--space-5)', opacity: selectedProjectId ? 1 : 0.5, pointerEvents: selectedProjectId ? 'auto' : 'none' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: 'var(--space-4)' }}>
           <p className="text-muted" style={{ margin: 0, fontSize: '0.85rem', fontWeight: 600 }}>2. TAP DAYS TO LOG TIME</p>
-          <div style={{ background: 'rgba(59, 130, 246, 0.1)', padding: '4px 12px', borderRadius: '100px', border: '1px solid rgba(59, 130, 246, 0.2)' }}>
-            <span style={{ color: '#60A5FA', fontWeight: 700, fontSize: '0.85rem' }}>
-              {(() => {
-                const monthStr = `${year}-${String(month + 1).padStart(2, '0')}`
-                let total = 0, paid = 0
-                currentEntries.forEach(e => {
-                  if (e.project_id === selectedProjectId && e.date.startsWith(monthStr)) {
-                    total += e.duration_minutes / 60
-                    if (e.is_paid) paid += e.duration_minutes / 60
-                  }
-                })
-                return `${paid.toFixed(1)}h / ${total.toFixed(1)}h paid`
-              })()}
-            </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={handleFillWeekdays}
+              disabled={fillingWeekdays}
+              style={{ fontSize: '0.75rem', padding: '5px 10px', borderRadius: '999px' }}
+              title="Fill 8h on all unlogged Mon-Fri days in this month"
+            >
+              {fillingWeekdays ? 'Filling...' : '⚡ Fill 8h Weekdays'}
+            </button>
+            <div style={{ background: 'rgba(59, 130, 246, 0.1)', padding: '4px 12px', borderRadius: '100px', border: '1px solid rgba(59, 130, 246, 0.2)' }}>
+              <span className="tabular-nums" style={{ color: '#60A5FA', fontWeight: 700, fontSize: '0.85rem' }}>
+                {(() => {
+                  const monthStr = `${year}-${String(month + 1).padStart(2, '0')}`
+                  let total = 0, paid = 0
+                  currentEntries.forEach(e => {
+                    if (e.project_id === selectedProjectId && e.date.startsWith(monthStr)) {
+                      total += e.duration_minutes / 60
+                      if (e.is_paid) paid += e.duration_minutes / 60
+                    }
+                  })
+                  return `${paid.toFixed(1)}h / ${total.toFixed(1)}h paid`
+                })()}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -269,14 +357,13 @@ export default function MonthlyTimesheetForm({
                 {isLastSelected && isModalOpen && (
                   <div style={{
                     position: 'absolute', bottom: 'calc(100% + 12px)', left: '50%', transform: 'translateX(-50%)',
-                    background: 'rgba(15, 23, 42, 0.8)', backdropFilter: 'blur(16px)', borderRadius: '20px', padding: '16px', 
-                    boxShadow: '0 20px 50px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.1)', zIndex: 9999, width: '220px',
-                    border: '1px solid rgba(255,255,255,0.05)', animation: 'popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
+                    background: 'rgba(15, 23, 42, 0.94)', backdropFilter: 'blur(16px)', borderRadius: '20px', padding: '16px', 
+                    boxShadow: '0 20px 50px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.1)', zIndex: 9999, width: '248px', maxWidth: '88vw',
+                    border: '1px solid rgba(255,255,255,0.08)', animation: 'popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
                   }}>
-                    <form action={handleSave} onSubmit={() => setTimeout(() => { setIsModalOpen(false); setSelectedDates([]) }, 500)} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <form action={handleSave} onSubmit={() => setTimeout(() => { setIsModalOpen(false); setSelectedDates([]) }, 500)} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       <input type="hidden" name="dates" value={selectedDates.join(',')} />
                       <input type="hidden" name="project_id" value={selectedProjectId} />
-                      <input type="hidden" name="task" value="General Work" />
                       
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.5)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
@@ -297,6 +384,47 @@ export default function MonthlyTimesheetForm({
 
                       <div style={{ display: 'flex', gap: '8px' }}>
                         <DurationPickerSmall initialMins={selectedDates.length === 1 ? Math.round((hoursByDate[selectedDates[0]] || 0) * 60) : 0} />
+                      </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <input
+                          type="text"
+                          name="task"
+                          value={taskInput}
+                          onChange={(e) => setTaskInput(e.target.value)}
+                          placeholder="What did you work on?"
+                          style={{
+                            width: '100%',
+                            height: '34px',
+                            padding: '0 10px',
+                            borderRadius: '10px',
+                            background: 'rgba(255,255,255,0.04)',
+                            border: '1px solid rgba(255,255,255,0.1)',
+                            color: '#fff',
+                            fontSize: '0.78rem',
+                            outline: 'none',
+                          }}
+                        />
+                        <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                          {['General Work', 'Feature', 'Bug Fix'].map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => setTaskInput(preset)}
+                              style={{
+                                fontSize: '0.62rem',
+                                padding: '2px 6px',
+                                borderRadius: '6px',
+                                border: '1px solid rgba(255,255,255,0.1)',
+                                background: taskInput === preset ? 'rgba(129, 140, 248, 0.25)' : 'rgba(255,255,255,0.04)',
+                                color: 'rgba(255,255,255,0.75)',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {preset}
+                            </button>
+                          ))}
+                        </div>
                       </div>
 
                       <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>

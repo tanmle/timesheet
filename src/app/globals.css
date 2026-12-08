@@ -743,3 +743,7 @@ input::-webkit-inner-spin-button {
     margin: 12mm 14mm;
   }
 }
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

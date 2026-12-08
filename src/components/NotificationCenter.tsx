@@ -17,21 +17,27 @@ type Notification = {
   created_at: string
 }
 
-export default function NotificationCenter() {
+export default function NotificationCenter({ userId }: { userId?: string }) {
   const [isOpen, setIsOpen] = useState(false)
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const bellRef = useRef<HTMLButtonElement>(null)
   const supabase = useMemo(() => createClient(), [])
 
-  const fetchNotifications = async () => {
+  const resolveUserId = async () => {
+    if (userId) return userId
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return
+    return user?.id
+  }
+
+  const fetchNotifications = async () => {
+    const uid = await resolveUserId()
+    if (!uid) return
 
     const { data, error } = await supabase
       .from('notifications')
       .select('*')
-      .eq('user_id', user.id)
+      .eq('user_id', uid)
       .order('created_at', { ascending: false })
       .limit(30)
 
@@ -51,7 +57,7 @@ export default function NotificationCenter() {
       finalData = [
         {
           id: 'reminder-static',
-          user_id: user.id,
+          user_id: uid,
           title: 'Monthly Submission Reminder',
           message: 'The month is ending soon. Don\'t forget to submit your timesheets!',
           type: 'warning',
@@ -71,18 +77,18 @@ export default function NotificationCenter() {
 
     // Real-time subscription - listens for new notifications targeting current user
     const setupRealtime = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
+      const uid = await resolveUserId()
+      if (!uid) return
 
       const channel = supabase
-        .channel(`notifications-${user.id}`)
+        .channel(`notifications-${uid}`)
         .on(
           'postgres_changes',
           {
             event: 'INSERT',
             schema: 'public',
             table: 'notifications',
-            filter: `user_id=eq.${user.id}`,
+            filter: `user_id=eq.${uid}`,
           },
           async (payload) => {
             console.log('Realtime Notification Received:', payload)
