@@ -77,7 +77,7 @@ jobs:
               platforms = @{
                 "windows-x86_64" = @{
                   signature = $sigText
-                  url = "https://github.com/${{ github.repository }}/releases/latest/download/$($installer.Name)"
+                  url = "https://github.com/${{ github.repository }}/releases/latest/download/$($installer.Name -replace ' ', '.')"
                 }
               }
             } | ConvertTo-Json -Depth 4
