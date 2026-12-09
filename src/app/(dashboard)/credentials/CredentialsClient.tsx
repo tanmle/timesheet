@@ -5,11 +5,12 @@ import { toast } from 'sonner'
 import styles from '../2fa/page.module.css'
 import ModalOverlay from '@/components/ModalOverlay'
 import VaultShareModal, { type ShareTarget } from '@/components/VaultShareModal'
+import VaultChangePassphraseModal from '@/components/VaultChangePassphraseModal'
 import {
   useVault,
   type UnlockedCredentialEntry,
-  type UnlockedTotpEntry,
 } from '@/components/VaultContext'
+import { decryptVaultBundle } from '@/utils/vaultDecrypt'
 import {
   addTotpEntry,
   createTotpProject,
@@ -46,6 +47,7 @@ import {
   generateRecoveryKey,
   generateStrongPassword,
   loadTodayVaultKey,
+  normalizeRecoveryKey,
   randomSaltBase64,
   saveTodayVaultKey,
   VAULT_VERIFIER_PLAINTEXT,
@@ -116,6 +118,7 @@ function CredAvatar({ url, title }: { url: string; title: string }) {
 export default function CredentialsClient({ initialData }: { initialData: FullVaultProps }) {
   const {
     vaultKey,
+    mustChangePassphrase,
     entries: totpEntries,
     credentials,
     sharedCredentials,
@@ -130,11 +133,15 @@ export default function CredentialsClient({ initialData }: { initialData: FullVa
   const [meta, setMeta] = useState<VaultMetaRecord | null>(initialData.meta)
   const [projects, setProjects] = useState<TotpProjectRecord[]>(initialData.projects)
   const [sentShares, setSentShares] = useState<VaultShareRecord[]>(initialData.sentShares)
+  const [auditLogs, setAuditLogs] = useState<VaultAuditRecord[]>(initialData.auditLogs)
   const [passphrase, setPassphrase] = useState('')
   const [confirmPassphrase, setConfirmPassphrase] = useState('')
   const [rememberToday, setRememberToday] = useState(true)
   const [busy, setBusy] = useState(false)
   const [generatedRecovery, setGeneratedRecovery] = useState<string | null>(null)
+  const [useRecoveryMode, setUseRecoveryMode] = useState(false)
+  const [recoveryInput, setRecoveryInput] = useState('')
+  const [showChangePassModal, setShowChangePassModal] = useState(false)
 
   const [search, setSearch] = useState('')
   const [activeTab, setActiveTab] = useState<string>('All')
@@ -247,6 +254,7 @@ export default function CredentialsClient({ initialData }: { initialData: FullVa
         public_key: idKeys.publicKeySpkiB64,
         encrypted_private_key: encPriv.ciphertext,
         private_key_iv: encPriv.iv,
+        key_version: 1,
       })
       setGeneratedRecovery(recoveryKey)
       unlockVault(key, [], {
@@ -255,6 +263,8 @@ export default function CredentialsClient({ initialData }: { initialData: FullVa
         sharedCredentials: [],
         identityPublicKey: idKeys.publicKeySpkiB64,
         identityPrivateKey: idKeys.privateKeyPkcs8B64,
+        userId: initialData.currentUserId,
+        keyVersion: 1,
       })
       setPassphrase('')
       setConfirmPassphrase('')
@@ -267,120 +277,48 @@ export default function CredentialsClient({ initialData }: { initialData: FullVa
   }
 
   const decryptAndUnlockWithKey = useCallback(
-    async (key: CryptoKey, targetMeta: VaultMetaRecord) => {
-      const plain = await decryptVaultText(key, targetMeta.verifier_ciphertext, targetMeta.verifier_iv)
-      if (plain !== VAULT_VERIFIER_PLAINTEXT) throw new Error('Invalid passphrase')
-
-      // Ensure ECDH identity keys exist (auto-upgrade vaults created before sharing was added)
-      let pubKey = targetMeta.public_key || null
-      let privKey: string | null = null
-      if (pubKey && targetMeta.encrypted_private_key && targetMeta.private_key_iv) {
-        privKey = await decryptVaultText(key, targetMeta.encrypted_private_key, targetMeta.private_key_iv)
-      } else {
-        const pair = await generateIdentityKeyPair()
-        const encPriv = await encryptVaultText(key, pair.privateKeyPkcs8B64)
-        await saveVaultIdentityKeys({
-          publicKey: pair.publicKeySpkiB64,
-          encryptedPrivateKey: encPriv.ciphertext,
-          privateKeyIv: encPriv.iv,
-        })
-        pubKey = pair.publicKeySpkiB64
-        privKey = pair.privateKeyPkcs8B64
-      }
-
-      const [decTotps, decCreds] = await Promise.all([
-        Promise.all(
-          initialData.totpEntries.map(async (row) => ({
-            id: row.id,
-            title: row.title || '',
-            issuer: row.issuer,
-            accountLabel: row.account_label,
-            category: row.category,
-            secret: await decryptVaultText(key, row.ciphertext, row.iv),
-            digits: row.digits,
-            period: row.period,
-            algorithm: row.algorithm,
-            isPinned: row.is_pinned,
-          }))
-        ),
-        Promise.all(
-          initialData.credentialEntries.map(async (row) => {
-            const raw = JSON.parse(await decryptVaultText(key, row.ciphertext, row.iv)) as {
-              username?: string
-              password?: string
-              notes?: string
-            }
-            return {
-              id: row.id,
-              title: row.title,
-              url: row.url,
-              category: row.category,
-              username: raw.username || '',
-              password: raw.password || '',
-              notes: raw.notes || '',
-              totpEntryId: row.totp_entry_id,
-              isPinned: row.is_pinned,
-            }
-          })
-        ),
-      ])
-
-      const decSharedCreds: UnlockedCredentialEntry[] = []
-      const decSharedTotps: UnlockedTotpEntry[] = []
-      if (privKey) {
-        for (const share of initialData.receivedShares) {
-          try {
-            const sk = await deriveEcdhSharedKey(privKey, share.sender_public_key)
-            const json = JSON.parse(await decryptVaultText(sk, share.ciphertext, share.iv))
-            if (share.item_type === 'credential') {
-              decSharedCreds.push({
-                id: `share-${share.id}`,
-                title: share.title,
-                url: share.url,
-                category: 'Shared',
-                username: json.username || '',
-                password: json.password || '',
-                notes: json.notes || '',
-                totpEntryId: null,
-                isPinned: false,
-                sharedTotp: json.totp,
-                sharedBy: share.owner_name || 'Teammate',
-                shareOwnerId: share.owner_id,
-                shareExpiresAt: share.expires_at,
-              })
-            } else {
-              decSharedTotps.push({
-                id: `share-${share.id}`,
-                title: share.title,
-                issuer: share.issuer || share.title,
-                accountLabel: `Shared by ${share.owner_name || 'Teammate'}`,
-                category: 'Shared',
-                secret: json.secret,
-                digits: json.digits || 6,
-                period: json.period || 30,
-                algorithm: json.algorithm || 'SHA1',
-                isPinned: false,
-                sharedBy: share.owner_name || 'Teammate',
-                shareOwnerId: share.owner_id,
-                shareExpiresAt: share.expires_at,
-              })
-            }
-          } catch {
-            // Skip undecryptable share
-          }
+    async (key: CryptoKey, targetMeta: VaultMetaRecord, forceChangePass = false) => {
+      const bundle = await decryptVaultBundle(
+        key,
+        targetMeta,
+        initialData.totpEntries,
+        initialData.credentialEntries,
+        initialData.receivedShares,
+        async (keys) => {
+          await saveVaultIdentityKeys(keys)
         }
-      }
+      )
 
-      unlockVault(key, decTotps, {
-        credentials: decCreds,
-        sharedEntries: decSharedTotps,
-        sharedCredentials: decSharedCreds,
-        identityPublicKey: pubKey,
-        identityPrivateKey: privKey,
+      unlockVault(key, bundle.decryptedTotps, {
+        credentials: bundle.decryptedCreds,
+        sharedEntries: bundle.sharedTotps,
+        sharedCredentials: bundle.sharedCreds,
+        identityPublicKey: bundle.identityPublicKey,
+        identityPrivateKey: bundle.identityPrivateKey,
+        userId: targetMeta.user_id || initialData.currentUserId,
+        keyVersion: targetMeta.key_version ?? 1,
+        mustChangePassphrase: forceChangePass,
       })
     },
-    [initialData.totpEntries, initialData.credentialEntries, initialData.receivedShares, unlockVault]
+    [initialData.totpEntries, initialData.credentialEntries, initialData.receivedShares, initialData.currentUserId, unlockVault]
   )
+
+  useEffect(() => {
+    const onSynced = (e: Event) => {
+      const detail = (e as CustomEvent).detail as {
+        meta?: VaultMetaRecord | null
+        projects?: TotpProjectRecord[]
+        sentShares?: VaultShareRecord[]
+        auditLogs?: VaultAuditRecord[]
+      }
+      if (detail?.meta !== undefined) setMeta(detail.meta)
+      if (detail?.projects) setProjects(detail.projects)
+      if (detail?.sentShares) setSentShares(detail.sentShares)
+      if (detail?.auditLogs) setAuditLogs(detail.auditLogs)
+    }
+    window.addEventListener('vault:synced', onSynced)
+    return () => window.removeEventListener('vault:synced', onSynced)
+  }, [])
 
   // Auto-unlock if user chose "Don't ask again today" earlier today
   useEffect(() => {
@@ -413,6 +351,30 @@ export default function CredentialsClient({ initialData }: { initialData: FullVa
       toast.success('Vault unlocked')
     } catch {
       toast.error('Incorrect vault passphrase')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleRecoveryUnlock = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!meta?.recovery_salt || !meta.recovery_ciphertext || !meta.recovery_iv) return
+    const normalized = normalizeRecoveryKey(recoveryInput)
+    if (normalized.length < 24) {
+      toast.error('Please enter your full 24-character recovery key')
+      return
+    }
+    setBusy(true)
+    try {
+      const rkDerived = await deriveVaultKey(normalized, meta.recovery_salt)
+      const oldPassphrase = await decryptVaultText(rkDerived, meta.recovery_ciphertext, meta.recovery_iv)
+      const key = await deriveVaultKey(oldPassphrase, meta.salt, false)
+      await decryptAndUnlockWithKey(key, meta, true)
+      setRecoveryInput('')
+      setUseRecoveryMode(false)
+      toast.success('Unlocked with recovery key. Please set a new passphrase.')
+    } catch {
+      toast.error('Invalid recovery key')
     } finally {
       setBusy(false)
     }
@@ -737,34 +699,75 @@ export default function CredentialsClient({ initialData }: { initialData: FullVa
   }
 
   if (!isUnlocked) {
+    const hasRecovery = Boolean(meta.recovery_salt && meta.recovery_ciphertext && meta.recovery_iv)
     return (
       <div className={`glass-card animate-fade-in-up ${styles.vaultBox}`}>
-        <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>Unlock Credentials Vault</h2>
+        <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>
+          {useRecoveryMode ? 'Recover Credentials Vault' : 'Unlock Credentials Vault'}
+        </h2>
         <p className="text-muted" style={{ margin: 0, fontSize: '0.85rem' }}>
-          Enter your Vault passphrase to decrypt {initialData.credentialEntries.length} credential(s) and {initialData.totpEntries.length} 2FA code(s).
+          {useRecoveryMode
+            ? 'Enter your 24-character recovery key to unlock and set a new passphrase.'
+            : `Enter your Vault passphrase to decrypt ${initialData.credentialEntries.length} credential(s) and ${initialData.totpEntries.length} 2FA code(s).`}
         </p>
-        <form onSubmit={handleUnlock} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <input
-            type="password"
-            className={styles.searchInput}
-            placeholder="Vault passphrase"
-            value={passphrase}
-            onChange={(e) => setPassphrase(e.target.value)}
-            autoFocus
-            required
-          />
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', color: 'var(--on-surface-variant)', cursor: 'pointer' }}>
+        {useRecoveryMode ? (
+          <form onSubmit={handleRecoveryUnlock} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <input
-              type="checkbox"
-              checked={rememberToday}
-              onChange={(e) => setRememberToday(e.target.checked)}
+              type="text"
+              className={styles.searchInput}
+              placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+              value={recoveryInput}
+              onChange={(e) => setRecoveryInput(e.target.value)}
+              autoFocus
+              required
+              style={{ fontFamily: 'monospace', letterSpacing: '0.05em' }}
             />
-            Don&apos;t ask again today (auto-locks at midnight)
-          </label>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? 'Decrypting...' : 'Unlock Vault'}
-          </button>
-        </form>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy ? 'Recovering...' : 'Unlock with Recovery Key'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setUseRecoveryMode(false)}
+              disabled={busy}
+            >
+              Back to Passphrase
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleUnlock} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <input
+              type="password"
+              className={styles.searchInput}
+              placeholder="Vault passphrase"
+              value={passphrase}
+              onChange={(e) => setPassphrase(e.target.value)}
+              autoFocus
+              required
+            />
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', color: 'var(--on-surface-variant)', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={rememberToday}
+                onChange={(e) => setRememberToday(e.target.checked)}
+              />
+              Don&apos;t ask again today (auto-locks at midnight)
+            </label>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy ? 'Decrypting...' : 'Unlock Vault'}
+            </button>
+            {hasRecovery && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ fontSize: '0.8rem' }}
+                onClick={() => setUseRecoveryMode(true)}
+              >
+                Forgot passphrase? Use Recovery Key
+              </button>
+            )}
+          </form>
+        )}
       </div>
     )
   }
@@ -792,7 +795,10 @@ export default function CredentialsClient({ initialData }: { initialData: FullVa
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-ghost" onClick={() => setShowAuditModal(true)}>
-            Activity ({initialData.auditLogs.length})
+            Activity ({auditLogs.length})
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => setShowChangePassModal(true)}>
+            🔑 Passphrase
           </button>
           <button type="button" className="btn btn-ghost" onClick={lockVault}>
             🔒 Lock
@@ -1174,11 +1180,11 @@ export default function CredentialsClient({ initialData }: { initialData: FullVa
               <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>Share &amp; Copy Activity</h3>
               <button type="button" className="btn btn-ghost" style={{ padding: '4px 8px', minHeight: 'auto' }} onClick={() => setShowAuditModal(false)}>✕</button>
             </div>
-            {initialData.auditLogs.length === 0 ? (
+            {auditLogs.length === 0 ? (
               <p className="text-muted" style={{ fontSize: '0.85rem' }}>No activity recorded yet.</p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {initialData.auditLogs.map((log) => (
+                {auditLogs.map((log) => (
                   <div key={log.id} style={{ fontSize: '0.8rem', padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.03)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                     <span>
                       <strong>{log.actor_name}</strong> {log.action.replace('_', ' ')} <em>{log.target_title}</em>
@@ -1193,6 +1199,15 @@ export default function CredentialsClient({ initialData }: { initialData: FullVa
           </div>
         </ModalOverlay>
       )}
+
+      <VaultChangePassphraseModal
+        open={showChangePassModal || mustChangePassphrase}
+        forced={mustChangePassphrase}
+        onClose={() => setShowChangePassModal(false)}
+        onMetaUpdated={(nextVer) =>
+          setMeta((prev) => (prev ? { ...prev, key_version: nextVer } : prev))
+        }
+      />
     </div>
   )
 }

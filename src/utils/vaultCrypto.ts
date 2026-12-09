@@ -108,6 +108,20 @@ export async function loadTodayVaultKey(userId: string): Promise<CryptoKey | nul
   }
 }
 
+export function normalizeRecoveryKey(raw: string): string {
+  const clean = raw.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  const groups: string[] = []
+  for (let i = 0; i < clean.length; i += 4) {
+    groups.push(clean.slice(i, i + 4))
+  }
+  return groups.join('-')
+}
+
+export function hasTodayVaultKey(userId: string): boolean {
+  if (typeof window === 'undefined' || !userId) return false
+  return window.localStorage.getItem(`${TODAY_VAULT_PREFIX}${userId}`) !== null
+}
+
 export function clearTodayVaultKeys(): void {
   if (typeof window === 'undefined') return
   for (let i = window.localStorage.length - 1; i >= 0; i--) {

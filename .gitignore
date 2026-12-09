@@ -43,3 +43,8 @@ next-env.d.ts
 .opencode
 # supabase cli
 /supabase/.temp/
+
+# desktop Tauri app
+/desktop/node_modules
+/desktop/dist
+/desktop/src-tauri/target

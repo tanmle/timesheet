@@ -1,0 +1,20 @@
+{
+  "$schema": "https://gen.tauri.app/schemas/capabilities/default",
+  "identifier": "default",
+  "description": "Minimal permissions for MyDay Vault desktop",
+  "windows": ["main", "palette"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-show",
+    "core:window:allow-hide",
+    "core:window:allow-set-focus",
+    "core:window:allow-close",
+    "dialog:allow-open",
+    {
+      "identifier": "shell:allow-open",
+      "allow": [
+        { "url": "https://**" }
+      ]
+    }
+  ]
+}

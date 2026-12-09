@@ -1,0 +1,23 @@
+[package]
+name = "win-integration"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+arboard = "3.4"
+zeroize = "1"
+thiserror = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+  "Win32_Foundation",
+  "Win32_Security_Cryptography",
+  "Win32_System_Memory",
+  "Win32_System_DataExchange",
+  "Win32_System_Ole",
+  "Win32_System_RemoteDesktop",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_Graphics_Gdi",
+  "Win32_System_LibraryLoader",
+] }

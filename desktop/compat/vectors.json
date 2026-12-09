@@ -1,0 +1,230 @@
+{
+  "kdf_verifier": {
+    "passphrase": "MậtKhẩu_MyDay_2026!🔐",
+    "salt": "4VkNzVKmEoV1yPIE+pGxiA==",
+    "verifier_ciphertext": "YVvPmQtrGt7aOeIDwAIy5b0IE+2niRR1liz8W2ABSCIaAA==",
+    "verifier_iv": "erYzPxZoUWr3eHtw",
+    "sample_plaintext": "{\"username\":\"alice@example.com\",\"password\":\"S3cur3!Password#2026\",\"notes\":\"Tiếng Việt UTF-8 notes\"}",
+    "sample_ciphertext": "Ndt5qLrytLmTwUDBma69iUluoFpUyB6KYbTSrM6HmUNkVqlAeFFHsTWNXbkLwZCylF+S4LsJbqi1sKKQb/CeXen4E/KkYSp4t7IZk/hKB4/DLkiPaYOiHam+58tPgxFHcHxUJEQXmI4YIsiJJCip9XWqSZyCfCc=",
+    "sample_iv": "Lu2fA462DZxpJHNE"
+  },
+  "aead": {
+    "passphrase": "MậtKhẩu_MyDay_2026!🔐",
+    "salt": "4VkNzVKmEoV1yPIE+pGxiA==",
+    "iv": "AQIDBAUGBwgJCgsM",
+    "plaintext": "Determinism check payload 🚀",
+    "ciphertext": "anRkZY/FBXWwF48RGvPPLo/AtI32gnu3E9Ns6YovmN80QYWP6a/ytHFbgjlrdg=="
+  },
+  "recovery": {
+    "recovery_key": "5HQB-SXKZ-XF5Q-NW4A-9KWD-URS7",
+    "recovery_salt": "wdKSr5I0lOAB6Aq6aOP92Q==",
+    "recovery_ciphertext": "CmVKMEbBF8LUqihG0zBSuxCNRtZaE5cGGsny5WvhEj33+5LRBIxjKINKXw==",
+    "recovery_iv": "vqP4NA0zcoxAweyw",
+    "passphrase": "MậtKhẩu_MyDay_2026!🔐"
+  },
+  "identity_share": {
+    "alice_pub": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEVw1SXsRxyePJtILtk4LCswxc1AfxtYH560LrUXAhKycwgCyJhTdv/l0PbG/+TCb2jMRX7pBfQNf8zYxWQZtKhg==",
+    "alice_priv": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAeV96xliYdewZ87HO3GCCgU6O0aFo7r9q6LyUHwEvaOhRANCAARXDVJexHHJ48m0gu2TgsKzDFzUB/G1gfnrQutRcCErJzCALImFN2/+XQ9sb/5MJvaMxFfukF9A1/zNjFZBm0qG",
+    "alice_enc_priv": "LYAt8mYI56mErkXBn2jhUjxwU2W7EE82DZvfG7IhuZATbJWjo/VvFuYkig4QgGwuIDBvzQHRDEsun6XDMmpLcrpZSd1AfDD0087BhxWtD4D2fv4Beh3irfqNerd85JcD8z467h1ntSpy8WgMwUgcX/l9J7FKbmWVm6ZpPg1wJsiKhFH27agENPy0cOQeSkfkBKiDbymrThGPBuKSxlgbJi2+AvIV5p3JZp+h83nqn0957yx7oZ6ringwkyojto80U38vKou8pAw=",
+    "alice_enc_priv_iv": "wqa9jmwNgFn/kpVK",
+    "bob_pub": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYVecWaUaDoSMpmFHA0G4eeNX17ZAz2coFr1oCEjREhagha5ytJ7ajXAvs0X77aDHOEQAs7v0UNvEGoDjLQPa7Q==",
+    "bob_priv": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg9VqJV+ZjGt3NATE9Ce2s8X0Bhcs76AnTGB+0oPPCm/WhRANCAARhV5xZpRoOhIymYUcDQbh541fXtkDPZygWvWgISNESFqCFrnK0ntqNcC+zRfvtoMc4RACzu/RQ28QagOMtA9rt",
+    "cred_payload": "{\"username\":\"dev@myday.local\",\"password\":\"P@ssw0rd!Shared\",\"notes\":\"Prod DB\",\"totp\":{\"secret\":\"JBSWY3DPEHPK3PXP\",\"digits\":6,\"period\":30,\"algorithm\":\"SHA1\"}}",
+    "cred_ciphertext": "0FLJ7xqx8NAC6Q+MPyHzcpaFgkCzZy7hi40Jwi6Mh9UAXEfM6nUAQsJhcfwx5+5DqA8DOH8Bp0SpJGB33EVHKmkOAFGT0nZULsFU8mY9CNf2vcE5GE8In1ExTgyY3ZlGe6KJSJa+TUkukEUVkylRgBTCfqrYUmTeprCy+ELFPRyegk93Gkqi2pw7/2La0BXZo9LuXebCwdBO5GyIlx9YUmj14PPiTvBviIm/Gg==",
+    "cred_iv": "GQMykXxwjJwvg3rH",
+    "cred_no_totp_payload": "{\"username\":\"ops@myday.local\",\"password\":\"NoTotpPassword123\",\"notes\":\"\"}",
+    "cred_no_totp_ciphertext": "slCFNMr4K4g9/8fVu6f4bSuUTvlVXEaon7dq8VAaukpvN4/zbpX3TiaRKveU5F5zGvtzwApnfkmOEI9NvtGlNob7gp/MVwTdLdfCaMrUyZUQCEZnuEdqfg==",
+    "cred_no_totp_iv": "HZWvJyQRnRvMh2cr",
+    "totp_payload": "{\"secret\":\"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\",\"digits\":8,\"period\":60,\"algorithm\":\"SHA256\"}",
+    "totp_ciphertext": "SiqzBxUM1Jj4pPo1Qtv1SDqT9Q+BAH8qHMbRZrWuT7eGGMEJLt+Cq6/bMdtolLNrwTjyZpZe56LKD/VhiMd7N952ds0MIbNGzfVFq2KD83XfY+PEUI6zv86jxhOOqTPZde+/aAN1ZdYN",
+    "totp_iv": "ElEsWXytIHyQk9Gj"
+  },
+  "totp": [
+    {
+      "secret": "JBSWY3DPEHPK3PXP",
+      "digits": 6,
+      "period": 30,
+      "algorithm": "SHA1",
+      "timestamp_ms": 1700000000000,
+      "code": "324550",
+      "next_code": "367665",
+      "remaining": 10
+    },
+    {
+      "secret": "JBSWY3DPEHPK3PXP",
+      "digits": 8,
+      "period": 30,
+      "algorithm": "SHA1",
+      "timestamp_ms": 1700000028000,
+      "code": "02367665",
+      "next_code": "41870960",
+      "remaining": 12
+    },
+    {
+      "secret": "JBSWY3DPEHPK3PXP",
+      "digits": 6,
+      "period": 15,
+      "algorithm": "SHA1",
+      "timestamp_ms": 1700000014000,
+      "code": "314495",
+      "next_code": "390270",
+      "remaining": 11
+    },
+    {
+      "secret": "JBSWY3DPEHPK3PXP",
+      "digits": 6,
+      "period": 60,
+      "algorithm": "SHA1",
+      "timestamp_ms": 1700000059000,
+      "code": "366952",
+      "next_code": "476009",
+      "remaining": 41
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "digits": 6,
+      "period": 30,
+      "algorithm": "SHA256",
+      "timestamp_ms": 1700000005000,
+      "code": "869966",
+      "next_code": "569052",
+      "remaining": 5
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "digits": 8,
+      "period": 30,
+      "algorithm": "SHA256",
+      "timestamp_ms": 1700000029000,
+      "code": "88569052",
+      "next_code": "85464698",
+      "remaining": 11
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "digits": 6,
+      "period": 15,
+      "algorithm": "SHA256",
+      "timestamp_ms": 1700000000000,
+      "code": "846256",
+      "next_code": "905874",
+      "remaining": 10
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "digits": 8,
+      "period": 60,
+      "algorithm": "SHA256",
+      "timestamp_ms": 1700000000000,
+      "code": "34855935",
+      "next_code": "20921162",
+      "remaining": 40
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "digits": 6,
+      "period": 30,
+      "algorithm": "SHA512",
+      "timestamp_ms": 1700000000000,
+      "code": "455632",
+      "next_code": "504084",
+      "remaining": 10
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "digits": 8,
+      "period": 30,
+      "algorithm": "SHA512",
+      "timestamp_ms": 1700000000000,
+      "code": "93455632",
+      "next_code": "90504084",
+      "remaining": 10
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "digits": 8,
+      "period": 30,
+      "algorithm": "SHA1",
+      "timestamp_ms": 59000,
+      "code": "94287082",
+      "next_code": "37359152",
+      "remaining": 1
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "digits": 8,
+      "period": 30,
+      "algorithm": "SHA1",
+      "timestamp_ms": 1111111109000,
+      "code": "07081804",
+      "next_code": "14050471",
+      "remaining": 1
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "digits": 8,
+      "period": 30,
+      "algorithm": "SHA256",
+      "timestamp_ms": 59000,
+      "code": "46119246",
+      "next_code": "30882438",
+      "remaining": 1
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "digits": 8,
+      "period": 30,
+      "algorithm": "SHA512",
+      "timestamp_ms": 59000,
+      "code": "90693936",
+      "next_code": "68765371",
+      "remaining": 1
+    }
+  ],
+  "otpauth": [
+    {
+      "uri": "otpauth://totp/GitHub:octocat?secret=JBSWY3DPEHPK3PXP&issuer=GitHub",
+      "expected": {
+        "issuer": "GitHub",
+        "accountLabel": "octocat",
+        "secret": "JBSWY3DPEHPK3PXP",
+        "algorithm": "SHA1",
+        "digits": 6,
+        "period": 30
+      }
+    },
+    {
+      "uri": "otpauth://totp/My%20App:alice%40example.com?secret=JBSWY3DPEHPK3PXP&algorithm=SHA256&digits=8&period=60",
+      "expected": {
+        "issuer": "My App",
+        "accountLabel": "alice@example.com",
+        "secret": "JBSWY3DPEHPK3PXP",
+        "algorithm": "SHA256",
+        "digits": 8,
+        "period": 60
+      }
+    },
+    {
+      "uri": "otpauth://totp/standalone-label?secret=JBSWY3DPEHPK3PXP",
+      "expected": {
+        "issuer": "standalone-label",
+        "accountLabel": "standalone-label",
+        "secret": "JBSWY3DPEHPK3PXP",
+        "algorithm": "SHA1",
+        "digits": 6,
+        "period": 30
+      }
+    },
+    {
+      "uri": "otpauth://totp/PrefixOnly:bob?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&period=15",
+      "expected": {
+        "issuer": "PrefixOnly",
+        "accountLabel": "bob",
+        "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+        "algorithm": "SHA1",
+        "digits": 6,
+        "period": 15
+      }
+    }
+  ]
+}

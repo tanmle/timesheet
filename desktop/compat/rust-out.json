@@ -1,0 +1,22 @@
+{
+  "passphrase": "Rust_To_TS_2026!🔐",
+  "salt": "kj/eB+R9T4CGqEjElqjgDg==",
+  "verifier_ciphertext": "UVYQ05aX8zk7BNP/rI9h0Zd+PiljXrPp4eie2a9pBPYZFw==",
+  "verifier_iv": "bJQVTq9oJm4YEYdO",
+  "recovery_key": "XND9-5LCX-F2UH-SXBN-HHBQ-5NGS",
+  "recovery_salt": "s2ox3bQeUqKsDy9OLmLhOA==",
+  "recovery_ciphertext": "oRwvtSmLyYNLgBZVw94+iBfw2iBi3U5njYBbETcYFy601BF0",
+  "recovery_iv": "Rym0DLXriI3htOH9",
+  "rust_pub": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEzkxFPBRgtRizCnxEtqyLzelYzyXwLGeo+8HNkXCVooM1qsGQ9vDdXdVrwAphPzcsqt9TAuSzyoMxeiXc+LtTXg==",
+  "rust_priv": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgE1Mgww5Mxq0d9gp/yNZEzakWCGzwfazLdHwaAGCIm9+hRANCAATOTEU8FGC1GLMKfES2rIvN6VjPJfAsZ6j7wc2RcJWigzWqwZD28N1d1WvACmE/Nyyq31MC5LPKgzF6Jdz4u1Ne",
+  "rust_enc_priv": "Gl1OWHY+xj4K7h5qG7AD+xA1tWVmSdpF+4osBUgr+YO5Gxd7te0iRhfqjaWhNuD7Sw+5VTD9f2B1WlGU8ddjv39MInD/C4+IHAvYiW080S+OJ+pQ37agOLRR4PGRZ11MfvTc5dXsk2tqlpK0MOQD/VdEF73VBn4IDNhmea5rA6oT1B3LLtKsdtPzqEMys2L+VzPYNl25PsaB5HEQ8KgVyniRhqncsohXatfZnnL38hZuO56oF80rjA2x8xtQOGymPfG8uH+YuNc=",
+  "rust_enc_priv_iv": "hB0WyC7673oaOOKs",
+  "ts_pub": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEVw1SXsRxyePJtILtk4LCswxc1AfxtYH560LrUXAhKycwgCyJhTdv/l0PbG/+TCb2jMRX7pBfQNf8zYxWQZtKhg==",
+  "ts_priv": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAeV96xliYdewZ87HO3GCCgU6O0aFo7r9q6LyUHwEvaOhRANCAARXDVJexHHJ48m0gu2TgsKzDFzUB/G1gfnrQutRcCErJzCALImFN2/+XQ9sb/5MJvaMxFfukF9A1/zNjFZBm0qG",
+  "share_ciphertext": "ymSZ1CkDUmMlG3H7SQug7XOEUweSi94NhzqowtJVksHU/oj1vOxly90bUit3LbfV6a8WmIG0ieE788f8N12/aewrlU6jlCKKgXqeRDE=",
+  "share_iv": "uVrswrQuHeGag4Rv",
+  "expected_share_payload": "{\"username\":\"shared\",\"password\":\"s3cr3t\",\"notes\":\"from-rust\"}",
+  "sample_ciphertext": "WH8UDkEi2Zb7geodiV+wNn8TK4Xpd05uKhw2O/pGvVfdZX4i858G5MGsOMxwlguJytslCURfJckVGtGUdI3C+EvJsxG14lHWeWU=",
+  "sample_iv": "U4L7NvWm0uawad2z",
+  "expected_sample_plaintext": "{\"username\":\"rust@myday.app\",\"password\":\"pw\",\"notes\":\"ok\"}"
+}

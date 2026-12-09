@@ -15,6 +15,7 @@ export type VaultMetaRecord = {
   public_key?: string | null
   encrypted_private_key?: string | null
   private_key_iv?: string | null
+  key_version?: number
 }
 
 export type EncryptedTotpRecord = {
@@ -315,4 +316,45 @@ export async function deleteTotpEntry(id: string) {
 
   if (error) throw new Error('Failed to delete 2FA entry')
   revalidatePath('/2fa')
+}
+
+const rekeySchema = z.object({
+  expected_key_version: z.number().int().min(1),
+  salt: z.string().min(8),
+  verifier_ciphertext: z.string().min(8),
+  verifier_iv: z.string().min(8),
+  recovery_salt: z.string().min(8),
+  recovery_ciphertext: z.string().min(8),
+  recovery_iv: z.string().min(8),
+  encrypted_private_key: z.string().min(16),
+  private_key_iv: z.string().min(8),
+  totp: z.array(z.object({ id: z.string().uuid(), ciphertext: z.string().min(8), iv: z.string().min(8) })),
+  credentials: z.array(z.object({ id: z.string().uuid(), ciphertext: z.string().min(8), iv: z.string().min(8) })),
+})
+
+export async function rekeyVault(input: z.infer<typeof rekeySchema>): Promise<number> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error('Unauthorized')
+
+  const valid = rekeySchema.parse(input)
+  const { data, error } = await supabase.rpc('vault_rekey', { p: valid })
+  if (error) {
+    throw new Error(error.message || 'Failed to rotate vault passphrase')
+  }
+  revalidatePath('/2fa')
+  revalidatePath('/credentials')
+  return (data as number) ?? valid.expected_key_version + 1
+}
+
+export async function getVaultKeyVersion(): Promise<number | null> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return null
+  const { data } = await supabase
+    .from('totp_vault_meta')
+    .select('key_version')
+    .eq('user_id', user.id)
+    .maybeSingle()
+  return (data?.key_version as number | undefined) ?? null
 }

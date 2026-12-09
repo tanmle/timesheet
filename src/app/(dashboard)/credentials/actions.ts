@@ -1,7 +1,6 @@
 'use server'
 
 import { createClient } from '@/utils/supabase/server'
-import { createAdminClient } from '@/utils/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import type {
@@ -94,8 +93,6 @@ export async function getFullVaultData(): Promise<{
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
 
-  const admin = createAdminClient()
-
   const [
     metaRes,
     totpRes,
@@ -104,9 +101,7 @@ export async function getFullVaultData(): Promise<{
     receivedRes,
     sentRes,
     auditRes,
-    profilesRes,
-    pubKeysRes,
-    metaPubKeysRes,
+    membersRes,
   ] = await Promise.all([
     supabase.from('totp_vault_meta').select('*').eq('user_id', user.id).maybeSingle(),
     supabase
@@ -142,35 +137,30 @@ export async function getFullVaultData(): Promise<{
       .eq('owner_id', user.id)
       .order('created_at', { ascending: false })
       .limit(30),
-    admin.from('profiles').select('id, full_name, email, status').order('full_name'),
-    admin.from('vault_public_keys').select('user_id, public_key'),
-    admin.from('totp_vault_meta').select('user_id, public_key').not('public_key', 'is', null),
+    supabase.rpc('list_vault_members'),
   ])
 
+  type RpcMemberRow = {
+    id: string
+    full_name: string | null
+    email: string | null
+    status: string | null
+    public_key: string | null
+  }
+  const memberRows = (membersRes.error ? [] : (membersRes.data as RpcMemberRow[]) || [])
+
   const nameMap = new Map<string, string>()
-  for (const p of profilesRes.data || []) {
+  for (const p of memberRows) {
     nameMap.set(p.id, p.full_name || p.email || 'Member')
   }
 
-  const pubKeyMap = new Map<string, string>()
-  if (!metaPubKeysRes.error) {
-    for (const k of metaPubKeysRes.data || []) {
-      if (k.public_key) pubKeyMap.set(k.user_id, k.public_key)
-    }
-  }
-  if (!pubKeysRes.error) {
-    for (const k of pubKeysRes.data || []) {
-      pubKeyMap.set(k.user_id, k.public_key)
-    }
-  }
-
-  const members: ShareableMember[] = (profilesRes.data || [])
+  const members: ShareableMember[] = memberRows
     .filter((p) => p.id !== user.id && p.status !== 'inactive')
     .map((p) => ({
       id: p.id,
-      full_name: p.full_name,
+      full_name: p.full_name || p.email || 'Member',
       email: p.email,
-      public_key: pubKeyMap.get(p.id) || null,
+      public_key: p.public_key || null,
     }))
 
   const receivedShares: VaultShareRecord[] = (receivedRes.error ? [] : receivedRes.data || []).map(

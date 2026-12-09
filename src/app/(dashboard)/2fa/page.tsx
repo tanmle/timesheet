@@ -18,6 +18,7 @@ export default async function TwoFactorPage() {
 
   return (
     <TwoFactorClient
+      currentUserId={full.currentUserId}
       initialMeta={full.meta}
       initialEncryptedEntries={full.totpEntries}
       initialCredentialEntries={full.credentialEntries}
