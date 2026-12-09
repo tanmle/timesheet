@@ -41,8 +41,12 @@ export function generateRecoveryKey(): string {
   ].join('-')
 }
 
-/** Derive a non-exportable AES-256-GCM key from a passphrase + base64 salt. */
-export async function deriveVaultKey(passphrase: string, saltBase64: string): Promise<CryptoKey> {
+/** Derive an AES-256-GCM key from a passphrase + base64 salt. */
+export async function deriveVaultKey(
+  passphrase: string,
+  saltBase64: string,
+  extractable = false
+): Promise<CryptoKey> {
   const enc = new TextEncoder()
   const baseKey = await globalThis.crypto.subtle.importKey(
     'raw',
@@ -62,9 +66,56 @@ export async function deriveVaultKey(passphrase: string, saltBase64: string): Pr
     },
     baseKey,
     { name: 'AES-GCM', length: 256 },
-    false,
+    extractable,
     ['encrypt', 'decrypt']
   )
+}
+
+const TODAY_VAULT_PREFIX = 'myday_vault_today_'
+
+export async function saveTodayVaultKey(userId: string, key: CryptoKey): Promise<void> {
+  if (typeof window === 'undefined' || !userId) return
+  const jwk = await globalThis.crypto.subtle.exportKey('jwk', key)
+  const now = new Date()
+  const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0).getTime()
+  window.localStorage.setItem(
+    `${TODAY_VAULT_PREFIX}${userId}`,
+    JSON.stringify({ jwk, expiresAt: endOfDay })
+  )
+}
+
+export async function loadTodayVaultKey(userId: string): Promise<CryptoKey | null> {
+  if (typeof window === 'undefined' || !userId) return null
+  const storageKey = `${TODAY_VAULT_PREFIX}${userId}`
+  const raw = window.localStorage.getItem(storageKey)
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as { jwk?: JsonWebKey; expiresAt?: number }
+    if (!parsed.jwk || !parsed.expiresAt || Date.now() >= parsed.expiresAt) {
+      window.localStorage.removeItem(storageKey)
+      return null
+    }
+    return await globalThis.crypto.subtle.importKey(
+      'jwk',
+      parsed.jwk,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    )
+  } catch {
+    window.localStorage.removeItem(storageKey)
+    return null
+  }
+}
+
+export function clearTodayVaultKeys(): void {
+  if (typeof window === 'undefined') return
+  for (let i = window.localStorage.length - 1; i >= 0; i--) {
+    const k = window.localStorage.key(i)
+    if (k && k.startsWith(TODAY_VAULT_PREFIX)) {
+      window.localStorage.removeItem(k)
+    }
+  }
 }
 
 export async function encryptVaultText(

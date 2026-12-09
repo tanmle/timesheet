@@ -26,7 +26,9 @@ import {
   encryptVaultText,
   generateIdentityKeyPair,
   generateRecoveryKey,
+  loadTodayVaultKey,
   randomSaltBase64,
+  saveTodayVaultKey,
   VAULT_VERIFIER_PLAINTEXT,
 } from '@/utils/vaultCrypto'
 import {
@@ -132,6 +134,7 @@ export default function TwoFactorClient({
   const [newProjectName, setNewProjectName] = useState('')
   const [passphrase, setPassphrase] = useState('')
   const [confirmPassphrase, setConfirmPassphrase] = useState('')
+  const [rememberToday, setRememberToday] = useState(true)
   const [busy, setBusy] = useState(false)
   const [generatedRecovery, setGeneratedRecovery] = useState<string | null>(null)
 
@@ -269,21 +272,17 @@ export default function TwoFactorClient({
     }
   }
 
-  const handleUnlock = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!meta || !passphrase) return
-    setBusy(true)
-    try {
-      const key = await deriveVaultKey(passphrase, meta.salt)
-      const plain = await decryptVaultText(key, meta.verifier_ciphertext, meta.verifier_iv)
+  const decryptAndUnlockWithKey = useCallback(
+    async (key: CryptoKey, targetMeta: VaultMetaRecord) => {
+      const plain = await decryptVaultText(key, targetMeta.verifier_ciphertext, targetMeta.verifier_iv)
       if (plain !== VAULT_VERIFIER_PLAINTEXT) {
         throw new Error('Invalid passphrase')
       }
 
-      let pubKey = meta.public_key || null
+      let pubKey = targetMeta.public_key || null
       let privKey: string | null = null
-      if (pubKey && meta.encrypted_private_key && meta.private_key_iv) {
-        privKey = await decryptVaultText(key, meta.encrypted_private_key, meta.private_key_iv)
+      if (pubKey && targetMeta.encrypted_private_key && targetMeta.private_key_iv) {
+        privKey = await decryptVaultText(key, targetMeta.encrypted_private_key, targetMeta.private_key_iv)
       } else {
         const pair = await generateIdentityKeyPair()
         const encPriv = await encryptVaultText(key, pair.privateKeyPkcs8B64)
@@ -386,6 +385,36 @@ export default function TwoFactorClient({
         identityPublicKey: pubKey,
         identityPrivateKey: privKey,
       })
+    },
+    [initialEncryptedEntries, initialCredentialEntries, initialReceivedShares, unlockVault]
+  )
+
+  useEffect(() => {
+    if (isUnlocked || !meta?.user_id) return
+    let cancelled = false
+    loadTodayVaultKey(meta.user_id).then(async (savedKey) => {
+      if (!savedKey || cancelled) return
+      try {
+        await decryptAndUnlockWithKey(savedKey, meta)
+      } catch {
+        // Stale or invalid key
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isUnlocked, meta, decryptAndUnlockWithKey])
+
+  const handleUnlock = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!meta || !passphrase) return
+    setBusy(true)
+    try {
+      const key = await deriveVaultKey(passphrase, meta.salt, rememberToday)
+      await decryptAndUnlockWithKey(key, meta)
+      if (rememberToday && meta.user_id) {
+        await saveTodayVaultKey(meta.user_id, key)
+      }
       setPassphrase('')
       toast.success('Vault unlocked')
     } catch {
@@ -745,6 +774,14 @@ export default function TwoFactorClient({
             autoFocus
             required
           />
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', color: 'var(--on-surface-variant)', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={rememberToday}
+              onChange={(e) => setRememberToday(e.target.checked)}
+            />
+            Don&apos;t ask again today (auto-locks at midnight)
+          </label>
           <button type="submit" className="btn btn-primary" disabled={busy}>
             {busy ? 'Decrypting...' : 'Unlock Vault'}
           </button>

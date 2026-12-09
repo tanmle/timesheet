@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import type { TotpAlgorithm } from '@/utils/totp'
+import { clearTodayVaultKeys } from '@/utils/vaultCrypto'
 
 export type UnlockedTotpEntry = {
   id: string
@@ -83,6 +84,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   const [lastActivity, setLastActivity] = useState<number>(0)
 
   const lockVault = useCallback(() => {
+    clearTodayVaultKeys()
     setVaultKey(null)
     setIdentityPublicKey(null)
     setIdentityPrivateKey(null)
