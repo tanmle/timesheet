@@ -351,6 +351,41 @@ export default function SettingsClient({
             )}
           </div>
         </section>
+
+        {/* Desktop Apps & Tools Card */}
+        <section
+          className={`glass-card ${styles.card} ${styles.fullSpan} animate-fade-in-up delay-3`}
+        >
+          <div className={styles.cardHeader}>
+            <div>
+              <h3 className={styles.cardTitle}>Desktop Apps</h3>
+              <p className={styles.cardSubtitle}>
+                Companion Windows applications for your daily workflow.
+              </p>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+            <a
+              href="https://github.com/tanmle/timesheet/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-primary"
+              style={{ textDecoration: 'none' }}
+            >
+              ⬇ MyDay Vault (Windows)
+            </a>
+            <a
+              href="https://github.com/tanmle/litepost/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-ghost"
+              style={{ textDecoration: 'none' }}
+            >
+              ⬇ LitePost (API Request Tool)
+            </a>
+          </div>
+        </section>
       </div>
     </>
   )
