@@ -479,6 +479,31 @@ export default function CredentialsClient({ initialData }: { initialData: FullVa
     return () => window.removeEventListener('paste', onPaste)
   }, [showModal, handleQrOrUri])
 
+  const handlePasteQrFromClipboard = async () => {
+    try {
+      if (navigator.clipboard?.read) {
+        const items = await navigator.clipboard.read()
+        for (const item of items) {
+          const imgType = item.types.find((t) => t.startsWith('image/'))
+          if (imgType) {
+            const blob = await item.getType(imgType)
+            const decoded = await decodeQrFromBlob(blob)
+            handleQrOrUri(decoded)
+            return
+          }
+        }
+      }
+      const txt = await navigator.clipboard.readText()
+      if (txt) {
+        handleQrOrUri(txt)
+        return
+      }
+      toast.info('No QR image or otpauth URI in clipboard')
+    } catch {
+      toast.info('Press Ctrl+V to paste QR image directly')
+    }
+  }
+
   const handleSaveCredential = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!vaultKey) return
@@ -1140,21 +1165,69 @@ export default function CredentialsClient({ initialData }: { initialData: FullVa
                   ))}
                 </select>
               )}
-              <input
-                type="text"
-                className={styles.searchInput}
-                placeholder={
-                  selectedTotpId
-                    ? '2FA Secret (leave blank to keep linked 2FA, or paste new QR/URI)'
-                    : 'New 2FA Secret or otpauth:// (optional — press Ctrl+V for QR image)'
-                }
-                value={totpSecret}
-                onChange={(e) => {
-                  const v = e.target.value
-                  if (v.trim().toLowerCase().startsWith('otpauth://')) handleQrOrUri(v)
-                  else setTotpSecret(v)
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={async (e) => {
+                  e.preventDefault()
+                  const f = e.dataTransfer.files?.[0]
+                  if (f) {
+                    try {
+                      handleQrOrUri(await decodeQrFromBlob(f))
+                    } catch (err) {
+                      toast.error(err instanceof Error ? err.message : 'Could not decode QR')
+                    }
+                  }
                 }}
-              />
+                style={{ display: 'flex', gap: 6, alignItems: 'center' }}
+              >
+                <input
+                  type="text"
+                  className={styles.searchInput}
+                  placeholder={
+                    selectedTotpId
+                      ? '2FA Secret (leave blank to keep linked 2FA, or paste new QR/URI)'
+                      : 'New 2FA Secret / otpauth:// (or Ctrl+V / drop QR image)'
+                  }
+                  value={totpSecret}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    if (v.trim().toLowerCase().startsWith('otpauth://')) handleQrOrUri(v)
+                    else setTotpSecret(v)
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  style={{ flexShrink: 0, fontSize: '0.75rem' }}
+                  onClick={handlePasteQrFromClipboard}
+                  title="Paste QR image from clipboard"
+                >
+                  Paste QR
+                </button>
+                <label
+                  className="btn btn-ghost"
+                  style={{ flexShrink: 0, fontSize: '0.75rem', cursor: 'pointer' }}
+                  title="Upload QR image"
+                >
+                  Upload QR
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0]
+                      if (f) {
+                        try {
+                          handleQrOrUri(await decodeQrFromBlob(f))
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : 'Could not decode QR')
+                        }
+                      }
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+              </div>
               <textarea
                 className={styles.searchInput}
                 rows={2}

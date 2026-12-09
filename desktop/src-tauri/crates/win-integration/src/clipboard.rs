@@ -100,3 +100,46 @@ pub fn clipboard_get_image_rgba() -> Result<(usize, usize, Vec<u8>)> {
         .map_err(|e| WinError::Clipboard(e.to_string()))?;
     Ok((img.width, img.height, img.bytes.into_owned()))
 }
+
+#[cfg(windows)]
+pub fn clipboard_get_file_paths() -> Result<Vec<String>> {
+    use windows::Win32::System::DataExchange::{
+        CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+    };
+    use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
+
+    const CF_HDROP_U32: u32 = 15;
+
+    unsafe {
+        if IsClipboardFormatAvailable(CF_HDROP_U32).is_err() {
+            return Ok(Vec::new());
+        }
+        OpenClipboard(None).map_err(|e| WinError::Clipboard(e.to_string()))?;
+        let res = (|| -> Result<Vec<String>> {
+            let handle =
+                GetClipboardData(CF_HDROP_U32).map_err(|e| WinError::Clipboard(e.to_string()))?;
+            let hdrop = HDROP(handle.0);
+            let count = DragQueryFileW(hdrop, u32::MAX, None);
+            let mut paths = Vec::with_capacity(count as usize);
+            for i in 0..count {
+                let len = DragQueryFileW(hdrop, i, None);
+                if len == 0 {
+                    continue;
+                }
+                let mut buf = vec![0u16; (len + 1) as usize];
+                let copied = DragQueryFileW(hdrop, i, Some(&mut buf));
+                if copied > 0 {
+                    paths.push(String::from_utf16_lossy(&buf[..copied as usize]));
+                }
+            }
+            Ok(paths)
+        })();
+        let _ = CloseClipboard();
+        res
+    }
+}
+
+#[cfg(not(windows))]
+pub fn clipboard_get_file_paths() -> Result<Vec<String>> {
+    Ok(Vec::new())
+}

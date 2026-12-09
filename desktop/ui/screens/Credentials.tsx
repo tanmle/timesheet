@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { open as openShell } from '@tauri-apps/plugin-shell'
 import {
   ipc,
@@ -11,6 +12,7 @@ import { Avatar } from '../components/Avatar'
 import { ShareModal, type ShareTarget } from '../components/ShareModal'
 import { ActivityModal } from '../components/ActivityModal'
 import { formatTotpCode } from '../utils/issuerLogo'
+import { decodeQrFromBlob, tryDecodeQrFromPasteEvent } from '../utils/qr'
 
 export function Credentials({
   items,
@@ -115,21 +117,63 @@ export function Credentials({
     }
   }
 
-  const handleTotpInput = async (val: string) => {
-    setTotpSecret(val)
-    if (val.trim().toLowerCase().startsWith('otpauth://')) {
+  const handleTotpInput = useCallback(
+    async (val: string) => {
+      setTotpSecret(val)
+      if (val.trim().toLowerCase().startsWith('otpauth://')) {
+        try {
+          const parsed = await ipc.otpauthParse(val)
+          setTotpIssuer(parsed.issuer)
+          setTotpSecret(parsed.secret)
+          setTotpDigits(parsed.digits)
+          setTotpPeriod(parsed.period)
+          setTotpAlgorithm(parsed.algorithm)
+          onToast('success', `Parsed 2FA (${parsed.issuer})`)
+        } catch (err) {
+          onToast('error', String(err))
+        }
+      }
+    },
+    [onToast]
+  )
+
+  const handlePasteQr = async () => {
+    try {
+      const decoded = await ipc.qrDecodeClipboard()
+      await handleTotpInput(decoded)
+    } catch (err) {
+      onToast('error', String(err))
+    }
+  }
+
+  const handleChooseQrFile = async () => {
+    try {
+      const selected = await openDialog({
+        multiple: false,
+        filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+      })
+      if (typeof selected === 'string') {
+        const decoded = await ipc.qrDecodeFile(selected)
+        await handleTotpInput(decoded)
+      }
+    } catch (err) {
+      onToast('error', String(err))
+    }
+  }
+
+  useEffect(() => {
+    if (!showModal) return
+    const onPaste = async (e: ClipboardEvent) => {
       try {
-        const parsed = await ipc.otpauthParse(val)
-        setTotpIssuer(parsed.issuer)
-        setTotpSecret(parsed.secret)
-        setTotpDigits(parsed.digits)
-        setTotpPeriod(parsed.period)
-        setTotpAlgorithm(parsed.algorithm)
+        const decoded = await tryDecodeQrFromPasteEvent(e)
+        if (decoded) await handleTotpInput(decoded)
       } catch (err) {
         onToast('error', String(err))
       }
     }
-  }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [showModal, handleTotpInput, onToast])
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -453,7 +497,25 @@ export function Credentials({
 
       {showModal && (
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="glass-card modal-box" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="glass-card modal-box"
+            onClick={(e) => e.stopPropagation()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={async (e) => {
+              e.preventDefault()
+              const file = Array.from(e.dataTransfer.files).find((f) =>
+                f.type.startsWith('image/')
+              )
+              if (file) {
+                try {
+                  const decoded = await decodeQrFromBlob(file)
+                  await handleTotpInput(decoded)
+                } catch (err) {
+                  onToast('error', String(err))
+                }
+              }
+            }}
+          >
             <h3 style={{ margin: 0 }}>{editing ? 'Edit Credential' : 'Add Credential'}</h3>
             <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <input
@@ -527,13 +589,33 @@ export function Credentials({
                   </option>
                 ))}
               </select>
-              <input
-                type="text"
-                className="input"
-                placeholder="Or paste new 2FA secret / otpauth:// URI"
-                value={totpSecret}
-                onChange={(e) => handleTotpInput(e.target.value)}
-              />
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="New 2FA secret, otpauth://, or Ctrl+V QR image"
+                  value={totpSecret}
+                  onChange={(e) => handleTotpInput(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  style={{ flexShrink: 0 }}
+                  title="Paste QR image from clipboard"
+                  onClick={handlePasteQr}
+                >
+                  📋 QR
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  style={{ flexShrink: 0 }}
+                  title="Choose QR image file"
+                  onClick={handleChooseQrFile}
+                >
+                  📷
+                </button>
+              </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button type="button" className="btn btn-ghost" onClick={() => setShowModal(false)}>
                   Cancel

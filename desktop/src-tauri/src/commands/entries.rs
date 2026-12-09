@@ -179,17 +179,63 @@ pub fn otpauth_parse(uri: String) -> Result<ParsedOtpAuth, String> {
     parse_otpauth_uri(&uri).map_err(|e| e.to_string())
 }
 
-fn decode_qr_from_rgba(width: u32, height: u32, rgba: Vec<u8>) -> Result<String, String> {
-    let img = image::RgbaImage::from_raw(width, height, rgba)
-        .ok_or_else(|| "Invalid image buffer".to_string())?;
-    let gray = image::DynamicImage::ImageRgba8(img).to_luma8();
+fn try_rqrr_luma(gray: image::GrayImage) -> Option<String> {
     let mut prepared = rqrr::PreparedImage::prepare(gray);
-    let grids = prepared.detect_grids();
-    for grid in grids {
+    for grid in prepared.detect_grids() {
         if let Ok((_meta, content)) = grid.decode() {
-            return Ok(content);
+            return Some(content);
         }
     }
+    None
+}
+
+fn decode_qr_from_rgba(width: u32, height: u32, rgba: Vec<u8>) -> Result<String, String> {
+    if width == 0 || height == 0 || rgba.len() < (width as usize) * (height as usize) * 4 {
+        return Err("Invalid image buffer".into());
+    }
+    let pad = 24u32;
+    let pw = width + pad * 2;
+    let ph = height + pad * 2;
+    let mut luma = image::GrayImage::from_pixel(pw, ph, image::Luma([255u8]));
+
+    // Alpha-composite onto solid white + add 24px white quiet zone
+    for y in 0..height {
+        for x in 0..width {
+            let idx = ((y * width + x) * 4) as usize;
+            let r = rgba[idx] as f32;
+            let g = rgba[idx + 1] as f32;
+            let b = rgba[idx + 2] as f32;
+            let a = rgba[idx + 3] as f32 / 255.0;
+            let lum = 0.299 * r + 0.587 * g + 0.114 * b;
+            let composited = (lum * a + 255.0 * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
+            luma.put_pixel(x + pad, y + pad, image::Luma([composited]));
+        }
+    }
+
+    if let Some(res) = try_rqrr_luma(luma.clone()) {
+        return Ok(res);
+    }
+
+    // Try inverted (white-on-dark QR codes)
+    let mut inverted = luma.clone();
+    for p in inverted.pixels_mut() {
+        p.0[0] = 255 - p.0[0];
+    }
+    if let Some(res) = try_rqrr_luma(inverted) {
+        return Ok(res);
+    }
+
+    // Try 2x upscale for small/low-res QR screenshots
+    let scaled = image::imageops::resize(
+        &luma,
+        pw * 2,
+        ph * 2,
+        image::imageops::FilterType::Nearest,
+    );
+    if let Some(res) = try_rqrr_luma(scaled) {
+        return Ok(res);
+    }
+
     Err("No QR code found in image".into())
 }
 
@@ -202,9 +248,22 @@ pub fn qr_decode_file(path: String) -> Result<String, String> {
 
 #[tauri::command]
 pub fn qr_decode_clipboard() -> Result<String, String> {
-    let (w, h, rgba) =
-        win_integration::clipboard::clipboard_get_image_rgba().map_err(|e| e.to_string())?;
-    decode_qr_from_rgba(w as u32, h as u32, rgba)
+    if let Ok((w, h, rgba)) = win_integration::clipboard::clipboard_get_image_rgba() {
+        return decode_qr_from_rgba(w as u32, h as u32, rgba);
+    }
+    if let Ok(paths) = win_integration::clipboard::clipboard_get_file_paths() {
+        for path in paths {
+            if let Ok(decoded) = qr_decode_file(path) {
+                return Ok(decoded);
+            }
+        }
+    }
+    if let Ok(txt) = win_integration::clipboard::clipboard_get_text() {
+        if txt.trim().to_ascii_lowercase().starts_with("otpauth://") {
+            return Ok(txt.trim().to_string());
+        }
+    }
+    Err("No QR code image or file found in clipboard".into())
 }
 
 #[derive(Deserialize)]

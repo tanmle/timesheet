@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
-import jsQR from 'jsqr'
 import {
   ipc,
   type TotpAlgorithm,
@@ -11,30 +10,7 @@ import {
 import { Avatar } from '../components/Avatar'
 import { ShareModal, type ShareTarget } from '../components/ShareModal'
 import { formatTotpCode } from '../utils/issuerLogo'
-
-async function decodeQrFromBlob(blob: Blob): Promise<string> {
-  const url = URL.createObjectURL(blob)
-  try {
-    const img = new Image()
-    await new Promise<void>((res, rej) => {
-      img.onload = () => res()
-      img.onerror = () => rej(new Error('Failed to load image'))
-      img.src = url
-    })
-    const canvas = document.createElement('canvas')
-    canvas.width = img.width
-    canvas.height = img.height
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('Canvas unavailable')
-    ctx.drawImage(img, 0, 0)
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
-    const code = jsQR(data.data, data.width, data.height)
-    if (!code) throw new Error('No QR code found in image')
-    return code.data
-  } finally {
-    URL.revokeObjectURL(url)
-  }
-}
+import { decodeQrFromBlob, tryDecodeQrFromPasteEvent } from '../utils/qr'
 
 export function TwoFactor({
   items,
@@ -157,14 +133,9 @@ export function TwoFactor({
   useEffect(() => {
     if (!showModal) return
     const onPaste = async (e: ClipboardEvent) => {
-      const file = Array.from(e.clipboardData?.files || []).find((f) =>
-        f.type.startsWith('image/')
-      )
-      if (!file) return
-      e.preventDefault()
       try {
-        const decoded = await decodeQrFromBlob(file)
-        await applyUri(decoded)
+        const decoded = await tryDecodeQrFromPasteEvent(e)
+        if (decoded) await applyUri(decoded)
       } catch (err) {
         onToast('error', String(err))
       }
