@@ -9,6 +9,7 @@ Internal timesheet, payroll, invoicing, CV builder, and Telegram bot built with 
 - **Invoicing (`/invoice`)**: Generate PDF invoices either from a Clockify `.xlsx` export or directly from logged `time_entries`, with invoice history and paid/unpaid tracking.
 - **CV Builder (`/cv`)**: Multi-theme CV editor with live preview, PDF export, and one-click import of logged project hours from timesheets.
 - **Telegram Integration (`/api/telegram/webhook`, `/api/cron/remind`)**: Upload `.xlsx` worklogs via Telegram to receive a PDF invoice, plus bi-weekly reminder notifications.
+- **2FA & Credentials Vault (`/2fa`, `/credentials`, `desktop/`)**: Zero-knowledge AES-256-GCM + ECDH P-256 vault for TOTP codes and credentials with team sharing, recovery key unlock, atomic passphrase rotation, Supabase Realtime sync, and a Windows Tauri 2 desktop app (`desktop/`).
 
 ## Setup
 
@@ -73,5 +74,38 @@ yarn dev
 ## Deployment & Cron
 
 - `.github/workflows/ci.yml` runs lint, typecheck, unit tests, and `next build` on pushes and PRs.
-- `vercel.json` triggers `/api/cron/remind` every Monday at 02:00 UTC (09:00 UTC+7). When `CRON_SECRET` is set in Vercel Environment Variables, Vercel automatically sends `Authorization: Bearer <CRON_SECRET>`.
+- `vercel.json` triggers `/api/cron/remind` every Monday at 02:00 UTC (09:00 UTC+7) and uses `ignoreCommand` to skip web redeploys when only `desktop/` or `docs/` changed.
 - `.github/workflows/uptime.yml` probes the Supabase/app endpoints every 10 minutes and alerts via Telegram on downtime.
+
+## Desktop App (`desktop/`) & Release
+
+The Windows desktop companion app lives in `desktop/` (Tauri 2 + Rust + Vite/React) and has its own `package.json` and Cargo workspace (`desktop/src-tauri/`).
+
+### Local development
+
+```bash
+cd desktop
+npm install
+npm run tauri dev
+```
+
+### Desktop tests
+
+```bash
+cd desktop/src-tauri
+cargo test --workspace
+```
+
+### Automated GitHub Release
+
+`.github/workflows/release-desktop.yml` builds the Windows app (`MyDayVault-windows-x64-portable.exe`, NSIS `.exe`, and `.msi`), runs `cargo test --workspace`, generates categorized release notes, and publishes a GitHub Release:
+
+1. **Via tag push** (recommended):
+   ```bash
+   # Bump version in desktop/package.json and desktop/src-tauri/tauri.conf.json first
+   git tag vault-v0.1.0
+   git push origin vault-v0.1.0
+   ```
+2. **Via manual trigger**: GitHub → **Actions** → **Release MyDay Vault Desktop** → **Run workflow** (optionally specify a version; otherwise uses `desktop/package.json`).
+
+*(Optional)* Configure `MYDAY_SUPABASE_URL` and `MYDAY_SUPABASE_ANON_KEY` (or `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`) in GitHub Repository Secrets to bake the Supabase endpoint into the release binary. If omitted, users enter them once under **Server Settings** on first login.
