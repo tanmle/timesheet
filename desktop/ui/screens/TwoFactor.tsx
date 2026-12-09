@@ -445,7 +445,10 @@ export function TwoFactor({
                       {tick ? formatTotpCode(tick.code) : '--- ---'}
                     </div>
                     {tick && rem <= 5 && (
-                      <div className="text-muted" style={{ fontSize: '0.72rem' }}>
+                      <div
+                        className="text-muted"
+                        style={{ fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}
+                      >
                         Next: {formatTotpCode(tick.nextCode)}
                       </div>
                     )}

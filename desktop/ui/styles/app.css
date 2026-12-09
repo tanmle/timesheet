@@ -30,6 +30,11 @@ html, body, #root {
   text-rendering: optimizeLegibility;
 }
 
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: inherit;
+}
+
 .app-shell {
   display: flex;
   flex-direction: column;
