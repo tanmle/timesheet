@@ -129,7 +129,7 @@ export default function BottomNav({ role }: BottomNavProps) {
     <nav className={`${styles.nav} no-print`} id="bottom-navigation" aria-label="Primary navigation">
       <div className={styles.brand}>
         <span className={styles.brandDot} aria-hidden="true" />
-        <span>Timesheet</span>
+        <span>MyDay</span>
       </div>
       <div className={styles.navInner}>
         {navItems.map((item) => {

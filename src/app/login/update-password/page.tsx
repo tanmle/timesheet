@@ -38,7 +38,7 @@ export default function UpdatePasswordPage() {
     <div className={styles.wrapper}>
       <div className={styles.brandContainer}>
         <div className={styles.logo}></div>
-        <h1 className={styles.appName}>Personal Timesheet</h1>
+        <h1 className={styles.appName}>MyDay</h1>
         <p className={styles.tagline}>Security & Recovery</p>
       </div>
 

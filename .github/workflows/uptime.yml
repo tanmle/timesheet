@@ -52,4 +52,4 @@ jobs:
         run: |
           curl -s -o /dev/null --max-time 15 "https://api.telegram.org/bot$TOKEN/sendMessage" \
             --data-urlencode "chat_id=$CHAT" \
-            --data-urlencode "text=🔴 Timesheet is DOWN:${FAIL:- probe step errored}"
+            --data-urlencode "text=🔴 MyDay is DOWN:${FAIL:- probe step errored}"

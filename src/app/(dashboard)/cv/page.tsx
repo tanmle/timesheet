@@ -6,7 +6,7 @@ import CVClient from './CVClient'
 export const dynamic = 'force-dynamic'
 
 export const metadata = {
-  title: 'CV Builder - Personal Timesheet',
+  title: 'CV Builder - MyDay',
   description: 'Create and edit professional CVs based on reference template',
 }
 

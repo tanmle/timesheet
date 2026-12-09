@@ -1,4 +1,4 @@
-# Personal Timesheet & Back-Office
+# MyDay & Back-Office
 
 Internal timesheet, payroll, invoicing, CV builder, and Telegram bot built with **Next.js 16**, **React 19**, and **Supabase**.
 

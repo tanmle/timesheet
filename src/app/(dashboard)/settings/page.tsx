@@ -5,7 +5,7 @@ import SettingsClient from './SettingsClient'
 export const dynamic = 'force-dynamic'
 
 export const metadata = {
-  title: 'Settings - Personal Timesheet',
+  title: 'Settings - MyDay',
   description: 'Manage your personal profile, banking details, and password.',
 }
 

@@ -17,8 +17,8 @@ const inter = Inter({
 })
 
 export const metadata: Metadata = {
-  title: 'Personal Timesheet',
-  description: 'A premium personal timesheet and payroll management application.',
+  title: 'MyDay',
+  description: 'MyDay — Timesheet, payroll, invoicing, and team back-office.',
   other: {
     'theme-color': '#020617',
   },
