@@ -787,6 +787,17 @@ export default function TwoFactorClient({
             )}
           </form>
         )}
+        <div style={{ borderTop: '1px solid var(--outline-variant)', paddingTop: 10, textAlign: 'center' }}>
+          <a
+            href="https://github.com/tanmle/timesheet/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-muted"
+            style={{ fontSize: '0.8rem', textDecoration: 'none' }}
+          >
+            ⬇ Download MyDay Vault for Windows
+          </a>
+        </div>
       </div>
     )
   }
@@ -831,6 +842,16 @@ export default function TwoFactorClient({
           <button type="button" className="btn btn-ghost" onClick={() => setShowChangePassModal(true)}>
             🔑 Passphrase
           </button>
+          <a
+            href="https://github.com/tanmle/timesheet/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-ghost"
+            style={{ fontSize: '0.78rem', textDecoration: 'none' }}
+            title="Download MyDay Vault for Windows"
+          >
+            ⬇ Windows App
+          </a>
           <button type="button" className="btn btn-ghost" onClick={lockVault}>
             🔒 Lock
           </button>
