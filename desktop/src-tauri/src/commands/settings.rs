@@ -52,3 +52,75 @@ pub fn show_main_window(app: AppHandle) {
         let _ = w.set_focus();
     }
 }
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubUpdateInfo {
+    pub current_version: String,
+    pub latest_version: String,
+    pub has_update: bool,
+    pub release_url: String,
+}
+
+fn parse_semver(v: &str) -> (u64, u64, u64) {
+    let clean = v
+        .trim()
+        .trim_start_matches("vault-v")
+        .trim_start_matches('v');
+    let mut parts = clean.split('.').map(|p| p.parse::<u64>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+#[tauri::command]
+pub async fn check_github_update() -> Result<GithubUpdateInfo, String> {
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let resp = client
+        .get("https://api.github.com/repos/tanmle/timesheet/releases/latest")
+        .header("User-Agent", "MyDayVaultDesktop")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !resp.status().is_success() {
+        return Ok(GithubUpdateInfo {
+            current_version: current_version.clone(),
+            latest_version: current_version,
+            has_update: false,
+            release_url: "https://github.com/tanmle/timesheet/releases/latest".to_string(),
+        });
+    }
+
+    let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    let tag = json
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or(&current_version);
+    let release_url = json
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .unwrap_or("https://github.com/tanmle/timesheet/releases/latest")
+        .to_string();
+
+    let latest_clean = tag
+        .trim()
+        .trim_start_matches("vault-v")
+        .trim_start_matches('v')
+        .to_string();
+    let has_update = parse_semver(&latest_clean) > parse_semver(&current_version);
+
+    Ok(GithubUpdateInfo {
+        current_version,
+        latest_version: latest_clean,
+        has_update,
+        release_url,
+    })
+}

@@ -14,6 +14,7 @@ import { Unlock } from './screens/Unlock'
 import { TwoFactor } from './screens/TwoFactor'
 import { Credentials } from './screens/Credentials'
 import { Settings } from './screens/Settings'
+import { checkForAppUpdate, type UpdateCheckResult } from './utils/updater'
 
 type Tab = '2fa' | 'credentials' | 'settings'
 
@@ -29,6 +30,8 @@ export function App() {
   const [tab, setTab] = useState<Tab>('2fa')
   const [autoClear, setAutoClear] = useState(true)
   const [setupRecovery, setSetupRecovery] = useState<string | null>(null)
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null)
+  const [updating, setUpdating] = useState(false)
 
   const refresh = useCallback(async () => {
     try {
@@ -52,6 +55,11 @@ export function App() {
 
   useEffect(() => {
     refresh()
+    checkForAppUpdate()
+      .then((res) => {
+        if (res.mode !== 'none') setUpdateInfo(res)
+      })
+      .catch(() => {})
     const u1 = events.onChanged(() => refresh())
     const u2 = events.onCodes((ticks) => {
       const next: Record<string, TotpCodeTick> = {}
@@ -143,6 +151,58 @@ export function App() {
                 minute: '2-digit',
               })
             : '--:--'}
+        </div>
+      )}
+
+      {updateInfo && updateInfo.mode !== 'none' && (
+        <div
+          style={{
+            background: 'rgba(99, 102, 241, 0.16)',
+            borderBottom: '1px solid rgba(99, 102, 241, 0.35)',
+            padding: '8px 20px',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            gap: 12,
+            fontSize: '0.84rem',
+          }}
+        >
+          <span>
+            New version <strong>v{updateInfo.version}</strong> is available
+          </span>
+          {updateInfo.mode === 'auto' ? (
+            <button
+              className="btn btn-primary"
+              style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+              disabled={updating}
+              onClick={async () => {
+                setUpdating(true)
+                try {
+                  await updateInfo.install()
+                } catch (e) {
+                  toast.error(String(e))
+                  setUpdating(false)
+                }
+              }}
+            >
+              {updating ? 'Installing...' : 'Update & Restart'}
+            </button>
+          ) : (
+            <button
+              className="btn btn-primary"
+              style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+              onClick={() => updateInfo.openDownload()}
+            >
+              Download Update
+            </button>
+          )}
+          <button
+            className="btn btn-ghost"
+            style={{ padding: '2px 8px', fontSize: '0.75rem' }}
+            onClick={() => setUpdateInfo(null)}
+          >
+            ✕
+          </button>
         </div>
       )}
 

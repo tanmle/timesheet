@@ -18,7 +18,9 @@ use crate::commands::entries::{
     qr_decode_file, reveal_password, share_create, share_revoke, totp_add, totp_delete, totp_pin,
     totp_update,
 };
-use crate::commands::settings::{hide_palette, settings_get, settings_set, show_main_window};
+use crate::commands::settings::{
+    check_github_update, hide_palette, settings_get, settings_set, show_main_window,
+};
 use crate::commands::vault::{
     list_items, vault_change_passphrase, vault_lock, vault_setup, vault_status, vault_unlock,
     vault_unlock_recovery,
@@ -49,6 +51,8 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec![]),
         ))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(app_state.clone())
         .invoke_handler(tauri::generate_handler![
             auth_login,
@@ -85,6 +89,7 @@ pub fn run() {
             settings_set,
             hide_palette,
             show_main_window,
+            check_github_update,
         ])
         .on_window_event(|window, event| {
             if window.label() == "main" {

@@ -118,6 +118,13 @@ export interface AppSettings {
   startMinimized: boolean
 }
 
+export interface GithubUpdateInfo {
+  currentVersion: string
+  latestVersion: string
+  hasUpdate: boolean
+  releaseUrl: string
+}
+
 export const ipc = {
   authLogin: (email: string, password: string) =>
     invoke<VaultStatusView>('auth_login', { email, password }),
@@ -218,6 +225,7 @@ export const ipc = {
   settingsSet: (input: AppSettings) => invoke<AppSettings>('settings_set', { input }),
   hidePalette: () => invoke<void>('hide_palette'),
   showMainWindow: () => invoke<void>('show_main_window'),
+  checkGithubUpdate: () => invoke<GithubUpdateInfo>('check_github_update'),
 }
 
 export const events = {

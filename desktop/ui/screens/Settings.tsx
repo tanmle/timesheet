@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ipc, type AppSettings, type VaultStatusView } from '../ipc'
+import { checkForAppUpdate } from '../utils/updater'
 
 export function Settings({
   status,
@@ -18,6 +19,7 @@ export function Settings({
   const [newRk, setNewRk] = useState<string | null>(null)
   const [savedChecked, setSavedChecked] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
 
   useEffect(() => {
     ipc.settingsGet().then(setSettings)
@@ -223,15 +225,42 @@ export function Settings({
             MyDay Vault Desktop v0.1.0 · Key v{status.keyVersion ?? 1}
           </div>
         </div>
-        <button
-          className="btn btn-danger"
-          onClick={async () => {
-            await ipc.authLogout()
-            onStatusRefresh()
-          }}
-        >
-          Log Out
-        </button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            className="btn btn-ghost"
+            disabled={checkingUpdate}
+            onClick={async () => {
+              setCheckingUpdate(true)
+              try {
+                const res = await checkForAppUpdate()
+                if (res.mode === 'none') {
+                  onToast('success', 'You are on the latest version')
+                } else if (res.mode === 'auto') {
+                  onToast('success', `Downloading v${res.version}...`)
+                  await res.install()
+                } else {
+                  onToast('success', `v${res.version} available — opening download page`)
+                  await res.openDownload()
+                }
+              } catch (e) {
+                onToast('error', String(e))
+              } finally {
+                setCheckingUpdate(false)
+              }
+            }}
+          >
+            {checkingUpdate ? 'Checking...' : 'Check for Updates'}
+          </button>
+          <button
+            className="btn btn-danger"
+            onClick={async () => {
+              await ipc.authLogout()
+              onStatusRefresh()
+            }}
+          >
+            Log Out
+          </button>
+        </div>
       </div>
     </div>
   )
