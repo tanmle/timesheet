@@ -919,13 +919,12 @@ export default function TransactionsClient({
                 <table className={styles.table}>
                   <thead>
                     <tr>
-                      <th>Type</th>
-                      <th>Category</th>
-                      <th>Time (UTC+7)</th>
+                      <th className={styles.colType}>Type</th>
+                      <th className={styles.colCategory}>Category</th>
+                      <th className={`${styles.colTime} ${styles.hideMobile}`}>Time</th>
                       <th>Description</th>
-                      <th>Reference</th>
-                      <th>Account</th>
-                      <th style={{ textAlign: 'right' }}>Amount</th>
+                      <th className={`${styles.colRef} ${styles.hideMobile}`}>Reference</th>
+                      <th className={styles.colAmount}>Amount</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -962,11 +961,18 @@ export default function TransactionsClient({
                             ))}
                           </select>
                         </td>
-                        <td className={styles.muted}>
-                          {formatDateTimeVn(tx.transaction_at ?? tx.created_at)}
+                        <td className={styles.hideMobile}>
+                          <div className={styles.muted}>
+                            {formatDateTimeVn(tx.transaction_at ?? tx.created_at)}
+                          </div>
+                          {tx.account_number && (
+                            <div className={styles.muted} style={{ fontSize: '0.72rem', opacity: 0.75 }}>
+                              {tx.account_number}
+                            </div>
+                          )}
                         </td>
                         <td>
-                          <div className={styles.descText}>
+                          <div className={styles.descText} title={tx.description ?? undefined}>
                             {tx.description || (
                               <span className={styles.muted}>No description</span>
                             )}
@@ -1003,11 +1009,12 @@ export default function TransactionsClient({
                             </Link>
                           )}
                         </td>
-                        <td>
+                        <td className={styles.hideMobile}>
                           {tx.reference ? (
                             <button
                               type="button"
                               className={styles.refBtn}
+                              style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}
                               onClick={(e) => {
                                 e.stopPropagation()
                                 handleCopy(tx.reference!, 'reference')
@@ -1019,9 +1026,6 @@ export default function TransactionsClient({
                           ) : (
                             <span className={styles.muted}>—</span>
                           )}
-                        </td>
-                        <td className={styles.muted}>
-                          {tx.account_number || tx.bank_app}
                         </td>
                         <td
                           className={`${styles.amountCell} ${

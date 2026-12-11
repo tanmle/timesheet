@@ -405,11 +405,12 @@
   width: 100%;
   border-collapse: collapse;
   text-align: left;
+  table-layout: fixed;
 }
 
 .table th {
-  padding: 0.8rem 1rem;
-  font-size: 0.74rem;
+  padding: 0.75rem 0.75rem;
+  font-size: 0.72rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -420,8 +421,8 @@
 }
 
 .table td {
-  padding: 0.85rem 1rem;
-  font-size: 0.86rem;
+  padding: 0.75rem 0.75rem;
+  font-size: 0.84rem;
   color: var(--on-surface);
   border-bottom: 1px solid rgba(51, 65, 85, 0.4);
   vertical-align: middle;
@@ -469,10 +470,25 @@
 }
 
 .descText {
-  max-width: 340px;
+  width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.colType { width: 84px; }
+.colCategory { width: 150px; }
+.colTime { width: 122px; }
+.colRef { width: 155px; }
+.colAmount { width: 125px; text-align: right; }
+
+@media (max-width: 768px) {
+  .table {
+    table-layout: auto;
+  }
+  .hideMobile {
+    display: none;
+  }
 }
 
 .refBtn {
