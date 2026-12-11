@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getParserForApp } from './parsers/registry'
+import { tryAutoMarkPayrollPaid } from './payrollMatcher'
 import type {
   BankNotificationInput,
   ParsedTransaction,
@@ -227,10 +228,26 @@ export async function processBankNotification(
     })
     .eq('id', notificationId)
 
+  let matchedPayrollId: string | null = null
+  try {
+    const match = await tryAutoMarkPayrollPaid(supabase, {
+      transactionId: insertedTx.id,
+      direction: tx.direction,
+      amount: tx.amount,
+      description: tx.description,
+    })
+    if (match.matched && match.payrollId) {
+      matchedPayrollId = match.payrollId
+    }
+  } catch (matchError) {
+    console.error('Payroll auto-match failed:', matchError)
+  }
+
   return {
     notificationId,
     status: 'processed',
     transactionId: insertedTx.id,
     duplicate: false,
+    matchedPayrollId,
   }
 }

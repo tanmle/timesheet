@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { createNotification } from '@/utils/notifications'
 import { requireAuth } from '@/utils/auth'
 import { calculateEmployeeSelectedTotals, formatPeriodFromDates, roundVND } from '@/utils/payroll'
+import { generatePayrollPaymentCode } from '@/utils/bankNotifications/payrollMatcher'
 import { type ActionResult, describeDbError } from '@/utils/timesheet'
 
 export async function toggleEntryPaidStatus(entryId: string, currentlyPaid: boolean) {
@@ -127,5 +128,136 @@ export async function processEmployeePayroll(
   revalidatePath('/payroll/run')
   revalidatePath('/payroll')
   revalidatePath('/projects')
+  return { ok: true }
+}
+
+export async function createPendingPayrollRun(
+  empId: string,
+  entryIds: string[],
+  expectedAmountVND: number
+) {
+  const { user: actor } = await requireAuth('admin')
+  const uniqueIds = Array.from(new Set(entryIds)).filter(Boolean)
+  if (uniqueIds.length === 0) {
+    return { ok: false as const, error: 'No entries selected' }
+  }
+
+  const supabase = createAdminClient()
+
+  const [{ data: entries, error: entriesError }, { data: profile, error: profileError }] = await Promise.all([
+    supabase
+      .from('time_entries')
+      .select('id, user_id, date, duration_minutes, is_paid, payroll_id, projects(exchange_rate)')
+      .in('id', uniqueIds),
+    supabase
+      .from('profiles')
+      .select('full_name, pricing_type, hourly_rate, fixed_salary, exchange_rate')
+      .eq('id', empId)
+      .single(),
+  ])
+
+  if (entriesError || profileError || !entries || !profile) {
+    return { ok: false as const, error: 'Failed to load payroll data' }
+  }
+
+  if (
+    entries.length !== uniqueIds.length ||
+    entries.some(e => e.user_id !== empId || e.is_paid || e.payroll_id !== null)
+  ) {
+    return { ok: false as const, error: 'Some selected entries are already paid or pending. Refresh and try again.' }
+  }
+
+  const normalized = entries.map(e => ({
+    date: e.date as string,
+    duration_minutes: e.duration_minutes as number,
+    projects: (Array.isArray(e.projects) ? e.projects[0] : e.projects) as { exchange_rate?: number | null } | null,
+  }))
+
+  const { totalVND, totalHours } = calculateEmployeeSelectedTotals(normalized, profile)
+
+  if (Math.abs(totalVND - roundVND(expectedAmountVND)) > 1) {
+    return {
+      ok: false as const,
+      error: `Amount changed since the page loaded (now ${totalVND.toLocaleString('vi-VN')}đ). Refresh and try again.`,
+    }
+  }
+
+  const periodLabel = formatPeriodFromDates(normalized.map(e => e.date))
+  const fullMonthName = `${profile.full_name} - ${periodLabel}`
+  const paymentCode = generatePayrollPaymentCode()
+
+  const { data: runId, error: rpcError } = await supabase.rpc('create_pending_payroll', {
+    p_user_id: empId,
+    p_month_name: fullMonthName,
+    p_total_hours: Math.round(totalHours * 100) / 100,
+    p_total_amount: totalVND,
+    p_entry_ids: uniqueIds,
+    p_actor_id: actor.id,
+    p_payment_code: paymentCode,
+  })
+
+  if (rpcError || !runId) {
+    console.error('create_pending_payroll failed:', rpcError)
+    return { ok: false as const, error: describeDbError(rpcError) }
+  }
+
+  revalidatePath('/payroll/run')
+  revalidatePath('/payroll')
+  return {
+    ok: true as const,
+    runId: runId as string,
+    paymentCode,
+    periodLabel,
+    amountVND: roundVND(totalVND),
+  }
+}
+
+export async function confirmPendingPayrollRun(
+  runId: string,
+  empId: string,
+  periodLabel: string,
+  amountVND: number
+) {
+  const { user: actor } = await requireAuth('admin')
+
+  const supabase = createAdminClient()
+  const { error: rpcError } = await supabase.rpc('confirm_payroll_payment', {
+    p_run_id: runId,
+    p_transaction_id: null,
+    p_actor_id: actor.id,
+  })
+
+  if (rpcError) {
+    return { ok: false, error: describeDbError(rpcError) }
+  }
+
+  await createNotification({
+    userId: empId,
+    title: 'Payroll Paid! 💰',
+    message: `Your payroll for ${periodLabel} has been processed: ${amountVND.toLocaleString('vi-VN')}đ.`,
+    type: 'payment',
+  })
+
+  revalidatePath('/payroll/run')
+  revalidatePath('/payroll')
+  revalidatePath('/projects')
+  return { ok: true }
+}
+
+export async function cancelPendingPayrollRun(runId: string) {
+  const { user: actor } = await requireAuth('admin')
+
+  const supabase = createAdminClient()
+  const { error: rpcError } = await supabase.rpc('delete_payroll_run', {
+    p_run_id: runId,
+    p_actor_id: actor.id,
+  })
+
+  if (rpcError) {
+    return { ok: false, error: describeDbError(rpcError) }
+  }
+
+  revalidatePath('/payroll/run')
+  revalidatePath('/payroll')
   return { ok: true }
 }

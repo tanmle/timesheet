@@ -1,14 +1,21 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import styles from './page.module.css'
 import Link from 'next/link'
-import { toggleEntryPaidStatus, processEmployeePayroll } from './actions'
+import {
+  toggleEntryPaidStatus,
+  processEmployeePayroll,
+  createPendingPayrollRun,
+  confirmPendingPayrollRun,
+  cancelPendingPayrollRun,
+} from './actions'
 import ModalOverlay from '@/components/ModalOverlay'
 import { calculateEmployeeSelectedTotals } from '@/utils/payroll'
 import { getVietQRUrl } from '@/utils/vietqr'
+import { createClient } from '@/utils/supabase/client'
 
 type Profile = {
   id: string
@@ -44,7 +51,48 @@ export default function RunClient({
   const [payingEmpId, setPayingEmpId] = useState<string | null>(null)
   const [transferNote, setTransferNote] = useState('')
   const [qrError, setQrError] = useState(false)
+  const [pendingRun, setPendingRun] = useState<{
+    runId: string
+    paymentCode: string
+    empId: string
+    periodLabel: string
+    amountVND: number
+  } | null>(null)
+  const [creatingPending, setCreatingPending] = useState(false)
   const [filterMode, setFilterMode] = useState<'all' | 'hourly' | 'fixed' | 'missing-bank'>('all')
+
+  // Listen for auto-mark-paid via Supabase Realtime when a pending QR run is open
+  useEffect(() => {
+    if (!pendingRun) return
+    const supabase = createClient()
+    const channel = supabase
+      .channel(`payroll-auto-paid-${pendingRun.runId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'payroll',
+          filter: `id=eq.${pendingRun.runId}`,
+        },
+        (payload) => {
+          const updated = payload.new as { status?: string }
+          if (updated?.status === 'paid') {
+            toast.success(
+              `Auto-marked PAID via VCB (${pendingRun.paymentCode})!`
+            )
+            setPendingRun(null)
+            setPayingEmpId(null)
+            router.refresh()
+          }
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [pendingRun, router])
   
   // Track selected IDs for all entries across all employees
   const allInitialIds = Object.values(employeeDataObj).flatMap(emp => emp.entries.map(e => e.id))
@@ -71,6 +119,57 @@ export default function RunClient({
   const closePayModal = () => {
     setPayingEmpId(null)
     setQrError(false)
+    setPendingRun(null)
+  }
+
+  const handleStartAutoMatchQR = async (empId: string) => {
+    const emp = employeeDataObj[empId]
+    if (!emp) return
+    const selectedForThisEmp = emp.entries.filter(e => selectedEntryIds.has(e.id))
+    const entryIds = selectedForThisEmp.map(e => e.id)
+    if (entryIds.length === 0) {
+      toast.error('No entries selected for this payout.')
+      return
+    }
+    const { totalVND: selectedTotalVND } =
+      calculateEmployeeSelectedTotals(selectedForThisEmp, emp.profile, businessDaysInMonth)
+
+    setCreatingPending(true)
+    try {
+      const res = await createPendingPayrollRun(empId, entryIds, selectedTotalVND)
+      if (!res.ok) {
+        toast.error(res.error)
+        return
+      }
+      const baseNote = transferNote.replace(/\s*MDPAY[A-Z0-9]+$/i, '').trim()
+      setTransferNote(`${baseNote} ${res.paymentCode}`.trim())
+      setQrError(false)
+      setPendingRun({
+        runId: res.runId,
+        paymentCode: res.paymentCode,
+        empId,
+        periodLabel: res.periodLabel,
+        amountVND: res.amountVND,
+      })
+      toast.success(`QR ready with code ${res.paymentCode} — waiting for VCB transfer`)
+    } finally {
+      setCreatingPending(false)
+    }
+  }
+
+  const handleCancelPending = async () => {
+    if (!pendingRun) {
+      closePayModal()
+      return
+    }
+    const res = await cancelPendingPayrollRun(pendingRun.runId)
+    if (!res.ok) {
+      toast.error(res.error || 'Failed to cancel pending run')
+      return
+    }
+    toast.info('Pending payroll cancelled')
+    closePayModal()
+    router.refresh()
   }
 
   const handleCopyAccount = async (accountNumber: string) => {
@@ -96,6 +195,23 @@ export default function RunClient({
     const toastId = toast.loading(`Processing payroll for ${emp.profile.full_name}...`)
     
     try {
+      if (pendingRun && pendingRun.empId === empId) {
+        const res = await confirmPendingPayrollRun(
+          pendingRun.runId,
+          empId,
+          pendingRun.periodLabel,
+          pendingRun.amountVND
+        )
+        if (!res.ok) {
+          toast.error(res.error || 'Failed to confirm payment', { id: toastId })
+          return
+        }
+        toast.success(`Payroll processed for ${emp.profile.full_name}!`, { id: toastId })
+        closePayModal()
+        router.refresh()
+        return
+      }
+
       // Filter the employee's entries by the global selection state
       const selectedForThisEmp = emp.entries.filter(e => selectedEntryIds.has(e.id))
       const entryIds = selectedForThisEmp.map(e => e.id)
@@ -432,11 +548,52 @@ export default function RunClient({
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: 'var(--space-3)', width: '100%' }}>
-                <button type="button" onClick={closePayModal} className="btn btn-secondary" style={{ flex: 1 }}>Cancel</button>
-                <form action={() => handleMarkAsPaid(payingEmpId)} style={{ flex: 1, margin: 0 }}>
-                  <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>Mark As Paid</button>
-                </form>
+              {pendingRun && pendingRun.empId === payingEmpId && (
+                <div style={{
+                  width: '100%',
+                  background: 'rgba(34, 197, 94, 0.1)',
+                  border: '1px solid rgba(34, 197, 94, 0.3)',
+                  color: '#4ade80',
+                  padding: '10px 12px',
+                  borderRadius: '12px',
+                  marginBottom: 'var(--space-4)',
+                  fontSize: '0.82rem',
+                  textAlign: 'left',
+                }}>
+                  <strong>Waiting for VCB transfer...</strong>
+                  <div style={{ opacity: 0.9, marginTop: '2px' }}>
+                    Scan QR above. Code <code>{pendingRun.paymentCode}</code> will auto-mark this payroll as Paid when VCB notifies.
+                  </div>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', width: '100%' }}>
+                {emp.profile.bank_name && emp.profile.bank_number && !pendingRun && (
+                  <button
+                    type="button"
+                    onClick={() => handleStartAutoMatchQR(payingEmpId)}
+                    disabled={creatingPending}
+                    className="btn btn-secondary"
+                    style={{ width: '100%', borderColor: 'rgba(129, 140, 248, 0.45)', color: '#c7d2fe' }}
+                  >
+                    {creatingPending ? 'Generating Auto-Match QR...' : 'Enable Auto-Mark Paid (Embed Code in QR)'}
+                  </button>
+                )}
+                <div style={{ display: 'flex', gap: 'var(--space-3)', width: '100%' }}>
+                  <button
+                    type="button"
+                    onClick={pendingRun ? handleCancelPending : closePayModal}
+                    className="btn btn-secondary"
+                    style={{ flex: 1 }}
+                  >
+                    {pendingRun ? 'Cancel Pending' : 'Cancel'}
+                  </button>
+                  <form action={() => handleMarkAsPaid(payingEmpId)} style={{ flex: 1, margin: 0 }}>
+                    <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
+                      {pendingRun ? 'Confirm Manually' : 'Mark As Paid'}
+                    </button>
+                  </form>
+                </div>
               </div>
             </div>
           </ModalOverlay>
