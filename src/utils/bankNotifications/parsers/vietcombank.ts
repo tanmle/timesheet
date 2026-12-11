@@ -24,7 +24,7 @@ const TIMESTAMP_PATTERNS = [
 ]
 
 const BALANCE_PATTERN =
-  /\b(?:Số\s*dư|So\s*du|SD)\s*:\s*([0-9][0-9.,]*)\s*(?:VND|VNĐ|đ)\b/i
+  /\b(?:Số\s*dư|So\s*du|SD)\s*:?\s*([0-9][0-9.,]*)\s*(?:VND|VNĐ|đ)\b/i
 
 const REF_SECTION_PATTERN = /\bRef\s*[:.]?\s*(.+)$/i
 const FT_CODE_PATTERN = /\b(FT\d{10,})\b/i

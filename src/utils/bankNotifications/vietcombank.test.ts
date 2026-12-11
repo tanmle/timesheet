@@ -103,4 +103,18 @@ describe('vietcombankParser', () => {
     const result = vietcombankParser.parse(unknown)
     expect(result.kind).toBe('unrecognized')
   })
+
+  it('parses real VCB notification where Số dư has no colon', () => {
+    const sample =
+      'Thông báo VCB\nSố dư TK VCB 0041000150449 -2,000 VND lúc 11-12-2026 14:53:38. Số dư 316,317,991 VND. Ref MBVCB.17476707630.6345BFTVGLRU8981.Vo MDBILLA67A71.CT tu 0041000150449 LE MINH TAN toi 02096390201 CAI THI THU TRANG tai TPBANK'
+
+    const result = vietcombankParser.parse(sample)
+    expect(result.kind).toBe('transaction')
+    if (result.kind === 'transaction') {
+      expect(result.transaction.direction).toBe('out')
+      expect(result.transaction.amount).toBe(2000)
+      expect(result.transaction.balance).toBe(316317991)
+      expect(result.transaction.reference).toBe('MBVCB.17476707630')
+    }
+  })
 })

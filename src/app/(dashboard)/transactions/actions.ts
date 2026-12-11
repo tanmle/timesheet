@@ -64,6 +64,7 @@ export async function getTransactionsDashboardData(): Promise<{
       balance: row.balance !== null ? Number(row.balance) : null,
       category: row.category ?? 'uncategorized',
       category_source: row.category_source ?? 'auto',
+      note: (row.note as string | null | undefined) ?? null,
     })) as BankTransactionRow[],
     notifications: (notifRes.data ?? []) as BankNotificationRow[],
     rules: (rulesRes.data ?? []) as CategoryRuleRow[],
@@ -86,6 +87,22 @@ export async function updateTransactionCategory(
   }
   revalidatePath('/transactions')
   return { ok: true as const }
+}
+
+export async function updateTransactionNote(txId: string, note: string) {
+  await requireAdmin()
+  const admin = createAdminClient()
+  const cleaned = note.trim()
+  const { error: noteErr } = await admin
+    .from('bank_transactions')
+    .update({ note: cleaned.length > 0 ? cleaned : null })
+    .eq('id', txId)
+
+  if (noteErr) {
+    return { ok: false as const, error: noteErr.message }
+  }
+  revalidatePath('/transactions')
+  return { ok: true as const, note: cleaned.length > 0 ? cleaned : null }
 }
 
 export async function createCategoryRuleAndApply(input: {

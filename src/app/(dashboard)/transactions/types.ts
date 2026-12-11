@@ -12,6 +12,7 @@ export interface BankTransactionRow {
   dedupe_key: string
   category?: string
   category_source?: string
+  note?: string | null
   created_at: string
 }
 

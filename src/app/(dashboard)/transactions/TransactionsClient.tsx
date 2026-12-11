@@ -18,6 +18,7 @@ import {
   reparseAllFailedNotifications,
   reparseNotification,
   updateTransactionCategory,
+  updateTransactionNote,
 } from './actions'
 import type {
   BankNotificationRow,
@@ -136,6 +137,13 @@ export default function TransactionsClient({
         ? initialTransactions.find((t) => t.id === initialTxId) ?? null
         : null
   )
+  const [noteDraft, setNoteDraft] = useState(
+    () =>
+      (initialTxId
+        ? initialTransactions.find((t) => t.id === initialTxId)?.note
+        : null) ?? ''
+  )
+  const [savingNote, setSavingNote] = useState(false)
   const [hoveredDay, setHoveredDay] = useState<{
     label: string
     inflow: number
@@ -221,6 +229,7 @@ export default function TransactionsClient({
       if (!q) return true
       return (
         (t.description ?? '').toLowerCase().includes(q) ||
+        (t.note ?? '').toLowerCase().includes(q) ||
         (t.reference ?? '').toLowerCase().includes(q) ||
         (t.account_number ?? '').toLowerCase().includes(q) ||
         cat.toLowerCase().includes(q) ||
@@ -392,6 +401,35 @@ export default function TransactionsClient({
     toast.success(`Category set to ${meta.icon} ${meta.label}`)
   }
 
+  const openTxDrawer = (tx: BankTransactionRow) => {
+    setSelectedTx(tx)
+    setNoteDraft(tx.note ?? '')
+  }
+
+  const handleSaveNote = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedTx) return
+    setSavingNote(true)
+    try {
+      const res = await updateTransactionNote(selectedTx.id, noteDraft)
+      if (!res.ok) {
+        toast.error(res.error || 'Failed to save note')
+        return
+      }
+      setTransactions((prev) =>
+        prev.map((t) =>
+          t.id === selectedTx.id ? { ...t, note: res.note } : t
+        )
+      )
+      setSelectedTx((prev) =>
+        prev?.id === selectedTx.id ? { ...prev, note: res.note } : prev
+      )
+      toast.success(res.note ? 'Note saved' : 'Note cleared')
+    } finally {
+      setSavingNote(false)
+    }
+  }
+
   const handleAutoTagAll = () => {
     startTransition(async () => {
       const res = await autoTagUncategorizedTransactions()
@@ -440,6 +478,7 @@ export default function TransactionsClient({
       Balance_VND: t.balance ?? '',
       Reference: t.reference ?? '',
       Description: t.description ?? '',
+      Note: t.note ?? '',
     }))
     const ws = XLSX.utils.json_to_sheet(rows)
     const wb = XLSX.utils.book_new()
@@ -932,7 +971,7 @@ export default function TransactionsClient({
                       <tr
                         key={tx.id}
                         className={styles.txRow}
-                        onClick={() => setSelectedTx(tx)}
+                        onClick={() => openTxDrawer(tx)}
                       >
                         <td>
                           <span
@@ -977,6 +1016,18 @@ export default function TransactionsClient({
                               <span className={styles.muted}>No description</span>
                             )}
                           </div>
+                          {tx.note && (
+                            <div
+                              className={styles.muted}
+                              style={{
+                                marginTop: '0.2rem',
+                                color: '#e2e8f0',
+                                fontSize: '0.78rem',
+                              }}
+                            >
+                              📝 {tx.note}
+                            </div>
+                          )}
                           {(() => {
                             const billCode = tx.description?.match(
                               /\b(MDBILL[A-Z0-9]{6,12})\b/i
@@ -1181,7 +1232,7 @@ export default function TransactionsClient({
                                     const tx = transactions.find(
                                       (t) => t.id === notif.transaction_id
                                     )
-                                    if (tx) setSelectedTx(tx)
+                                    if (tx) openTxDrawer(tx)
                                   }}
                                 >
                                   View Tx
@@ -1297,6 +1348,38 @@ export default function TransactionsClient({
                 <span className={styles.detailValue}>
                   {selectedTx.description || '—'}
                 </span>
+              </div>
+
+              <div className={styles.detailItem}>
+                <span className={styles.detailLabel}>Note</span>
+                <form
+                  onSubmit={handleSaveNote}
+                  style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}
+                >
+                  <textarea
+                    rows={2}
+                    className={styles.rawBox}
+                    style={{
+                      width: '100%',
+                      resize: 'vertical',
+                      fontFamily: 'inherit',
+                      outline: 'none',
+                    }}
+                    placeholder="Add a personal note (e.g. Lunch with team)..."
+                    value={noteDraft}
+                    onChange={(e) => setNoteDraft(e.target.value)}
+                  />
+                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <button
+                      type="submit"
+                      className={styles.btnPrimary}
+                      style={{ padding: '0.4rem 0.85rem', fontSize: '0.8rem' }}
+                      disabled={savingNote}
+                    >
+                      {savingNote ? 'Saving...' : 'Save Note'}
+                    </button>
+                  </div>
+                </form>
               </div>
 
               <div className={styles.detailItem}>
