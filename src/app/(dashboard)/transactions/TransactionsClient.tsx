@@ -467,7 +467,9 @@ export default function TransactionsClient({
       setTransactions(fresh.transactions)
       setNotifications(fresh.notifications)
       setRules(fresh.rules)
-      toast.success(`Auto-tagged ${res.updatedCount} transaction(s)`)
+      toast.success(
+        `Auto-tagged ${res.updatedCount} tx${res.backfilledBalances > 0 ? ` · synced ${res.backfilledBalances} balance(s)` : ''}`
+      )
     })
   }
 

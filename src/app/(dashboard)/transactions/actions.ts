@@ -264,6 +264,8 @@ export async function autoTagUncategorizedTransactions() {
   ])
 
   let updatedCount = 0
+  let backfilledBalances = 0
+
   for (const tx of txs ?? []) {
     const res = categorizeTransaction({
       direction: tx.direction as 'in' | 'out',
@@ -279,8 +281,37 @@ export async function autoTagUncategorizedTransactions() {
     }
   }
 
+  // Also backfill missing balance from linked raw notifications
+  const { data: missingBalTxs } = await admin
+    .from('bank_transactions')
+    .select('id')
+    .is('balance', null)
+    .limit(200)
+
+  if (missingBalTxs && missingBalTxs.length > 0) {
+    const txIds = missingBalTxs.map((t) => t.id as string)
+    const { data: linkedNotifs } = await admin
+      .from('bank_notifications')
+      .select('transaction_id, app, notification')
+      .in('transaction_id', txIds)
+
+    for (const notif of linkedNotifs ?? []) {
+      const parser = getParserForApp(notif.app as string)
+      if (!parser) continue
+      const parsed = parser.parse(notif.notification as string)
+      if (parsed.kind === 'transaction' && parsed.transaction.balance !== null) {
+        const { error: balErr } = await admin
+          .from('bank_transactions')
+          .update({ balance: parsed.transaction.balance })
+          .eq('id', notif.transaction_id)
+        if (!balErr) backfilledBalances += 1
+      }
+    }
+  }
+
   revalidatePath('/transactions')
-  return { ok: true as const, updatedCount }
+  revalidatePath('/')
+  return { ok: true as const, updatedCount, backfilledBalances }
 }
 
 async function reparseSingleNotificationRow(

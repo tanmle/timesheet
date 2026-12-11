@@ -3,6 +3,7 @@ import { parseWorklogExcel } from '@/utils/parseWorklog'
 import { generateInvoicePdf, type InvoiceData } from '@/utils/generateInvoicePdf'
 import { getInvoiceDefaultsFromEnv } from '@/utils/invoiceConfig'
 import { createClient } from '@supabase/supabase-js'
+import { getParserForApp } from '@/utils/bankNotifications/parsers/registry'
 
 // We need a service role client to bypass RLS in the webhook (since there's no active user session)
 const supabaseAdmin = createClient(
@@ -62,9 +63,41 @@ export async function POST(req: Request) {
           .limit(1)
           .maybeSingle()
 
-        const msg = latest
-          ? `🏦 VCB Balance (${latest.account_number || 'VCB'}): ${new Intl.NumberFormat('vi-VN').format(Math.round(Number(latest.balance)))} ₫`
-          : 'No VCB balance recorded yet.'
+        let resolvedBalance = latest?.balance !== null && latest?.balance !== undefined
+          ? Number(latest.balance)
+          : null
+        let resolvedAccount = latest?.account_number || 'VCB'
+
+        // Fallback: re-parse recent raw notifications if balance was null on older rows
+        if (resolvedBalance === null) {
+          const { data: recentNotifs } = await supabaseAdmin
+            .from('bank_notifications')
+            .select('app, notification, transaction_id')
+            .in('processing_status', ['processed', 'duplicate'])
+            .order('created_at', { ascending: false })
+            .limit(10)
+
+          for (const n of recentNotifs ?? []) {
+            const parser = getParserForApp(n.app as string)
+            const parsed = parser?.parse(n.notification as string)
+            if (parsed?.kind === 'transaction' && parsed.transaction.balance !== null) {
+              resolvedBalance = parsed.transaction.balance
+              resolvedAccount = parsed.transaction.accountNumber || resolvedAccount
+              if (n.transaction_id) {
+                await supabaseAdmin
+                  .from('bank_transactions')
+                  .update({ balance: resolvedBalance })
+                  .eq('id', n.transaction_id)
+              }
+              break
+            }
+          }
+        }
+
+        const msg =
+          resolvedBalance !== null
+            ? `🏦 VCB Balance (${resolvedAccount}): ${new Intl.NumberFormat('vi-VN').format(Math.round(resolvedBalance))} ₫`
+            : 'No VCB balance recorded yet.'
         await sendMessage(chatId, msg)
         return NextResponse.json({ status: 'command_handled', cmd })
       }
