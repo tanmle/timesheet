@@ -8,7 +8,15 @@ export const dynamic = 'force-dynamic'
 export default async function BillsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ code?: string; quickPay?: string }>
+  searchParams: Promise<{
+    code?: string
+    quickPay?: string
+    bank?: string
+    account?: string
+    amount?: string
+    note?: string
+    auto?: string
+  }>
 }) {
   const profile = await getAuthUser()
   if (!profile) return null
@@ -22,12 +30,25 @@ export default async function BillsPage({
     searchParams,
   ])
 
+  const parsedAmount = params.amount ? Number(params.amount) : null
+
   return (
     <BillsClient
       initialBills={bills}
       initialPayees={payees}
       initialSearchCode={params.code}
       initialQuickPayId={params.quickPay}
+      initialCommandDraft={{
+        quickPayId: params.quickPay ?? null,
+        bankCode: params.bank ?? null,
+        accountNumber: params.account ?? null,
+        amountVND:
+          parsedAmount && Number.isFinite(parsedAmount) && parsedAmount > 0
+            ? parsedAmount
+            : null,
+        note: params.note ?? null,
+        auto: params.auto === '1',
+      }}
     />
   )
 }

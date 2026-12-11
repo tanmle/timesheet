@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import ModalOverlay from '@/components/ModalOverlay'
@@ -69,16 +69,27 @@ function isDueSoon(bill: PaymentBillRow, todayKey: string): boolean {
   return diffDays <= 7
 }
 
+interface QuickPayCommandDraft {
+  quickPayId: string | null
+  bankCode: string | null
+  accountNumber: string | null
+  amountVND: number | null
+  note: string | null
+  auto: boolean
+}
+
 export default function BillsClient({
   initialBills,
   initialPayees,
   initialSearchCode,
   initialQuickPayId,
+  initialCommandDraft,
 }: {
   initialBills: PaymentBillRow[]
   initialPayees: BankPayeeRow[]
   initialSearchCode?: string
   initialQuickPayId?: string
+  initialCommandDraft?: QuickPayCommandDraft
 }) {
   const [bills, setBills] = useState<PaymentBillRow[]>(initialBills)
   const [payees, setPayees] = useState<BankPayeeRow[]>(initialPayees)
@@ -93,43 +104,145 @@ export default function BillsClient({
   const [searchQuery, setSearchQuery] = useState(initialSearchCode ?? '')
   const [isPending, startTransition] = useTransition()
 
+  const isPrefilledNewStk = Boolean(
+    !initialCommandDraft?.auto &&
+      initialCommandDraft?.accountNumber &&
+      initialCommandDraft?.amountVND
+  )
+
   // Modals
   const [payingBill, setPayingBill] = useState<PaymentBillRow | null>(null)
   const [qrError, setQrError] = useState(false)
-  const [showCreateBill, setShowCreateBill] = useState(false)
+  const [showCreateBill, setShowCreateBill] = useState(isPrefilledNewStk)
   const [editingPayee, setEditingPayee] = useState<BankPayeeRow | null>(null)
   const [showPayeeModal, setShowPayeeModal] = useState(false)
   const [quickPayPayee, setQuickPayPayee] = useState<BankPayeeRow | null>(
     () =>
-      initialQuickPayId
+      !initialCommandDraft?.auto && initialQuickPayId
         ? initialPayees.find((p) => p.id === initialQuickPayId) ?? null
         : null
   )
   const [quickPayAmount, setQuickPayAmount] = useState('')
-  const [quickPayTitle, setQuickPayTitle] = useState(
-    () => {
-      const found = initialQuickPayId
-        ? initialPayees.find((p) => p.id === initialQuickPayId)
-        : null
-      return found ? found.default_note || found.alias : ''
-    }
-  )
+  const [quickPayTitle, setQuickPayTitle] = useState(() => {
+    const found = initialQuickPayId
+      ? initialPayees.find((p) => p.id === initialQuickPayId)
+      : null
+    return found ? found.default_note || found.alias : ''
+  })
 
   // Create Bill form state
   const [selectedPayeeId, setSelectedPayeeId] = useState('')
-  const [billTitle, setBillTitle] = useState('')
-  const [billAmount, setBillAmount] = useState('')
-  const [billBankCode, setBillBankCode] = useState('VCB')
+  const [billTitle, setBillTitle] = useState(() =>
+    isPrefilledNewStk
+      ? initialCommandDraft?.note ||
+        `Transfer ${initialCommandDraft?.accountNumber}`
+      : ''
+  )
+  const [billAmount, setBillAmount] = useState(() =>
+    isPrefilledNewStk && initialCommandDraft?.amountVND
+      ? formatVndInput(String(initialCommandDraft.amountVND))
+      : ''
+  )
+  const [billBankCode, setBillBankCode] = useState(
+    () => initialCommandDraft?.bankCode || 'VCB'
+  )
   const [billBankName, setBillBankName] = useState('Vietcombank')
-  const [billAccountNumber, setBillAccountNumber] = useState('')
+  const [billAccountNumber, setBillAccountNumber] = useState(() =>
+    isPrefilledNewStk ? initialCommandDraft?.accountNumber || '' : ''
+  )
   const [billAccountName, setBillAccountName] = useState('')
-  const [billNote, setBillNote] = useState('')
+  const [billNote, setBillNote] = useState(() =>
+    isPrefilledNewStk ? initialCommandDraft?.note || '' : ''
+  )
   const [billDueDate, setBillDueDate] = useState('')
   const [billRecurring, setBillRecurring] = useState(false)
   const [saveNewPayee, setSaveNewPayee] = useState(true)
   const [newPayeeAlias, setNewPayeeAlias] = useState('')
   const [newPayeeCategory, setNewPayeeCategory] =
     useState<PayeeCategory>('other')
+
+  const autoRanRef = useRef(false)
+  useEffect(() => {
+    if (autoRanRef.current) return
+    if (!initialCommandDraft) return
+    const hasAuto =
+      initialCommandDraft.auto &&
+      initialCommandDraft.amountVND &&
+      initialCommandDraft.amountVND > 0
+    const hasPrefill = Boolean(
+      initialCommandDraft.accountNumber || initialCommandDraft.quickPayId
+    )
+    if (!hasAuto && !hasPrefill) return
+
+    autoRanRef.current = true
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', '/bills')
+    }
+
+    if (!hasAuto) return
+
+    const amountVND = initialCommandDraft.amountVND!
+    const matchedPayee = initialCommandDraft.quickPayId
+      ? initialPayees.find((p) => p.id === initialCommandDraft.quickPayId)
+      : null
+
+    if (matchedPayee) {
+      const title =
+        initialCommandDraft.note?.trim() ||
+        matchedPayee.default_note ||
+        `Pay ${matchedPayee.alias}`
+      createBill({
+        payee_id: matchedPayee.id,
+        title,
+        amount: amountVND,
+        bank_code: matchedPayee.bank_code,
+        bank_name: matchedPayee.bank_name,
+        account_number: matchedPayee.account_number,
+        account_name: matchedPayee.account_name,
+        transfer_note: initialCommandDraft.note?.trim() || title,
+        due_date: getTodayVn(),
+        is_recurring: false,
+      }).then((res) => {
+        if (!res.ok) {
+          toast.error(res.error)
+          return
+        }
+        setBills((prev) => [res.bill, ...prev])
+        setQrError(false)
+        setPayingBill(res.bill)
+        toast.success(`QR ready (${res.bill.payment_code})`)
+      })
+      return
+    }
+
+    if (initialCommandDraft.bankCode && initialCommandDraft.accountNumber) {
+      const title =
+        initialCommandDraft.note?.trim() ||
+        `Transfer ${initialCommandDraft.accountNumber}`
+      createBill({
+        payee_id: null,
+        title,
+        amount: amountVND,
+        bank_code: initialCommandDraft.bankCode,
+        bank_name: initialCommandDraft.bankCode,
+        account_number: initialCommandDraft.accountNumber,
+        account_name: null,
+        transfer_note: initialCommandDraft.note?.trim() || title,
+        due_date: getTodayVn(),
+        is_recurring: false,
+        save_payee: false,
+      }).then((res) => {
+        if (!res.ok) {
+          toast.error(res.error)
+          return
+        }
+        setBills((prev) => [res.bill, ...prev])
+        setQrError(false)
+        setPayingBill(res.bill)
+        toast.success(`QR ready (${res.bill.payment_code})`)
+      })
+    }
+  }, [initialCommandDraft, initialPayees])
 
   // Payee Modal form state
   const [payeeAlias, setPayeeAlias] = useState('')

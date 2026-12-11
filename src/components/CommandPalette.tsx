@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { useVault } from './VaultContext'
 import { generateTotp } from '@/utils/totp'
+import { normalizeText, parseQuickPayInput } from '@/utils/quickPayParser'
 
 type CommandItem = {
   id: string
@@ -120,10 +121,74 @@ export default function CommandPalette({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return allItems
-    return allItems.filter(
-      (c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q)
+
+    const dynamicItems: CommandItem[] = []
+    if (role === 'admin') {
+      const parsed = parseQuickPayInput(query)
+      if (parsed) {
+        const fmtAmt = `${new Intl.NumberFormat('vi-VN').format(parsed.amountVND)} ₫`
+        const noteParam = parsed.note
+          ? `&note=${encodeURIComponent(parsed.note)}`
+          : ''
+
+        const matchedPayees = payees.filter((p) => {
+          if (parsed.accountNumber) {
+            return p.account_number.includes(parsed.accountNumber)
+          }
+          if (parsed.payeeQuery) {
+            const normQuery = normalizeText(parsed.payeeQuery)
+            return (
+              normalizeText(p.alias).includes(normQuery) ||
+              normalizeText(p.bank_code).includes(normQuery)
+            )
+          }
+          return false
+        })
+
+        for (const p of matchedPayees.slice(0, 4)) {
+          dynamicItems.push({
+            id: `qp-auto-${p.id}`,
+            kind: 'page',
+            label: `⚡ Quick Pay: ${p.alias} · ${fmtAmt}`,
+            hint: `${p.bank_code} · ${p.account_number}${parsed.note ? ` · "${parsed.note}"` : ''} · Enter for VietQR`,
+            href: `/bills?quickPay=${encodeURIComponent(p.id)}&amount=${parsed.amountVND}${noteParam}&auto=1`,
+          })
+        }
+
+        const exactAccMatch =
+          parsed.accountNumber &&
+          payees.some((p) => p.account_number === parsed.accountNumber)
+
+        if (parsed.accountNumber && !exactAccMatch) {
+          if (parsed.bankCode) {
+            dynamicItems.push({
+              id: `qp-instant-${parsed.bankCode}-${parsed.accountNumber}`,
+              kind: 'page',
+              label: `⚡ Instant QR: ${parsed.bankCode} · ${parsed.accountNumber} · ${fmtAmt}`,
+              hint: `${parsed.note ? `"${parsed.note}" · ` : ''}Enter to create bill & open VietQR`,
+              href: `/bills?bank=${encodeURIComponent(parsed.bankCode)}&account=${encodeURIComponent(parsed.accountNumber)}&amount=${parsed.amountVND}${noteParam}&auto=1`,
+            })
+          } else {
+            dynamicItems.push({
+              id: `qp-new-${parsed.accountNumber}`,
+              kind: 'page',
+              label: `⚡ New STK: ${parsed.accountNumber} · ${fmtAmt}`,
+              hint: `${parsed.note ? `"${parsed.note}" · ` : ''}Enter to pick bank & generate QR`,
+              href: `/bills?account=${encodeURIComponent(parsed.accountNumber)}&amount=${parsed.amountVND}${noteParam}`,
+            })
+          }
+        }
+      }
+    }
+
+    const normQ = normalizeText(q)
+    const staticMatches = allItems.filter(
+      (c) =>
+        normalizeText(c.label).includes(normQ) ||
+        normalizeText(c.hint).includes(normQ)
     )
-  }, [allItems, query])
+    return [...dynamicItems, ...staticMatches]
+  }, [allItems, query, role, payees])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
