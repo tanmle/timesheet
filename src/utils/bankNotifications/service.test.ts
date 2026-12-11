@@ -277,4 +277,43 @@ describe('processBankNotification', () => {
       })
     ).rejects.toBeInstanceOf(UnsupportedBankAppError)
   })
+
+  it.each(['VCB Digibank', 'Vietcombank', 'VCB', 'VCB\u00A0Digibank'])(
+    'normalizes %s to vietcombank internally while preserving raw app name',
+    async (alias) => {
+      const db = createMockSupabase()
+      const result = await processBankNotification(db.client, {
+        app: alias,
+        notification:
+          'Số dư TK VCB xxxxx1234 +50,000 VND lúc 07-10-2024 15:16:25. Ref: FT24281893900554.',
+        receivedAt: null,
+      })
+
+      expect(result.status).toBe('processed')
+      expect(db.notifications[0].app).toBe(alias)
+      expect(db.transactions[0].bank_app).toBe('vietcombank')
+    }
+  )
+
+  it('deduplicates across Vietcombank app aliases', async () => {
+    const db = createMockSupabase()
+    const msg =
+      'Số dư TK VCB xxxxx1234 +50,000 VND lúc 07-10-2024 15:16:25. Ref: FT24281893900554.'
+
+    const first = await processBankNotification(db.client, {
+      app: 'VCB Digibank',
+      notification: msg,
+      receivedAt: null,
+    })
+    const second = await processBankNotification(db.client, {
+      app: 'Vietcombank',
+      notification: msg,
+      receivedAt: null,
+    })
+
+    expect(first.status).toBe('processed')
+    expect(second.status).toBe('duplicate')
+    expect(second.transactionId).toBe(first.transactionId)
+    expect(db.transactions).toHaveLength(1)
+  })
 })

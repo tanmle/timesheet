@@ -10,8 +10,12 @@ for (const parser of PARSERS) {
   }
 }
 
+export function normalizeBankAppName(app: string): string {
+  return app.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()
+}
+
 export function getParserForApp(app: string): BankParser | null {
-  const normalized = app.trim().toLowerCase()
+  const normalized = normalizeBankAppName(app)
   return APP_TO_PARSER.get(normalized) ?? null
 }
 

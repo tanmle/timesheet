@@ -168,6 +168,34 @@ describe('POST /api/bank-notification', () => {
     })
   })
 
+  it.each(['VCB Digibank', 'Vietcombank', 'VCB'])(
+    'accepts %s as a supported Vietcombank alias',
+    async (appAlias) => {
+      mockProcessBankNotification.mockResolvedValueOnce({
+        notificationId: 'notif-alias',
+        status: 'processed',
+        transactionId: 'tx-alias',
+        duplicate: false,
+      })
+
+      const res = await POST(
+        makeRequest({
+          app: appAlias,
+          notification:
+            'Số dư TK VCB xxxxx1234 +50,000 VND lúc 07-10-2024 15:16:25. Ref: FT24281893900554.',
+        })
+      )
+
+      expect(res.status).toBe(200)
+      expect(mockProcessBankNotification).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          app: appAlias,
+        })
+      )
+    }
+  )
+
   it('returns 500 when database persistence fails', async () => {
     mockProcessBankNotification.mockRejectedValueOnce(
       new BankNotificationDbError('Failed to persist parsed transaction')

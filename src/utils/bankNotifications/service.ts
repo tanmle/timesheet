@@ -72,7 +72,7 @@ export async function processBankNotification(
   const { data: insertedNotif, error: notifInsertError } = await supabase
     .from('bank_notifications')
     .insert({
-      app: parser.displayName,
+      app: input.app,
       notification: input.notification,
       received_at: input.receivedAt,
       processing_status: 'pending',
@@ -168,7 +168,7 @@ export async function processBankNotification(
   const { data: insertedTx, error: txInsertError } = await supabase
     .from('bank_transactions')
     .insert({
-      bank_app: parser.displayName,
+      bank_app: parser.bankId,
       direction: tx.direction,
       amount: tx.amount,
       currency: tx.currency,
