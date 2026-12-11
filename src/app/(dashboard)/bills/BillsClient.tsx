@@ -758,9 +758,9 @@ export default function BillsClient({
                   <thead>
                     <tr>
                       <th>Bill</th>
-                      <th>Recipient (STK)</th>
-                      <th>Due Date</th>
-                      <th>Status</th>
+                      <th className={styles.hideMobile}>Recipient (STK)</th>
+                      <th className={styles.hideMobile}>Due Date</th>
+                      <th className={styles.hideMobile}>Status</th>
                       <th>Amount</th>
                       <th>Actions</th>
                     </tr>
@@ -776,8 +776,30 @@ export default function BillsClient({
                               <code>{bill.payment_code}</code>
                               {bill.is_recurring ? ' · Monthly' : ''}
                             </div>
+                            <div
+                              className={`${styles.showMobileOnly} ${styles.muted}`}
+                              style={{ marginTop: '0.25rem', fontSize: '0.74rem' }}
+                            >
+                              {bill.bank_code} · {bill.account_number}
+                              {bill.due_date ? ` · Due ${bill.due_date}` : ''}
+                              <div style={{ marginTop: '0.2rem' }}>
+                                <span
+                                  className={`${styles.badge} ${
+                                    bill.status === 'paid'
+                                      ? styles.badgePaid
+                                      : bill.status === 'cancelled'
+                                        ? styles.badgeCancelled
+                                        : overdue
+                                          ? styles.badgeOverdue
+                                          : styles.badgeUnpaid
+                                  }`}
+                                >
+                                  {overdue ? 'overdue' : bill.status}
+                                </span>
+                              </div>
+                            </div>
                           </td>
-                          <td>
+                          <td className={styles.hideMobile}>
                             <div>
                               {bill.bank_code} · {bill.account_number}
                             </div>
@@ -787,10 +809,10 @@ export default function BillsClient({
                               </div>
                             )}
                           </td>
-                          <td className={styles.muted}>
+                          <td className={`${styles.muted} ${styles.hideMobile}`}>
                             {bill.due_date || '—'}
                           </td>
-                          <td>
+                          <td className={styles.hideMobile}>
                             <span
                               className={`${styles.badge} ${
                                 bill.status === 'paid'

@@ -224,24 +224,24 @@ export default async function DashboardPage() {
             <Link href="/bills" className="btn btn-ghost">Bills</Link>
           </div>
         </div>
-        <div className={styles.statsGrid} style={{ marginBottom: 'var(--space-4)' }}>
+        <div className={styles.financeGrid} style={{ marginBottom: 'var(--space-4)' }}>
           <Link href="/transactions" className={`glass-card ${styles.statCard}`} style={{ textDecoration: 'none' }}>
             <p className="stat-label">VCB Balance</p>
-            <p className="stat-value" style={{ fontSize: '1.35rem', color: 'var(--on-surface)' }}>
+            <p className="stat-value" style={{ fontSize: 'clamp(1.05rem, 4vw, 1.35rem)', color: 'var(--on-surface)' }}>
               {latestVcbBalance !== null ? formatVndCompact(latestVcbBalance) : '—'}
             </p>
             <p className={styles.statUnit}>{latestBalanceRes.data?.account_number || 'Vietcombank'}</p>
           </Link>
           <Link href="/transactions" className={`glass-card ${styles.statCard}`} style={{ textDecoration: 'none' }}>
             <p className="stat-label">Month Inflow</p>
-            <p className="stat-value" style={{ fontSize: '1.35rem', color: 'var(--tertiary)' }}>
+            <p className="stat-value" style={{ fontSize: 'clamp(0.95rem, 3.8vw, 1.35rem)', color: 'var(--tertiary)' }}>
               +{formatVndCompact(monthInflow)}
             </p>
             <p className={styles.statUnit}>Net {monthInflow - monthOutflow >= 0 ? '+' : '-'}{formatVndCompact(Math.abs(monthInflow - monthOutflow))}</p>
           </Link>
           <Link href="/transactions" className={`glass-card ${styles.statCard}`} style={{ textDecoration: 'none' }}>
             <p className="stat-label">Month Outflow</p>
-            <p className="stat-value" style={{ fontSize: '1.35rem', color: 'var(--error)' }}>
+            <p className="stat-value" style={{ fontSize: 'clamp(0.95rem, 3.8vw, 1.35rem)', color: 'var(--error)' }}>
               -{formatVndCompact(monthOutflow)}
             </p>
             <p className={styles.statUnit}>This month</p>

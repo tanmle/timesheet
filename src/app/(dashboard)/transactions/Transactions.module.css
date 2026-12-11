@@ -140,9 +140,42 @@
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .kpiGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+  .kpiCard {
+    padding: 0.85rem 0.9rem;
+  }
+  .kpiValue {
+    font-size: clamp(0.92rem, 3.8vw, 1.15rem);
+    overflow-wrap: anywhere;
+  }
+  .headerActions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .headerActions > button {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0.45rem 0.65rem;
+    font-size: 0.78rem;
+  }
+  .searchRow {
+    width: 100%;
+  }
+  .searchInput {
+    min-width: 0;
+    width: 100%;
+    flex: 1 1 100%;
+  }
+  .selectInput {
+    flex: 1;
+    min-width: 0;
+  }
+  .drawerPanel {
+    padding: 1.15rem 1rem 5.5rem;
   }
 }
 
@@ -482,13 +515,26 @@
 .colRef { width: 155px; }
 .colAmount { width: 125px; text-align: right; }
 
+.showMobileOnly {
+  display: none;
+}
+
 @media (max-width: 768px) {
   .table {
-    table-layout: auto;
+    table-layout: fixed;
+  }
+  .table th,
+  .table td {
+    padding: 0.65rem 0.5rem;
   }
   .hideMobile {
     display: none;
   }
+  .showMobileOnly {
+    display: block;
+  }
+  .colType { width: 68px; }
+  .colAmount { width: 100px; }
 }
 
 .refBtn {

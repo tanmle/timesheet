@@ -1014,7 +1014,7 @@ export default function TransactionsClient({
                   <thead>
                     <tr>
                       <th className={styles.colType}>Type</th>
-                      <th className={styles.colCategory}>Category</th>
+                      <th className={`${styles.colCategory} ${styles.hideMobile}`}>Category</th>
                       <th className={`${styles.colTime} ${styles.hideMobile}`}>Time</th>
                       <th>Description</th>
                       <th className={`${styles.colRef} ${styles.hideMobile}`}>Reference</th>
@@ -1039,7 +1039,7 @@ export default function TransactionsClient({
                             {tx.direction === 'in' ? '↓ IN' : '↑ OUT'}
                           </span>
                         </td>
-                        <td onClick={(e) => e.stopPropagation()}>
+                        <td className={styles.hideMobile} onClick={(e) => e.stopPropagation()}>
                           <select
                             className={styles.catSelect}
                             value={tx.category ?? 'uncategorized'}
@@ -1083,6 +1083,32 @@ export default function TransactionsClient({
                               📝 {tx.note}
                             </div>
                           )}
+                          <div
+                            className={styles.showMobileOnly}
+                            style={{ marginTop: '0.35rem' }}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                              <select
+                                className={styles.catSelect}
+                                style={{ fontSize: '0.72rem', padding: '0.16rem 0.4rem' }}
+                                value={tx.category ?? 'uncategorized'}
+                                aria-label="Transaction category mobile"
+                                onChange={(e) =>
+                                  handleCategoryChange(tx.id, e.target.value)
+                                }
+                              >
+                                {TRANSACTION_CATEGORIES.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.icon} {c.label}
+                                  </option>
+                                ))}
+                              </select>
+                              <span className={styles.muted} style={{ fontSize: '0.72rem' }}>
+                                {formatDateTimeVn(tx.transaction_at ?? tx.created_at)}
+                              </span>
+                            </div>
+                          </div>
                           {(() => {
                             const billCode = tx.description?.match(
                               /\b(MDBILL[A-Z0-9]{6,12})\b/i
@@ -1248,8 +1274,8 @@ export default function TransactionsClient({
                   <thead>
                     <tr>
                       <th>Status</th>
-                      <th>App</th>
-                      <th>Received</th>
+                      <th className={styles.hideMobile}>App</th>
+                      <th className={styles.hideMobile}>Received</th>
                       <th>Notification Content</th>
                       <th>Actions</th>
                     </tr>
@@ -1276,13 +1302,26 @@ export default function TransactionsClient({
                               {notif.processing_status}
                             </span>
                           </td>
-                          <td className={styles.muted}>{notif.app}</td>
-                          <td className={styles.muted}>
-                            {formatDateTimeVn(
-                              notif.received_at ?? notif.created_at
-                            )}
+                          <td className={styles.hideMobile}>
+                            <span className={styles.muted}>{notif.app}</span>
+                          </td>
+                          <td className={styles.hideMobile}>
+                            <span className={styles.muted}>
+                              {formatDateTimeVn(
+                                notif.received_at ?? notif.created_at
+                              )}
+                            </span>
                           </td>
                           <td>
+                            <div
+                              className={`${styles.showMobileOnly} ${styles.muted}`}
+                              style={{ fontSize: '0.72rem', marginBottom: '0.2rem' }}
+                            >
+                              {notif.app} ·{' '}
+                              {formatDateTimeVn(
+                                notif.received_at ?? notif.created_at
+                              )}
+                            </div>
                             <div className={styles.notifText}>
                               {notif.notification}
                             </div>

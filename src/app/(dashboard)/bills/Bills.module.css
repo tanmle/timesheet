@@ -170,10 +170,50 @@
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .kpiGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+  .kpiCard {
+    padding: 0.85rem 0.9rem;
+  }
+  .kpiValue {
+    font-size: clamp(0.92rem, 3.8vw, 1.15rem);
+    overflow-wrap: anywhere;
+  }
+  .payeesGrid {
     grid-template-columns: 1fr;
   }
+  .headerActions {
+    width: 100%;
+  }
+  .headerActions > button {
+    flex: 1;
+    justify-content: center;
+  }
+  .searchInput {
+    min-width: 0;
+    width: 100%;
+  }
+  .table th,
+  .table td {
+    padding: 0.65rem 0.55rem;
+  }
+  .hideMobile {
+    display: none;
+  }
+  .showMobileOnly {
+    display: block;
+  }
+  .modalBox {
+    padding: 1.15rem;
+    max-height: 85vh;
+  }
+}
+
+.showMobileOnly {
+  display: none;
 }
 
 .kpiCard {
