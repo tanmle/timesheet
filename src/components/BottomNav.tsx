@@ -16,6 +16,7 @@ const ADMIN_NAV_ITEMS: readonly NavItem[] = [
   { href: '/projects', label: 'Projects', icon: 'folder' },
   { href: '/payroll', label: 'Payroll', icon: 'payroll' },
   { href: '/transactions', label: 'Bank', icon: 'bank' },
+  { href: '/bills', label: 'Bills', icon: 'bills' },
   { href: '/invoice', label: 'Invoice', icon: 'invoice' },
   { href: '/cv', label: 'CV', icon: 'cv' },
   { href: '/reports', label: 'Reports', icon: 'reports' },
@@ -123,6 +124,14 @@ function NavIcon({ name, isAction }: { name: string; isAction?: boolean }) {
         <path d="M19 10v8" />
         <path d="M3 18h18" />
         <path d="M2 10l10-6 10 6" />
+      </svg>
+    ),
+    bills: (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <line x1="7" y1="9" x2="13" y2="9" />
+        <line x1="7" y1="13" x2="11" y2="13" />
+        <rect x="14" y="11" width="4" height="4" rx="0.5" />
       </svg>
     ),
   }

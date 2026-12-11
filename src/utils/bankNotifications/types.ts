@@ -42,5 +42,6 @@ export interface ProcessNotificationResult {
   transactionId: string | null
   duplicate: boolean
   matchedPayrollId?: string | null
+  matchedBillId?: string | null
   reason?: string
 }
