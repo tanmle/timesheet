@@ -35,7 +35,20 @@ const PAGE_COMMANDS: Omit<CommandItem, 'id' | 'kind'>[] = [
   { label: 'Settings', hint: 'Profile & bank account', href: '/settings' },
 ]
 
-export default function CommandPalette({ role }: { role: string }) {
+type PayeeCommand = {
+  id: string
+  alias: string
+  bank_code: string
+  account_number: string
+}
+
+export default function CommandPalette({
+  role,
+  payees = [],
+}: {
+  role: string
+  payees?: PayeeCommand[]
+}) {
   const router = useRouter()
   const { isUnlocked, entries, credentials, sharedCredentials, touchActivity } = useVault()
   const [open, setOpen] = useState(false)
@@ -82,6 +95,16 @@ export default function CommandPalette({ role }: { role: string }) {
     const pages: CommandItem[] = PAGE_COMMANDS.filter((c) => !c.adminOnly || role === 'admin').map(
       (c) => ({ ...c, id: `page-${c.href}`, kind: 'page' })
     )
+    const quickPayItems: CommandItem[] =
+      role === 'admin'
+        ? payees.map((p) => ({
+            id: `payee-${p.id}`,
+            kind: 'page' as const,
+            label: `Quick Pay: ${p.alias}`,
+            hint: `${p.bank_code} · ${p.account_number}`,
+            href: `/bills?quickPay=${encodeURIComponent(p.id)}`,
+          }))
+        : []
     const creds: CommandItem[] = isUnlocked
       ? [...credentials, ...sharedCredentials].map((c) => ({
           id: `cred-${c.id}`,
@@ -91,8 +114,8 @@ export default function CommandPalette({ role }: { role: string }) {
           password: c.password,
         }))
       : []
-    return [...totpItems, ...creds, ...pages]
-  }, [role, totpItems, isUnlocked, credentials, sharedCredentials])
+    return [...totpItems, ...creds, ...quickPayItems, ...pages]
+  }, [role, payees, totpItems, isUnlocked, credentials, sharedCredentials])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()

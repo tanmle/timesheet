@@ -13,17 +13,22 @@ import {
 import {
   autoTagUncategorizedTransactions,
   createCategoryRuleAndApply,
+  deleteCategoryBudget,
   deleteCategoryRule,
   getTransactionsDashboardData,
+  markInvoicePaidFromTx,
   reparseAllFailedNotifications,
   reparseNotification,
+  saveCategoryBudget,
   updateTransactionCategory,
   updateTransactionNote,
 } from './actions'
 import type {
   BankNotificationRow,
   BankTransactionRow,
+  CategoryBudgetRow,
   CategoryRuleRow,
+  UnpaidInvoiceSummary,
 } from './types'
 import styles from './Transactions.module.css'
 
@@ -104,11 +109,15 @@ export default function TransactionsClient({
   initialTransactions,
   initialNotifications,
   initialRules = [],
+  initialBudgets = [],
+  initialUnpaidInvoices = [],
   initialTxId,
 }: {
   initialTransactions: BankTransactionRow[]
   initialNotifications: BankNotificationRow[]
   initialRules?: CategoryRuleRow[]
+  initialBudgets?: CategoryBudgetRow[]
+  initialUnpaidInvoices?: UnpaidInvoiceSummary[]
   initialTxId?: string
 }) {
   const [transactions, setTransactions] =
@@ -116,6 +125,10 @@ export default function TransactionsClient({
   const [notifications, setNotifications] =
     useState<BankNotificationRow[]>(initialNotifications)
   const [rules, setRules] = useState<CategoryRuleRow[]>(initialRules)
+  const [budgets, setBudgets] = useState<CategoryBudgetRow[]>(initialBudgets)
+  const [unpaidInvoices, setUnpaidInvoices] = useState<UnpaidInvoiceSummary[]>(
+    initialUnpaidInvoices
+  )
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('transactions')
   const [directionFilter, setDirectionFilter] = useState<DirectionFilter>('all')
@@ -127,6 +140,9 @@ export default function TransactionsClient({
     useState<NotifStatusFilter>('all')
 
   const [showRulesModal, setShowRulesModal] = useState(false)
+  const [showBudgetsModal, setShowBudgetsModal] = useState(false)
+  const [budgetCat, setBudgetCat] = useState('food')
+  const [budgetAmountInput, setBudgetAmountInput] = useState('')
   const [newRuleKeyword, setNewRuleKeyword] = useState('')
   const [newRuleCategory, setNewRuleCategory] = useState('shopping')
   const [newRuleDirection, setNewRuleDirection] = useState<'out' | 'in' | 'any'>('out')
@@ -238,6 +254,11 @@ export default function TransactionsClient({
     })
   }, [periodTransactions, directionFilter, categoryFilter, searchQuery])
 
+  const budgetMap = useMemo(
+    () => new Map(budgets.map((b) => [b.category, b.monthly_limit])),
+    [budgets]
+  )
+
   const expenseBreakdown = useMemo(() => {
     const totals = new Map<string, { amount: number; count: number }>()
     let totalOut = 0
@@ -253,16 +274,25 @@ export default function TransactionsClient({
     return {
       totalOut,
       items: Array.from(totals.entries())
-        .map(([category, stat]) => ({
-          category,
-          meta: getCategoryMeta(category),
-          amount: stat.amount,
-          count: stat.count,
-          percent: totalOut > 0 ? Math.round((stat.amount / totalOut) * 100) : 0,
-        }))
+        .map(([category, stat]) => {
+          const budgetLimit = budgetMap.get(category) ?? null
+          const budgetPct =
+            budgetLimit && budgetLimit > 0
+              ? Math.round((stat.amount / budgetLimit) * 100)
+              : null
+          return {
+            category,
+            meta: getCategoryMeta(category),
+            amount: stat.amount,
+            count: stat.count,
+            percent: totalOut > 0 ? Math.round((stat.amount / totalOut) * 100) : 0,
+            budgetLimit,
+            budgetPct,
+          }
+        })
         .sort((a, b) => b.amount - a.amount),
     }
-  }, [periodTransactions])
+  }, [periodTransactions, budgetMap])
 
   const uncategorizedCount = useMemo(
     () =>
@@ -556,9 +586,16 @@ export default function TransactionsClient({
           <button
             type="button"
             className={styles.btnSecondary}
+            onClick={() => setShowBudgetsModal(true)}
+          >
+            Budgets ({budgets.length})
+          </button>
+          <button
+            type="button"
+            className={styles.btnSecondary}
             onClick={() => setShowRulesModal(true)}
           >
-            Category Rules ({rules.length})
+            Rules ({rules.length})
           </button>
           <button
             type="button"
@@ -768,6 +805,19 @@ export default function TransactionsClient({
             <div className={styles.breakdownList}>
               {expenseBreakdown.items.slice(0, 6).map((item) => {
                 const isActive = categoryFilter === item.category
+                const barColor =
+                  item.budgetPct !== null
+                    ? item.budgetPct >= 100
+                      ? '#f87171'
+                      : item.budgetPct >= 80
+                        ? '#fbbf24'
+                        : '#22c55e'
+                    : item.meta.color
+                const barWidth =
+                  item.budgetPct !== null
+                    ? Math.min(100, Math.max(4, item.budgetPct))
+                    : Math.max(4, item.percent)
+
                 return (
                   <button
                     key={item.category}
@@ -785,15 +835,18 @@ export default function TransactionsClient({
                         <span className={styles.muted}>({item.count})</span>
                       </span>
                       <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                        {formatVnd(item.amount)} · {item.percent}%
+                        {formatVnd(item.amount)}
+                        {item.budgetLimit
+                          ? ` / ${formatVnd(item.budgetLimit)} (${item.budgetPct}%)`
+                          : ` · ${item.percent}%`}
                       </span>
                     </div>
                     <div className={styles.breakdownBarBg}>
                       <div
                         className={styles.breakdownBarFill}
                         style={{
-                          width: `${Math.max(4, item.percent)}%`,
-                          background: item.meta.color,
+                          width: `${barWidth}%`,
+                          background: barColor,
                         }}
                       />
                     </div>
@@ -1059,6 +1112,52 @@ export default function TransactionsClient({
                               Payroll Match
                             </Link>
                           )}
+                          {tx.direction === 'in' &&
+                            (() => {
+                              const matchedInv = unpaidInvoices.find((inv) => {
+                                const approxVnd =
+                                  inv.total > 100000
+                                    ? inv.total
+                                    : inv.total * 25000
+                                return (
+                                  approxVnd > 0 &&
+                                  Math.abs(tx.amount - approxVnd) / approxVnd <=
+                                    0.03
+                                )
+                              })
+                              if (!matchedInv) return null
+                              return (
+                                <button
+                                  type="button"
+                                  className={styles.refBtn}
+                                  style={{
+                                    marginTop: '0.25rem',
+                                    color: '#fde68a',
+                                    borderColor: 'rgba(251, 191, 36, 0.45)',
+                                  }}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    startTransition(async () => {
+                                      const res = await markInvoicePaidFromTx(
+                                        matchedInv.id
+                                      )
+                                      if (res.ok) {
+                                        setUnpaidInvoices((prev) =>
+                                          prev.filter(
+                                            (i) => i.id !== matchedInv.id
+                                          )
+                                        )
+                                        toast.success(
+                                          `Invoice #${matchedInv.invoice_number} marked Paid!`
+                                        )
+                                      }
+                                    })
+                                  }}
+                                >
+                                  Mark Invoice #{matchedInv.invoice_number} Paid
+                                </button>
+                              )
+                            })()}
                         </td>
                         <td className={styles.hideMobile}>
                           {tx.reference ? (
@@ -1396,6 +1495,116 @@ export default function TransactionsClient({
           </div>
         </div>
       )}
+      {/* Monthly Budgets Modal */}
+      {showBudgetsModal && (
+        <ModalOverlay onClose={() => setShowBudgetsModal(false)}>
+          <div className={styles.modalBox}>
+            <div className={styles.drawerHeader}>
+              <h2 className={styles.drawerTitle}>Monthly Category Budgets</h2>
+              <button
+                type="button"
+                className={styles.closeBtn}
+                onClick={() => setShowBudgetsModal(false)}
+              >
+                ×
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                const digits = budgetAmountInput.replace(/\D/g, '')
+                const limit = digits ? Number(digits) : 0
+                if (!limit || limit <= 0) {
+                  toast.error('Enter a valid positive VND amount')
+                  return
+                }
+                startTransition(async () => {
+                  const res = await saveCategoryBudget(budgetCat, limit)
+                  if (!res.ok) {
+                    toast.error(res.error)
+                    return
+                  }
+                  const fresh = await getTransactionsDashboardData()
+                  setBudgets(fresh.budgets)
+                  setBudgetAmountInput('')
+                  toast.success('Budget saved')
+                })
+              }}
+              style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}
+            >
+              <select
+                className={styles.selectInput}
+                value={budgetCat}
+                onChange={(e) => setBudgetCat(e.target.value)}
+              >
+                {TRANSACTION_CATEGORIES.filter(
+                  (c) => c.id !== 'uncategorized' && c.id !== 'income'
+                ).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.icon} {c.label}
+                  </option>
+                ))}
+              </select>
+              <input
+                required
+                inputMode="numeric"
+                className={styles.searchInput}
+                style={{ flex: 1, minWidth: '140px' }}
+                placeholder="Monthly limit (e.g. 5.000.000)"
+                value={budgetAmountInput}
+                onChange={(e) => {
+                  const d = e.target.value.replace(/\D/g, '')
+                  setBudgetAmountInput(
+                    d ? new Intl.NumberFormat('vi-VN').format(Number(d)) : ''
+                  )
+                }}
+              />
+              <button
+                type="submit"
+                className={styles.btnPrimary}
+                disabled={isPending}
+              >
+                Save
+              </button>
+            </form>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              {budgets.length === 0 ? (
+                <div className={styles.muted}>No monthly budgets set yet.</div>
+              ) : (
+                budgets.map((b) => {
+                  const meta = getCategoryMeta(b.category)
+                  return (
+                    <div key={b.category} className={styles.ruleRow}>
+                      <span>
+                        {meta.icon} {meta.label}:{' '}
+                        <strong>{formatVnd(b.monthly_limit)}</strong>/mo
+                      </span>
+                      <button
+                        type="button"
+                        className={styles.refBtn}
+                        onClick={() =>
+                          startTransition(async () => {
+                            await deleteCategoryBudget(b.category)
+                            setBudgets((prev) =>
+                              prev.filter((x) => x.category !== b.category)
+                            )
+                            toast.info('Budget removed')
+                          })
+                        }
+                      >
+                        Del
+                      </button>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </div>
+        </ModalOverlay>
+      )}
+
       {/* Category Rules Modal */}
       {showRulesModal && (
         <ModalOverlay onClose={() => setShowRulesModal(false)}>

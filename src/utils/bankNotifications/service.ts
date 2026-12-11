@@ -4,6 +4,7 @@ import { getParserForApp } from './parsers/registry'
 import { tryAutoMarkBillPaid } from './billMatcher'
 import { categorizeTransaction, type CategoryRule } from './categorizer'
 import { tryAutoMarkPayrollPaid } from './payrollMatcher'
+import { sendTelegramMessage } from '../telegram'
 import type {
   BankNotificationInput,
   ParsedTransaction,
@@ -280,6 +281,20 @@ export async function processBankNotification(
       }
     } catch (billMatchError) {
       console.error('Bill auto-match failed:', billMatchError)
+    }
+  }
+
+  if (matchedPayrollId || matchedBillId) {
+    try {
+      const label = matchedPayrollId ? 'Payroll' : 'Bill'
+      const formattedAmt = new Intl.NumberFormat('vi-VN').format(
+        Math.round(tx.amount)
+      )
+      await sendTelegramMessage(
+        `✅ <b>Auto-Marked ${label} Paid</b>\nAmount: ${formattedAmt} ₫\nRef: ${tx.reference || 'N/A'}`
+      )
+    } catch {
+      // Non-blocking alert
     }
   }
 

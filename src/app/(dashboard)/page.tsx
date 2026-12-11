@@ -1,4 +1,5 @@
 import { createClient } from '@/utils/supabase/server'
+import { createAdminClient } from '@/utils/supabase/admin'
 import { getAuthUser } from '@/utils/getAuthUser'
 import styles from './page.module.css'
 import { seedDemoData, signOut } from './actions'
@@ -70,12 +71,74 @@ export default async function DashboardPage() {
   // Fetch aggregated project hours via Postgres RPC (avoids loading every time_entry row)
   const projectHoursRpcPromise = supabase.rpc('get_project_hours_summary')
 
-  const [projectsRes, recentEntriesRes, dashboardHoursRpcRes, projectHoursRpcRes] = await Promise.all([
+  const admin = createAdminClient()
+  const monthStartIso = new Date(
+    Date.UTC(now.getFullYear(), now.getMonth(), 1, -7, 0, 0)
+  ).toISOString()
+
+  const [
+    projectsRes,
+    recentEntriesRes,
+    dashboardHoursRpcRes,
+    projectHoursRpcRes,
+    latestBalanceRes,
+    monthTxRes,
+    unpaidBillsRes,
+    unpaidInvoicesRes,
+  ] = await Promise.all([
     projectsPromise,
     recentEntriesPromise,
     dashboardHoursRpcPromise,
     projectHoursRpcPromise,
+    admin
+      .from('bank_transactions')
+      .select('balance, account_number, transaction_at, created_at')
+      .not('balance', 'is', null)
+      .order('transaction_at', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    admin
+      .from('bank_transactions')
+      .select('direction, amount, category')
+      .gte('created_at', monthStartIso),
+    admin
+      .from('payment_bills')
+      .select('id, amount, due_date')
+      .eq('status', 'unpaid'),
+    admin
+      .from('invoices')
+      .select('id', { count: 'exact', head: true })
+      .eq('is_paid', false),
   ])
+
+  let monthInflow = 0
+  let monthOutflow = 0
+  let uncategorizedTxCount = 0
+  for (const tx of monthTxRes.data ?? []) {
+    const amt = Number(tx.amount) || 0
+    if (tx.direction === 'in') monthInflow += amt
+    else monthOutflow += amt
+    if ((tx.category ?? 'uncategorized') === 'uncategorized') {
+      uncategorizedTxCount += 1
+    }
+  }
+
+  let overdueBillsCount = 0
+  let unpaidBillsTotal = 0
+  for (const b of unpaidBillsRes.data ?? []) {
+    unpaidBillsTotal += Number(b.amount) || 0
+    if (b.due_date && b.due_date < todayStr) overdueBillsCount += 1
+  }
+  const unpaidBillsCount = unpaidBillsRes.data?.length ?? 0
+  const unpaidInvoicesCount = unpaidInvoicesRes.count ?? 0
+  const latestVcbBalance =
+    latestBalanceRes.data?.balance !== null &&
+    latestBalanceRes.data?.balance !== undefined
+      ? Number(latestBalanceRes.data.balance)
+      : null
+  const formatVndCompact = (n: number) =>
+    `${new Intl.NumberFormat('vi-VN').format(Math.round(n))} ₫`
 
   const projects = projectsRes.data || []
   const recentEntries = recentEntriesRes.data || []
@@ -150,6 +213,88 @@ export default async function DashboardPage() {
             <p className={styles.statUnit}>{stat.unit}</p>
           </div>
         ))}
+      </section>
+
+      {/* Financial Pulse & Action Required */}
+      <section className="animate-fade-in-up delay-2" aria-label="Financial pulse" style={{ marginBottom: 'var(--space-6)' }}>
+        <div className={styles.sectionHeader}>
+          <h3>Financial Pulse</h3>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <Link href="/transactions" className="btn btn-ghost">Bank</Link>
+            <Link href="/bills" className="btn btn-ghost">Bills</Link>
+          </div>
+        </div>
+        <div className={styles.statsGrid} style={{ marginBottom: 'var(--space-4)' }}>
+          <Link href="/transactions" className={`glass-card ${styles.statCard}`} style={{ textDecoration: 'none' }}>
+            <p className="stat-label">VCB Balance</p>
+            <p className="stat-value" style={{ fontSize: '1.35rem', color: 'var(--on-surface)' }}>
+              {latestVcbBalance !== null ? formatVndCompact(latestVcbBalance) : '—'}
+            </p>
+            <p className={styles.statUnit}>{latestBalanceRes.data?.account_number || 'Vietcombank'}</p>
+          </Link>
+          <Link href="/transactions" className={`glass-card ${styles.statCard}`} style={{ textDecoration: 'none' }}>
+            <p className="stat-label">Month Inflow</p>
+            <p className="stat-value" style={{ fontSize: '1.35rem', color: 'var(--tertiary)' }}>
+              +{formatVndCompact(monthInflow)}
+            </p>
+            <p className={styles.statUnit}>Net {monthInflow - monthOutflow >= 0 ? '+' : '-'}{formatVndCompact(Math.abs(monthInflow - monthOutflow))}</p>
+          </Link>
+          <Link href="/transactions" className={`glass-card ${styles.statCard}`} style={{ textDecoration: 'none' }}>
+            <p className="stat-label">Month Outflow</p>
+            <p className="stat-value" style={{ fontSize: '1.35rem', color: 'var(--error)' }}>
+              -{formatVndCompact(monthOutflow)}
+            </p>
+            <p className={styles.statUnit}>This month</p>
+          </Link>
+        </div>
+
+        {(unpaidBillsCount > 0 || uncategorizedTxCount > 0 || unpaidInvoicesCount > 0) && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {unpaidBillsCount > 0 && (
+              <Link
+                href="/bills"
+                className="badge"
+                style={{
+                  textDecoration: 'none',
+                  padding: '6px 12px',
+                  background: overdueBillsCount > 0 ? 'rgba(248, 113, 113, 0.16)' : 'rgba(251, 191, 36, 0.15)',
+                  color: overdueBillsCount > 0 ? 'var(--error)' : 'var(--warning)',
+                }}
+              >
+                {unpaidBillsCount} Unpaid Bill{unpaidBillsCount > 1 ? 's' : ''} ({formatVndCompact(unpaidBillsTotal)})
+                {overdueBillsCount > 0 ? ` · ${overdueBillsCount} Overdue` : ''}
+              </Link>
+            )}
+            {uncategorizedTxCount > 0 && (
+              <Link
+                href="/transactions"
+                className="badge"
+                style={{
+                  textDecoration: 'none',
+                  padding: '6px 12px',
+                  background: 'rgba(129, 140, 248, 0.16)',
+                  color: '#c7d2fe',
+                }}
+              >
+                {uncategorizedTxCount} Uncategorized Tx
+              </Link>
+            )}
+            {unpaidInvoicesCount > 0 && (
+              <Link
+                href="/invoice"
+                className="badge"
+                style={{
+                  textDecoration: 'none',
+                  padding: '6px 12px',
+                  background: 'rgba(34, 197, 94, 0.14)',
+                  color: 'var(--tertiary)',
+                }}
+              >
+                {unpaidInvoicesCount} Unpaid Invoice{unpaidInvoicesCount > 1 ? 's' : ''}
+              </Link>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Active Projects */}

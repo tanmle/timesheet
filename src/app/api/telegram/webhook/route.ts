@@ -48,6 +48,100 @@ export async function POST(req: Request) {
       return NextResponse.json({ status: 'unauthorized' })
     }
 
+    // Handle text commands from authorized user before document check
+    const cmdText = (message.text || '').trim().toLowerCase()
+    if (cmdText.startsWith('/')) {
+      const cmd = cmdText.split(/\s+/)[0]
+      if (cmd === '/balance') {
+        const { data: latest } = await supabaseAdmin
+          .from('bank_transactions')
+          .select('balance, account_number, transaction_at, created_at')
+          .not('balance', 'is', null)
+          .order('transaction_at', { ascending: false, nullsFirst: false })
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+
+        const msg = latest
+          ? `🏦 VCB Balance (${latest.account_number || 'VCB'}): ${new Intl.NumberFormat('vi-VN').format(Math.round(Number(latest.balance)))} ₫`
+          : 'No VCB balance recorded yet.'
+        await sendMessage(chatId, msg)
+        return NextResponse.json({ status: 'command_handled', cmd })
+      }
+
+      if (cmd === '/bills') {
+        const { data: unpaid } = await supabaseAdmin
+          .from('payment_bills')
+          .select('title, amount, due_date')
+          .eq('status', 'unpaid')
+          .order('due_date', { ascending: true, nullsFirst: false })
+          .limit(10)
+
+        if (!unpaid || unpaid.length === 0) {
+          await sendMessage(chatId, '✅ All bills are paid!')
+        } else {
+          const total = unpaid.reduce((s, b) => s + Number(b.amount), 0)
+          const lines = unpaid
+            .slice(0, 5)
+            .map(
+              (b) =>
+                `• ${b.title}: ${new Intl.NumberFormat('vi-VN').format(Math.round(Number(b.amount)))} ₫${b.due_date ? ` (due ${b.due_date})` : ''}`
+            )
+          await sendMessage(
+            chatId,
+            `🧾 Unpaid Bills (${unpaid.length}) · Total ${new Intl.NumberFormat('vi-VN').format(Math.round(total))} ₫\n\n${lines.join('\n')}`
+          )
+        }
+        return NextResponse.json({ status: 'command_handled', cmd })
+      }
+
+      if (cmd === '/spending') {
+        const now = new Date()
+        const monthStart = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, -7, 0, 0)
+        ).toISOString()
+        const { data: txs } = await supabaseAdmin
+          .from('bank_transactions')
+          .select('direction, amount, category')
+          .gte('created_at', monthStart)
+
+        let inflow = 0
+        let outflow = 0
+        const byCat = new Map<string, number>()
+        for (const t of txs ?? []) {
+          const amt = Number(t.amount) || 0
+          if (t.direction === 'in') inflow += amt
+          else {
+            outflow += amt
+            const cat = (t.category as string) || 'uncategorized'
+            byCat.set(cat, (byCat.get(cat) ?? 0) + amt)
+          }
+        }
+        const topCats = Array.from(byCat.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(
+            ([cat, amt]) =>
+              `• ${cat}: ${new Intl.NumberFormat('vi-VN').format(Math.round(amt))} ₫`
+          )
+        const fmt = (n: number) =>
+          `${new Intl.NumberFormat('vi-VN').format(Math.round(n))} ₫`
+        await sendMessage(
+          chatId,
+          `📊 This Month Cashflow\nIn: +${fmt(inflow)}\nOut: -${fmt(outflow)}\nNet: ${inflow - outflow >= 0 ? '+' : '-'}${fmt(Math.abs(inflow - outflow))}${topCats.length ? `\n\nTop Categories:\n${topCats.join('\n')}` : ''}`
+        )
+        return NextResponse.json({ status: 'command_handled', cmd })
+      }
+
+      if (cmd === '/help' || cmd === '/start') {
+        await sendMessage(
+          chatId,
+          '🤖 MyDay Bot Commands:\n/balance — Latest VCB balance\n/bills — Unpaid bills summary\n/spending — This month cashflow & categories\nOr upload a .xlsx worklog to generate an invoice.'
+        )
+        return NextResponse.json({ status: 'command_handled', cmd })
+      }
+    }
+
     // Check if there is a document attached
     if (!message.document) {
       await sendMessage(chatId, 'Please upload a .xlsx worklog file to generate an invoice.')

@@ -73,10 +73,12 @@ export default function BillsClient({
   initialBills,
   initialPayees,
   initialSearchCode,
+  initialQuickPayId,
 }: {
   initialBills: PaymentBillRow[]
   initialPayees: BankPayeeRow[]
   initialSearchCode?: string
+  initialQuickPayId?: string
 }) {
   const [bills, setBills] = useState<PaymentBillRow[]>(initialBills)
   const [payees, setPayees] = useState<BankPayeeRow[]>(initialPayees)
@@ -97,9 +99,21 @@ export default function BillsClient({
   const [showCreateBill, setShowCreateBill] = useState(false)
   const [editingPayee, setEditingPayee] = useState<BankPayeeRow | null>(null)
   const [showPayeeModal, setShowPayeeModal] = useState(false)
-  const [quickPayPayee, setQuickPayPayee] = useState<BankPayeeRow | null>(null)
+  const [quickPayPayee, setQuickPayPayee] = useState<BankPayeeRow | null>(
+    () =>
+      initialQuickPayId
+        ? initialPayees.find((p) => p.id === initialQuickPayId) ?? null
+        : null
+  )
   const [quickPayAmount, setQuickPayAmount] = useState('')
-  const [quickPayTitle, setQuickPayTitle] = useState('')
+  const [quickPayTitle, setQuickPayTitle] = useState(
+    () => {
+      const found = initialQuickPayId
+        ? initialPayees.find((p) => p.id === initialQuickPayId)
+        : null
+      return found ? found.default_note || found.alias : ''
+    }
+  )
 
   // Create Bill form state
   const [selectedPayeeId, setSelectedPayeeId] = useState('')

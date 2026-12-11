@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 export default async function BillsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ code?: string }>
+  searchParams: Promise<{ code?: string; quickPay?: string }>
 }) {
   const profile = await getAuthUser()
   if (!profile) return null
@@ -27,6 +27,7 @@ export default async function BillsPage({
       initialBills={bills}
       initialPayees={payees}
       initialSearchCode={params.code}
+      initialQuickPayId={params.quickPay}
     />
   )
 }

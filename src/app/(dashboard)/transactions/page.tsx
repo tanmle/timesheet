@@ -17,16 +17,16 @@ export default async function TransactionsPage({
     redirect('/')
   }
 
-  const [{ transactions, notifications, rules }, params] = await Promise.all([
-    getTransactionsDashboardData(),
-    searchParams,
-  ])
+  const [{ transactions, notifications, rules, budgets, unpaidInvoices }, params] =
+    await Promise.all([getTransactionsDashboardData(), searchParams])
 
   return (
     <TransactionsClient
       initialTransactions={transactions}
       initialNotifications={notifications}
       initialRules={rules}
+      initialBudgets={budgets}
+      initialUnpaidInvoices={unpaidInvoices}
       initialTxId={params.txId}
     />
   )

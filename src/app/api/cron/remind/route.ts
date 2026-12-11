@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { sendTelegramMessage } from '@/utils/telegram'
 import { isReminderWeek } from '@/utils/reminder'
+import { createAdminClient } from '@/utils/supabase/admin'
 
 // Triggered weekly (Monday 02:00 UTC = 09:00 UTC+7) by
 // .github/workflows/reminder-cron.yml on the self-hosted deployment, or by
@@ -13,6 +14,34 @@ export async function GET(request: Request) {
   }
   if (request.headers.get('authorization') !== `Bearer ${secret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  // Check for bills due within 3 days or overdue
+  try {
+    const admin = createAdminClient()
+    const inThreeDays = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10)
+    const { data: dueBills } = await admin
+      .from('payment_bills')
+      .select('title, amount, due_date')
+      .eq('status', 'unpaid')
+      .not('due_date', 'is', null)
+      .lte('due_date', inThreeDays)
+      .order('due_date', { ascending: true })
+      .limit(10)
+
+    if (dueBills && dueBills.length > 0) {
+      const lines = dueBills.map(
+        (b) =>
+          `• ${b.title}: ${new Intl.NumberFormat('vi-VN').format(Math.round(Number(b.amount)))} ₫ (due ${b.due_date})`
+      )
+      await sendTelegramMessage(
+        `🧾 <b>Upcoming / Overdue Bills</b>\n\n${lines.join('\n')}`
+      )
+    }
+  } catch {
+    // Do not block timesheet reminder if bills query fails
   }
 
   if (!isReminderWeek(new Date(), process.env.REMINDER_ANCHOR_DATE)) {

@@ -25,6 +25,20 @@ export interface CategoryRuleRow {
   created_at: string
 }
 
+export interface CategoryBudgetRow {
+  category: string
+  monthly_limit: number
+  updated_at: string
+}
+
+export interface UnpaidInvoiceSummary {
+  id: string
+  invoice_number: number
+  bill_to: string
+  total: number
+  invoice_date: string
+}
+
 export interface BankNotificationRow {
   id: string
   app: string

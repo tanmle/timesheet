@@ -12,7 +12,9 @@ import { buildTransactionDedupeKey } from '@/utils/bankNotifications/service'
 import type {
   BankNotificationRow,
   BankTransactionRow,
+  CategoryBudgetRow,
   CategoryRuleRow,
+  UnpaidInvoiceSummary,
 } from './types'
 
 async function requireAdmin() {
@@ -27,11 +29,13 @@ export async function getTransactionsDashboardData(): Promise<{
   transactions: BankTransactionRow[]
   notifications: BankNotificationRow[]
   rules: CategoryRuleRow[]
+  budgets: CategoryBudgetRow[]
+  unpaidInvoices: UnpaidInvoiceSummary[]
 }> {
   await requireAdmin()
   const admin = createAdminClient()
 
-  const [txRes, notifRes, rulesRes] = await Promise.all([
+  const [txRes, notifRes, rulesRes, budgetsRes, invoicesRes] = await Promise.all([
     admin
       .from('bank_transactions')
       .select('*')
@@ -48,6 +52,13 @@ export async function getTransactionsDashboardData(): Promise<{
       .select('*')
       .order('priority', { ascending: false })
       .order('keyword', { ascending: true }),
+    admin.from('category_budgets').select('*'),
+    admin
+      .from('invoices')
+      .select('id, invoice_number, bill_to, total, invoice_date')
+      .eq('is_paid', false)
+      .order('invoice_number', { ascending: false })
+      .limit(50),
   ])
 
   if (txRes.error) {
@@ -68,7 +79,66 @@ export async function getTransactionsDashboardData(): Promise<{
     })) as BankTransactionRow[],
     notifications: (notifRes.data ?? []) as BankNotificationRow[],
     rules: (rulesRes.data ?? []) as CategoryRuleRow[],
+    budgets: (budgetsRes.data ?? []).map((b) => ({
+      category: b.category as string,
+      monthly_limit: Number(b.monthly_limit),
+      updated_at: b.updated_at as string,
+    })),
+    unpaidInvoices: (invoicesRes.data ?? []).map((inv) => ({
+      id: inv.id as string,
+      invoice_number: Number(inv.invoice_number),
+      bill_to: inv.bill_to as string,
+      total: Number(inv.total),
+      invoice_date: inv.invoice_date as string,
+    })),
   }
+}
+
+export async function saveCategoryBudget(category: string, monthlyLimit: number) {
+  await requireAdmin()
+  if (!Number.isFinite(monthlyLimit) || monthlyLimit <= 0) {
+    return { ok: false as const, error: 'Budget limit must be positive' }
+  }
+  const admin = createAdminClient()
+  const { error } = await admin
+    .from('category_budgets')
+    .upsert(
+      {
+        category,
+        monthly_limit: Math.round(monthlyLimit),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'category' }
+    )
+  if (error) return { ok: false as const, error: error.message }
+  revalidatePath('/transactions')
+  return { ok: true as const }
+}
+
+export async function deleteCategoryBudget(category: string) {
+  await requireAdmin()
+  const admin = createAdminClient()
+  const { error } = await admin
+    .from('category_budgets')
+    .delete()
+    .eq('category', category)
+  if (error) return { ok: false as const, error: error.message }
+  revalidatePath('/transactions')
+  return { ok: true as const }
+}
+
+export async function markInvoicePaidFromTx(invoiceId: string) {
+  await requireAdmin()
+  const admin = createAdminClient()
+  const { error } = await admin
+    .from('invoices')
+    .update({ is_paid: true })
+    .eq('id', invoiceId)
+  if (error) return { ok: false as const, error: error.message }
+  revalidatePath('/transactions')
+  revalidatePath('/invoice')
+  revalidatePath('/')
+  return { ok: true as const }
 }
 
 export async function updateTransactionCategory(
