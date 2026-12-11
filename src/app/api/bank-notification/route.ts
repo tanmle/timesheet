@@ -29,7 +29,8 @@ const bankNotificationSchema = z.object({
   received_at: z
     .string()
     .trim()
-    .refine((val) => !Number.isNaN(Date.parse(val)), {
+    .transform((val) => (val === '' ? undefined : val))
+    .refine((val) => val === undefined || !Number.isNaN(Date.parse(val)), {
       message: 'received_at must be a valid ISO timestamp',
     })
     .optional(),
@@ -117,6 +118,7 @@ export async function POST(req: Request) {
   try {
     rawText = await req.text()
   } catch {
+    console.warn('Bank notification rejected: unable to read request body')
     return NextResponse.json(
       { error: 'Unable to read request body' },
       { status: 400 }
@@ -124,6 +126,7 @@ export async function POST(req: Request) {
   }
 
   if (Buffer.byteLength(rawText, 'utf8') > MAX_BODY_BYTES) {
+    console.warn('Bank notification rejected: payload too large')
     return NextResponse.json(
       { error: 'Payload too large' },
       { status: 413 }
@@ -134,18 +137,23 @@ export async function POST(req: Request) {
   try {
     parsedJson = JSON.parse(rawText)
   } catch {
+    console.warn('Bank notification rejected: invalid JSON', {
+      bodyLength: rawText.length,
+    })
     return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 })
   }
 
   const validation = bankNotificationSchema.safeParse(parsedJson)
   if (!validation.success) {
+    const details = validation.error.issues.map((i) => ({
+      field: i.path.join('.'),
+      message: i.message,
+    }))
+    console.warn('Bank notification rejected: validation failed', { details })
     return NextResponse.json(
       {
         error: 'Invalid request payload',
-        details: validation.error.issues.map((i) => ({
-          field: i.path.join('.'),
-          message: i.message,
-        })),
+        details,
       },
       { status: 400 }
     )
@@ -154,6 +162,7 @@ export async function POST(req: Request) {
   const { app, notification, received_at } = validation.data
 
   if (!getParserForApp(app)) {
+    console.warn('Bank notification rejected: unsupported app', { app })
     return NextResponse.json(
       {
         error: 'Unsupported application',
