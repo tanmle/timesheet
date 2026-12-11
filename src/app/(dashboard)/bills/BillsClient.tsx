@@ -112,6 +112,17 @@ export default function BillsClient({
 
   // Modals
   const [payingBill, setPayingBill] = useState<PaymentBillRow | null>(null)
+  const [creatingAutoQr, setCreatingAutoQr] = useState(() => {
+    if (!initialCommandDraft?.auto || !initialCommandDraft?.amountVND) return false
+    const hasPayee = Boolean(
+      initialCommandDraft.quickPayId &&
+        initialPayees.some((p) => p.id === initialCommandDraft.quickPayId)
+    )
+    const hasBankAndAcc = Boolean(
+      initialCommandDraft.bankCode && initialCommandDraft.accountNumber
+    )
+    return hasPayee || hasBankAndAcc
+  })
   const [qrError, setQrError] = useState(false)
   const [showCreateBill, setShowCreateBill] = useState(isPrefilledNewStk)
   const [editingPayee, setEditingPayee] = useState<BankPayeeRow | null>(null)
@@ -175,8 +186,11 @@ export default function BillsClient({
     if (!hasAuto && !hasPrefill) return
 
     autoRanRef.current = true
+    toast.dismiss('quick-pay-nav')
     if (typeof window !== 'undefined') {
-      window.history.replaceState(null, '', '/bills')
+      requestAnimationFrame(() => {
+        window.history.replaceState(window.history.state, '', '/bills')
+      })
     }
 
     if (!hasAuto) return
@@ -203,6 +217,7 @@ export default function BillsClient({
         due_date: getTodayVn(),
         is_recurring: false,
       }).then((res) => {
+        setCreatingAutoQr(false)
         if (!res.ok) {
           toast.error(res.error)
           return
@@ -232,6 +247,7 @@ export default function BillsClient({
         is_recurring: false,
         save_payee: false,
       }).then((res) => {
+        setCreatingAutoQr(false)
         if (!res.ok) {
           toast.error(res.error)
           return
@@ -241,6 +257,7 @@ export default function BillsClient({
         setPayingBill(res.bill)
         toast.success(`QR ready (${res.bill.payment_code})`)
       })
+      return
     }
   }, [initialCommandDraft, initialPayees])
 
@@ -992,6 +1009,20 @@ export default function BillsClient({
             )
           })}
         </div>
+      )}
+
+      {/* Auto Quick-Pay Loading Modal */}
+      {creatingAutoQr && !payingBill && (
+        <ModalOverlay onClose={() => setCreatingAutoQr(false)}>
+          <div className={styles.modalBox} style={{ textAlign: 'center', padding: '2.5rem 1.5rem' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--on-surface)' }}>
+              Generating VietQR...
+            </div>
+            <div className={styles.muted}>
+              Creating bill &amp; embedding auto-match code
+            </div>
+          </div>
+        </ModalOverlay>
       )}
 
       {/* Pay Bill QR Modal */}

@@ -31,9 +31,14 @@ export default async function BillsPage({
   ])
 
   const parsedAmount = params.amount ? Number(params.amount) : null
+  const draftKey =
+    params.quickPay || params.account || params.code
+      ? `${params.quickPay ?? ''}-${params.bank ?? ''}-${params.account ?? ''}-${params.amount ?? ''}-${params.code ?? ''}`
+      : 'default'
 
   return (
     <BillsClient
+      key={draftKey}
       initialBills={bills}
       initialPayees={payees}
       initialSearchCode={params.code}

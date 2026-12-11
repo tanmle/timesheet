@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import NProgress from 'nprogress'
 import { toast } from 'sonner'
 import { useVault } from './VaultContext'
 import { generateTotp } from '@/utils/totp'
@@ -212,9 +213,12 @@ export default function CommandPalette({
     if (open) {
       setQuery('')
       setActiveIndex(0)
+      if (role === 'admin') {
+        router.prefetch('/bills')
+      }
       requestAnimationFrame(() => inputRef.current?.focus())
     }
-  }, [open])
+  }, [open, role, router])
 
   if (!open) return null
 
@@ -232,7 +236,13 @@ export default function CommandPalette({
       toast.success(`Copied password for ${item.label}`)
       return
     }
-    if (item.href) router.push(item.href)
+    if (item.href) {
+      NProgress.start()
+      if (item.id.startsWith('qp-')) {
+        toast.loading('Preparing VietQR...', { id: 'quick-pay-nav' })
+      }
+      router.push(item.href)
+    }
   }
 
   return (
