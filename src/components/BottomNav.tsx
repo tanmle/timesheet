@@ -15,6 +15,7 @@ const ADMIN_NAV_ITEMS: readonly NavItem[] = [
   { href: '/', label: 'Home', icon: 'home' },
   { href: '/projects', label: 'Projects', icon: 'folder' },
   { href: '/payroll', label: 'Payroll', icon: 'payroll' },
+  { href: '/transactions', label: 'Bank', icon: 'bank' },
   { href: '/invoice', label: 'Invoice', icon: 'invoice' },
   { href: '/cv', label: 'CV', icon: 'cv' },
   { href: '/reports', label: 'Reports', icon: 'reports' },
@@ -111,6 +112,17 @@ function NavIcon({ name, isAction }: { name: string; isAction?: boolean }) {
     key: (
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+      </svg>
+    ),
+    bank: (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 10h18" />
+        <path d="M5 10v8" />
+        <path d="M9.5 10v8" />
+        <path d="M14.5 10v8" />
+        <path d="M19 10v8" />
+        <path d="M3 18h18" />
+        <path d="M2 10l10-6 10 6" />
       </svg>
     ),
   }
