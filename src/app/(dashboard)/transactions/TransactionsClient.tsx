@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState, useTransition } from 'react'
+import Link from 'next/link'
 import { toast } from 'sonner'
 import * as XLSX from 'xlsx'
 import { createClient } from '@/utils/supabase/client'
@@ -88,9 +89,11 @@ function isWithinPeriod(iso: string | null, period: PeriodFilter): boolean {
 export default function TransactionsClient({
   initialTransactions,
   initialNotifications,
+  initialTxId,
 }: {
   initialTransactions: BankTransactionRow[]
   initialNotifications: BankNotificationRow[]
+  initialTxId?: string
 }) {
   const [transactions, setTransactions] =
     useState<BankTransactionRow[]>(initialTransactions)
@@ -105,7 +108,12 @@ export default function TransactionsClient({
   const [notifStatusFilter, setNotifStatusFilter] =
     useState<NotifStatusFilter>('all')
 
-  const [selectedTx, setSelectedTx] = useState<BankTransactionRow | null>(null)
+  const [selectedTx, setSelectedTx] = useState<BankTransactionRow | null>(
+    () =>
+      initialTxId
+        ? initialTransactions.find((t) => t.id === initialTxId) ?? null
+        : null
+  )
   const [hoveredDay, setHoveredDay] = useState<{
     label: string
     inflow: number
@@ -721,6 +729,37 @@ export default function TransactionsClient({
                               <span className={styles.muted}>No description</span>
                             )}
                           </div>
+                          {(() => {
+                            const billCode = tx.description?.match(
+                              /\b(MDBILL[A-Z0-9]{6,12})\b/i
+                            )?.[1]?.toUpperCase()
+                            if (!billCode) return null
+                            return (
+                              <Link
+                                href={`/bills?code=${encodeURIComponent(billCode)}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className={styles.refBtn}
+                                style={{
+                                  marginTop: '0.25rem',
+                                  textDecoration: 'none',
+                                  color: '#bbf7d0',
+                                  borderColor: 'rgba(34, 197, 94, 0.35)',
+                                }}
+                              >
+                                View Bill ({billCode})
+                              </Link>
+                            )
+                          })()}
+                          {/\bMDPAY[A-Z0-9]{6,12}\b/i.test(tx.description ?? '') && (
+                            <Link
+                              href="/payroll"
+                              onClick={(e) => e.stopPropagation()}
+                              className={styles.refBtn}
+                              style={{ marginTop: '0.25rem', textDecoration: 'none', color: '#c7d2fe', borderColor: 'rgba(129, 140, 248, 0.35)' }}
+                            >
+                              Payroll Match
+                            </Link>
+                          )}
                         </td>
                         <td>
                           {tx.reference ? (

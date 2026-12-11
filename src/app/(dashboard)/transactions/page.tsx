@@ -5,7 +5,11 @@ import TransactionsClient from './TransactionsClient'
 
 export const dynamic = 'force-dynamic'
 
-export default async function TransactionsPage() {
+export default async function TransactionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ txId?: string }>
+}) {
   const profile = await getAuthUser()
   if (!profile) return null
 
@@ -13,12 +17,16 @@ export default async function TransactionsPage() {
     redirect('/')
   }
 
-  const { transactions, notifications } = await getTransactionsDashboardData()
+  const [{ transactions, notifications }, params] = await Promise.all([
+    getTransactionsDashboardData(),
+    searchParams,
+  ])
 
   return (
     <TransactionsClient
       initialTransactions={transactions}
       initialNotifications={notifications}
+      initialTxId={params.txId}
     />
   )
 }

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState, useTransition } from 'react'
+import Link from 'next/link'
 import { toast } from 'sonner'
 import ModalOverlay from '@/components/ModalOverlay'
 import { createClient } from '@/utils/supabase/client'
@@ -29,6 +30,17 @@ interface VietQrBankOption {
 
 function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat('vi-VN').format(Math.round(amount))} ₫`
+}
+
+function formatVndInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '')
+  if (!digits) return ''
+  return new Intl.NumberFormat('vi-VN').format(Number(digits))
+}
+
+function parseVndInput(formatted: string): number {
+  const digits = formatted.replace(/\D/g, '')
+  return digits ? Number(digits) : 0
 }
 
 function getTodayVn(): string {
@@ -60,9 +72,11 @@ function isDueSoon(bill: PaymentBillRow, todayKey: string): boolean {
 export default function BillsClient({
   initialBills,
   initialPayees,
+  initialSearchCode,
 }: {
   initialBills: PaymentBillRow[]
   initialPayees: BankPayeeRow[]
+  initialSearchCode?: string
 }) {
   const [bills, setBills] = useState<PaymentBillRow[]>(initialBills)
   const [payees, setPayees] = useState<BankPayeeRow[]>(initialPayees)
@@ -71,8 +85,10 @@ export default function BillsClient({
   )
   const [isLive, setIsLive] = useState(false)
   const [activeTab, setActiveTab] = useState<ActiveTab>('bills')
-  const [billFilter, setBillFilter] = useState<BillFilter>('unpaid')
-  const [searchQuery, setSearchQuery] = useState('')
+  const [billFilter, setBillFilter] = useState<BillFilter>(
+    initialSearchCode ? 'all' : 'unpaid'
+  )
+  const [searchQuery, setSearchQuery] = useState(initialSearchCode ?? '')
   const [isPending, startTransition] = useTransition()
 
   // Modals
@@ -329,7 +345,7 @@ export default function BillsClient({
 
   const handleSubmitBill = async (e: React.FormEvent) => {
     e.preventDefault()
-    const amountNum = Number(billAmount.replace(/[.,\s]/g, ''))
+    const amountNum = parseVndInput(billAmount)
     if (!Number.isFinite(amountNum) || amountNum <= 0) {
       toast.error('Please enter a valid positive amount')
       return
@@ -389,7 +405,7 @@ export default function BillsClient({
   const handleQuickPaySubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!quickPayPayee) return
-    const amountNum = Number(quickPayAmount.replace(/[.,\s]/g, ''))
+    const amountNum = parseVndInput(quickPayAmount)
     if (!Number.isFinite(amountNum) || amountNum <= 0) {
       toast.error('Please enter a valid positive amount')
       return
@@ -703,6 +719,16 @@ export default function BillsClient({
                                   </button>
                                 </>
                               )}
+                              {bill.status === 'paid' &&
+                                bill.bank_transaction_id && (
+                                  <Link
+                                    href={`/transactions?txId=${encodeURIComponent(bill.bank_transaction_id)}`}
+                                    className={styles.btnGhostSmall}
+                                    style={{ textDecoration: 'none' }}
+                                  >
+                                    View Tx
+                                  </Link>
+                                )}
                               {bill.is_recurring && bill.status === 'paid' && (
                                 <button
                                   type="button"
@@ -1030,8 +1056,8 @@ export default function BillsClient({
                     inputMode="numeric"
                     className={styles.input}
                     value={billAmount}
-                    onChange={(e) => setBillAmount(e.target.value)}
-                    placeholder="6500000"
+                    onChange={(e) => setBillAmount(formatVndInput(e.target.value))}
+                    placeholder="6.500.000"
                   />
                 </div>
               </div>
@@ -1330,8 +1356,8 @@ export default function BillsClient({
                   inputMode="numeric"
                   className={styles.input}
                   value={quickPayAmount}
-                  onChange={(e) => setQuickPayAmount(e.target.value)}
-                  placeholder="500000"
+                  onChange={(e) => setQuickPayAmount(formatVndInput(e.target.value))}
+                  placeholder="500.000"
                 />
               </div>
             </div>

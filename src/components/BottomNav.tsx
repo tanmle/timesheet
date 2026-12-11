@@ -1,28 +1,63 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import styles from './BottomNav.module.css'
 
 type NavItem = {
-  href: string;
-  label: string;
-  icon: string;
-  isAction?: boolean;
+  href: string
+  label: string
+  icon: string
+  isAction?: boolean
 }
 
-const ADMIN_NAV_ITEMS: readonly NavItem[] = [
+type NavSection = {
+  id: string
+  title?: string
+  items: readonly NavItem[]
+}
+
+const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
+  {
+    id: 'overview',
+    items: [{ href: '/', label: 'Home', icon: 'home' }],
+  },
+  {
+    id: 'finance',
+    title: 'Finance',
+    items: [
+      { href: '/transactions', label: 'Bank', icon: 'bank' },
+      { href: '/bills', label: 'Bills', icon: 'bills' },
+      { href: '/payroll', label: 'Payroll', icon: 'payroll' },
+      { href: '/invoice', label: 'Invoice', icon: 'invoice' },
+    ],
+  },
+  {
+    id: 'work',
+    title: 'Work & Team',
+    items: [
+      { href: '/projects', label: 'Projects', icon: 'folder' },
+      { href: '/reports', label: 'Reports', icon: 'reports' },
+      { href: '/team', label: 'Team', icon: 'team' },
+      { href: '/cv', label: 'CV', icon: 'cv' },
+    ],
+  },
+  {
+    id: 'security',
+    title: 'Security',
+    items: [
+      { href: '/credentials', label: 'Credentials', icon: 'key' },
+      { href: '/2fa', label: '2FA', icon: 'shield' },
+    ],
+  },
+] as const
+
+const ADMIN_MOBILE_PRIMARY: readonly NavItem[] = [
   { href: '/', label: 'Home', icon: 'home' },
-  { href: '/projects', label: 'Projects', icon: 'folder' },
-  { href: '/payroll', label: 'Payroll', icon: 'payroll' },
   { href: '/transactions', label: 'Bank', icon: 'bank' },
   { href: '/bills', label: 'Bills', icon: 'bills' },
-  { href: '/invoice', label: 'Invoice', icon: 'invoice' },
-  { href: '/cv', label: 'CV', icon: 'cv' },
-  { href: '/reports', label: 'Reports', icon: 'reports' },
-  { href: '/team', label: 'Team', icon: 'team' },
-  { href: '/credentials', label: 'Credentials', icon: 'key' },
-  { href: '/2fa', label: '2FA', icon: 'shield' },
+  { href: '/payroll', label: 'Payroll', icon: 'payroll' },
 ] as const
 
 const USER_NAV_ITEMS: readonly NavItem[] = [
@@ -33,7 +68,7 @@ const USER_NAV_ITEMS: readonly NavItem[] = [
   { href: '/settings', label: 'Settings', icon: 'settings' },
 ] as const
 
-function NavIcon({ name, isAction }: { name: string; isAction?: boolean }) {
+function NavIcon({ name }: { name: string }) {
   const iconMap: Record<string, React.ReactNode> = {
     home: (
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -134,6 +169,14 @@ function NavIcon({ name, isAction }: { name: string; isAction?: boolean }) {
         <rect x="14" y="11" width="4" height="4" rx="0.5" />
       </svg>
     ),
+    more: (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </svg>
+    ),
   }
   return iconMap[name] ? <>{iconMap[name]}</> : null
 }
@@ -142,42 +185,229 @@ type BottomNavProps = {
   role: string
 }
 
+function isRouteActive(pathname: string, href: string): boolean {
+  return pathname === href || (href !== '/' && pathname.startsWith(href))
+}
+
 export default function BottomNav({ role }: BottomNavProps) {
   const pathname = usePathname()
-  const navItems = role === 'admin' ? ADMIN_NAV_ITEMS : USER_NAV_ITEMS
+  const isAdmin = role === 'admin'
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [collapsedSections, setCollapsedSections] = useState<
+    Record<string, boolean>
+  >({})
+
+  const toggleSection = (id: string) => {
+    setCollapsedSections((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
+
+  const openCommandPalette = () => {
+    window.dispatchEvent(new CustomEvent('open-command-palette'))
+  }
+
+  if (!isAdmin) {
+    return (
+      <nav className={`${styles.nav} no-print`} id="bottom-navigation" aria-label="Primary navigation">
+        <div className={styles.brand}>
+          <span className={styles.brandDot} aria-hidden="true" />
+          <span>MyDay</span>
+        </div>
+        <div className={styles.navInner}>
+          {USER_NAV_ITEMS.map((item) => {
+            const isActive = isRouteActive(pathname, item.href)
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`${styles.navItem} ${isActive ? styles.active : ''}`}
+                id={`nav-${item.label.toLowerCase()}`}
+              >
+                <span className={styles.iconWrap}>
+                  <NavIcon name={item.icon} />
+                </span>
+                <span className={styles.label}>{item.label}</span>
+              </Link>
+            )
+          })}
+        </div>
+        <button
+          type="button"
+          className={styles.kbdHint}
+          onClick={openCommandPalette}
+        >
+          <span>Quick jump</span>
+          <kbd className={styles.kbdKey}>Ctrl K</kbd>
+        </button>
+      </nav>
+    )
+  }
+
+  const isMoreRouteActive = ADMIN_NAV_SECTIONS.some(
+    (s) =>
+      s.id !== 'overview' &&
+      s.items.some(
+        (item) =>
+          !ADMIN_MOBILE_PRIMARY.some((p) => p.href === item.href) &&
+          isRouteActive(pathname, item.href)
+      )
+  )
 
   return (
-    <nav className={`${styles.nav} no-print`} id="bottom-navigation" aria-label="Primary navigation">
-      <div className={styles.brand}>
-        <span className={styles.brandDot} aria-hidden="true" />
-        <span>MyDay</span>
-      </div>
-      <div className={styles.navInner}>
-        {navItems.map((item) => {
-          const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href))
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`${styles.navItem} ${isActive ? styles.active : ''} ${item.isAction ? styles.actionItem : ''}`}
-              id={`nav-${item.label.toLowerCase()}`}
-            >
-              <span className={styles.iconWrap}>
-                <NavIcon name={item.icon} isAction={item.isAction} />
-              </span>
-              <span className={styles.label}>{item.label}</span>
-            </Link>
-          )
-        })}
-      </div>
-      <button
-        type="button"
-        className={styles.kbdHint}
-        onClick={() => window.dispatchEvent(new CustomEvent('open-command-palette'))}
-      >
-        <span>Quick jump</span>
-        <kbd className={styles.kbdKey}>Ctrl K</kbd>
-      </button>
-    </nav>
+    <>
+      <nav className={`${styles.nav} no-print`} id="bottom-navigation" aria-label="Primary navigation">
+        <div className={styles.brand}>
+          <span className={styles.brandDot} aria-hidden="true" />
+          <span>MyDay</span>
+        </div>
+
+        {/* Desktop Sidebar: 4 collapsible sections */}
+        <div className={styles.desktopSections}>
+          {ADMIN_NAV_SECTIONS.map((section) => {
+            const hasActive = section.items.some((i) =>
+              isRouteActive(pathname, i.href)
+            )
+            const isCollapsed =
+              Boolean(collapsedSections[section.id]) && !hasActive
+
+            return (
+              <div key={section.id} className={styles.sectionBlock}>
+                {section.title && (
+                  <button
+                    type="button"
+                    className={styles.sectionHeader}
+                    onClick={() => toggleSection(section.id)}
+                    aria-expanded={!isCollapsed}
+                  >
+                    <span>{section.title}</span>
+                    <span
+                      className={`${styles.sectionChevron} ${
+                        isCollapsed ? styles.sectionChevronCollapsed : ''
+                      }`}
+                    >
+                      ▾
+                    </span>
+                  </button>
+                )}
+                {!isCollapsed && (
+                  <div className={styles.sectionItems}>
+                    {section.items.map((item) => {
+                      const isActive = isRouteActive(pathname, item.href)
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          className={`${styles.navItem} ${
+                            isActive ? styles.active : ''
+                          }`}
+                          id={`nav-${item.label.toLowerCase()}`}
+                        >
+                          <span className={styles.iconWrap}>
+                            <NavIcon name={item.icon} />
+                          </span>
+                          <span className={styles.label}>{item.label}</span>
+                        </Link>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+
+        {/* Mobile Bottom Bar: 4 primary tabs + More */}
+        <div className={styles.mobileOnlyNav}>
+          {ADMIN_MOBILE_PRIMARY.map((item) => {
+            const isActive = isRouteActive(pathname, item.href)
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`${styles.navItem} ${isActive ? styles.active : ''}`}
+              >
+                <span className={styles.iconWrap}>
+                  <NavIcon name={item.icon} />
+                </span>
+                <span className={styles.label}>{item.label}</span>
+              </Link>
+            )
+          })}
+          <button
+            type="button"
+            className={`${styles.navItem} ${
+              moreOpen || isMoreRouteActive ? styles.active : ''
+            }`}
+            style={{ background: 'transparent', border: 'none' }}
+            onClick={() => setMoreOpen(true)}
+            aria-expanded={moreOpen}
+          >
+            <span className={styles.iconWrap}>
+              <NavIcon name="more" />
+            </span>
+            <span className={styles.label}>More</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className={styles.kbdHint}
+          onClick={openCommandPalette}
+        >
+          <span>Quick jump</span>
+          <kbd className={styles.kbdKey}>Ctrl K</kbd>
+        </button>
+      </nav>
+
+      {/* Mobile More Bottom Sheet */}
+      {moreOpen && (
+        <div
+          className={styles.sheetBackdrop}
+          onClick={() => setMoreOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="All navigation sections"
+        >
+          <div
+            className={styles.sheetPanel}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={styles.sheetHeader}>
+              <h2 className={styles.sheetTitle}>All Pages</h2>
+              <button
+                type="button"
+                className={styles.sheetClose}
+                onClick={() => setMoreOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+
+            {ADMIN_NAV_SECTIONS.filter((s) => s.title).map((section) => (
+              <div key={section.id}>
+                <div className={styles.sheetSectionTitle}>{section.title}</div>
+                <div className={styles.sheetGrid}>
+                  {section.items.map((item) => {
+                    const isActive = isRouteActive(pathname, item.href)
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        className={`${styles.sheetItem} ${
+                          isActive ? styles.sheetItemActive : ''
+                        }`}
+                        onClick={() => setMoreOpen(false)}
+                      >
+                        <NavIcon name={item.icon} />
+                        <span>{item.label}</span>
+                      </Link>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   )
 }

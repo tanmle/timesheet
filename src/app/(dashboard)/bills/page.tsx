@@ -5,7 +5,11 @@ import BillsClient from './BillsClient'
 
 export const dynamic = 'force-dynamic'
 
-export default async function BillsPage() {
+export default async function BillsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ code?: string }>
+}) {
   const profile = await getAuthUser()
   if (!profile) return null
 
@@ -13,7 +17,16 @@ export default async function BillsPage() {
     redirect('/')
   }
 
-  const { bills, payees } = await getBillsDashboardData()
+  const [{ bills, payees }, params] = await Promise.all([
+    getBillsDashboardData(),
+    searchParams,
+  ])
 
-  return <BillsClient initialBills={bills} initialPayees={payees} />
+  return (
+    <BillsClient
+      initialBills={bills}
+      initialPayees={payees}
+      initialSearchCode={params.code}
+    />
+  )
 }
