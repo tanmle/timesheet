@@ -10,6 +10,17 @@ export interface BankTransactionRow {
   reference: string | null
   transaction_at: string | null
   dedupe_key: string
+  category?: string
+  category_source?: string
+  created_at: string
+}
+
+export interface CategoryRuleRow {
+  id: string
+  keyword: string
+  match_direction: 'any' | 'in' | 'out'
+  category: string
+  priority: number
   created_at: string
 }
 

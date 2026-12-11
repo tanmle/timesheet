@@ -4,8 +4,16 @@ import { revalidatePath } from 'next/cache'
 import { getAuthUser } from '@/utils/getAuthUser'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { getParserForApp } from '@/utils/bankNotifications/parsers/registry'
+import {
+  categorizeTransaction,
+  normalizeForMatch,
+} from '@/utils/bankNotifications/categorizer'
 import { buildTransactionDedupeKey } from '@/utils/bankNotifications/service'
-import type { BankNotificationRow, BankTransactionRow } from './types'
+import type {
+  BankNotificationRow,
+  BankTransactionRow,
+  CategoryRuleRow,
+} from './types'
 
 async function requireAdmin() {
   const profile = await getAuthUser()
@@ -18,11 +26,12 @@ async function requireAdmin() {
 export async function getTransactionsDashboardData(): Promise<{
   transactions: BankTransactionRow[]
   notifications: BankNotificationRow[]
+  rules: CategoryRuleRow[]
 }> {
   await requireAdmin()
   const admin = createAdminClient()
 
-  const [txRes, notifRes] = await Promise.all([
+  const [txRes, notifRes, rulesRes] = await Promise.all([
     admin
       .from('bank_transactions')
       .select('*')
@@ -34,6 +43,11 @@ export async function getTransactionsDashboardData(): Promise<{
       .select('*')
       .order('created_at', { ascending: false })
       .limit(300),
+    admin
+      .from('transaction_category_rules')
+      .select('*')
+      .order('priority', { ascending: false })
+      .order('keyword', { ascending: true }),
   ])
 
   if (txRes.error) {
@@ -48,9 +62,138 @@ export async function getTransactionsDashboardData(): Promise<{
       ...row,
       amount: Number(row.amount),
       balance: row.balance !== null ? Number(row.balance) : null,
+      category: row.category ?? 'uncategorized',
+      category_source: row.category_source ?? 'auto',
     })) as BankTransactionRow[],
     notifications: (notifRes.data ?? []) as BankNotificationRow[],
+    rules: (rulesRes.data ?? []) as CategoryRuleRow[],
   }
+}
+
+export async function updateTransactionCategory(
+  txId: string,
+  category: string
+) {
+  await requireAdmin()
+  const admin = createAdminClient()
+  const { error } = await admin
+    .from('bank_transactions')
+    .update({ category, category_source: 'manual' })
+    .eq('id', txId)
+
+  if (error) {
+    return { ok: false as const, error: error.message }
+  }
+  revalidatePath('/transactions')
+  return { ok: true as const }
+}
+
+export async function createCategoryRuleAndApply(input: {
+  keyword: string
+  category: string
+  matchDirection?: 'any' | 'in' | 'out'
+}) {
+  await requireAdmin()
+  const keyword = input.keyword.trim()
+  if (!keyword) {
+    return { ok: false as const, error: 'Keyword is required' }
+  }
+  const matchDirection = input.matchDirection ?? 'out'
+  const admin = createAdminClient()
+
+  const { data: rule, error: insertErr } = await admin
+    .from('transaction_category_rules')
+    .insert({
+      keyword,
+      category: input.category,
+      match_direction: matchDirection,
+      priority: 25,
+    })
+    .select('*')
+    .single()
+
+  if (insertErr) {
+    return { ok: false as const, error: insertErr.message }
+  }
+
+  // Retroactively apply to existing non-manual transactions
+  const { data: candidates } = await admin
+    .from('bank_transactions')
+    .select('id, direction, description, category_source')
+    .neq('category_source', 'manual')
+    .limit(500)
+
+  const kwNorm = normalizeForMatch(keyword)
+  const matchingIds = (candidates ?? [])
+    .filter((tx) => {
+      if (matchDirection !== 'any' && tx.direction !== matchDirection) {
+        return false
+      }
+      return normalizeForMatch(tx.description ?? '').includes(kwNorm)
+    })
+    .map((tx) => tx.id as string)
+
+  if (matchingIds.length > 0) {
+    await admin
+      .from('bank_transactions')
+      .update({ category: input.category, category_source: 'rule' })
+      .in('id', matchingIds)
+  }
+
+  revalidatePath('/transactions')
+  return {
+    ok: true as const,
+    rule: rule as CategoryRuleRow,
+    appliedCount: matchingIds.length,
+  }
+}
+
+export async function deleteCategoryRule(ruleId: string) {
+  await requireAdmin()
+  const admin = createAdminClient()
+  const { error } = await admin
+    .from('transaction_category_rules')
+    .delete()
+    .eq('id', ruleId)
+
+  if (error) {
+    return { ok: false as const, error: error.message }
+  }
+  revalidatePath('/transactions')
+  return { ok: true as const }
+}
+
+export async function autoTagUncategorizedTransactions() {
+  await requireAdmin()
+  const admin = createAdminClient()
+
+  const [{ data: txs }, { data: rules }] = await Promise.all([
+    admin
+      .from('bank_transactions')
+      .select('id, direction, description, category, category_source')
+      .neq('category_source', 'manual')
+      .limit(500),
+    admin.from('transaction_category_rules').select('*'),
+  ])
+
+  let updatedCount = 0
+  for (const tx of txs ?? []) {
+    const res = categorizeTransaction({
+      direction: tx.direction as 'in' | 'out',
+      description: tx.description as string | null,
+      rules: (rules ?? []) as CategoryRuleRow[],
+    })
+    if (res.category !== tx.category || res.source !== tx.category_source) {
+      const { error } = await admin
+        .from('bank_transactions')
+        .update({ category: res.category, category_source: res.source })
+        .eq('id', tx.id)
+      if (!error) updatedCount += 1
+    }
+  }
+
+  revalidatePath('/transactions')
+  return { ok: true as const, updatedCount }
 }
 
 async function reparseSingleNotificationRow(

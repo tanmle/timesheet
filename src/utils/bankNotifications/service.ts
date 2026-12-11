@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getParserForApp } from './parsers/registry'
 import { tryAutoMarkBillPaid } from './billMatcher'
+import { categorizeTransaction, type CategoryRule } from './categorizer'
 import { tryAutoMarkPayrollPaid } from './payrollMatcher'
 import type {
   BankNotificationInput,
@@ -167,6 +168,24 @@ export async function processBankNotification(
     }
   }
 
+  let customRules: CategoryRule[] = []
+  try {
+    const { data: rulesData } = await supabase
+      .from('transaction_category_rules')
+      .select('id, keyword, match_direction, category, priority')
+    if (Array.isArray(rulesData)) {
+      customRules = rulesData as CategoryRule[]
+    }
+  } catch {
+    // Fallback to built-in rules if table is unavailable or mocked
+  }
+
+  const detectedCategory = categorizeTransaction({
+    direction: tx.direction,
+    description: tx.description,
+    rules: customRules,
+  })
+
   const { data: insertedTx, error: txInsertError } = await supabase
     .from('bank_transactions')
     .insert({
@@ -180,6 +199,8 @@ export async function processBankNotification(
       reference: tx.reference,
       transaction_at: tx.transactionAt ?? input.receivedAt,
       dedupe_key: dedupeKey,
+      category: detectedCategory.category,
+      category_source: detectedCategory.source,
     })
     .select('id')
     .single()

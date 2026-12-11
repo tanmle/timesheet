@@ -5,12 +5,25 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import * as XLSX from 'xlsx'
 import { createClient } from '@/utils/supabase/client'
+import ModalOverlay from '@/components/ModalOverlay'
 import {
+  getCategoryMeta,
+  TRANSACTION_CATEGORIES,
+} from '@/utils/bankNotifications/categorizer'
+import {
+  autoTagUncategorizedTransactions,
+  createCategoryRuleAndApply,
+  deleteCategoryRule,
   getTransactionsDashboardData,
   reparseAllFailedNotifications,
   reparseNotification,
+  updateTransactionCategory,
 } from './actions'
-import type { BankNotificationRow, BankTransactionRow } from './types'
+import type {
+  BankNotificationRow,
+  BankTransactionRow,
+  CategoryRuleRow,
+} from './types'
 import styles from './Transactions.module.css'
 
 type DirectionFilter = 'all' | 'in' | 'out'
@@ -89,24 +102,33 @@ function isWithinPeriod(iso: string | null, period: PeriodFilter): boolean {
 export default function TransactionsClient({
   initialTransactions,
   initialNotifications,
+  initialRules = [],
   initialTxId,
 }: {
   initialTransactions: BankTransactionRow[]
   initialNotifications: BankNotificationRow[]
+  initialRules?: CategoryRuleRow[]
   initialTxId?: string
 }) {
   const [transactions, setTransactions] =
     useState<BankTransactionRow[]>(initialTransactions)
   const [notifications, setNotifications] =
     useState<BankNotificationRow[]>(initialNotifications)
+  const [rules, setRules] = useState<CategoryRuleRow[]>(initialRules)
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('transactions')
   const [directionFilter, setDirectionFilter] = useState<DirectionFilter>('all')
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>('this_month')
   const [bankFilter, setBankFilter] = useState<string>('all')
+  const [categoryFilter, setCategoryFilter] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [notifStatusFilter, setNotifStatusFilter] =
     useState<NotifStatusFilter>('all')
+
+  const [showRulesModal, setShowRulesModal] = useState(false)
+  const [newRuleKeyword, setNewRuleKeyword] = useState('')
+  const [newRuleCategory, setNewRuleCategory] = useState('shopping')
+  const [newRuleDirection, setNewRuleDirection] = useState<'out' | 'in' | 'any'>('out')
 
   const [selectedTx, setSelectedTx] = useState<BankTransactionRow | null>(
     () =>
@@ -192,15 +214,54 @@ export default function TransactionsClient({
       if (directionFilter !== 'all' && t.direction !== directionFilter) {
         return false
       }
+      const cat = t.category ?? 'uncategorized'
+      if (categoryFilter !== 'all' && cat !== categoryFilter) {
+        return false
+      }
       if (!q) return true
       return (
         (t.description ?? '').toLowerCase().includes(q) ||
         (t.reference ?? '').toLowerCase().includes(q) ||
         (t.account_number ?? '').toLowerCase().includes(q) ||
+        cat.toLowerCase().includes(q) ||
         String(t.amount).includes(q)
       )
     })
-  }, [periodTransactions, directionFilter, searchQuery])
+  }, [periodTransactions, directionFilter, categoryFilter, searchQuery])
+
+  const expenseBreakdown = useMemo(() => {
+    const totals = new Map<string, { amount: number; count: number }>()
+    let totalOut = 0
+    for (const tx of periodTransactions) {
+      if (tx.direction !== 'out') continue
+      totalOut += tx.amount
+      const cat = tx.category ?? 'uncategorized'
+      const cur = totals.get(cat) ?? { amount: 0, count: 0 }
+      cur.amount += tx.amount
+      cur.count += 1
+      totals.set(cat, cur)
+    }
+    return {
+      totalOut,
+      items: Array.from(totals.entries())
+        .map(([category, stat]) => ({
+          category,
+          meta: getCategoryMeta(category),
+          amount: stat.amount,
+          count: stat.count,
+          percent: totalOut > 0 ? Math.round((stat.amount / totalOut) * 100) : 0,
+        }))
+        .sort((a, b) => b.amount - a.amount),
+    }
+  }, [periodTransactions])
+
+  const uncategorizedCount = useMemo(
+    () =>
+      periodTransactions.filter(
+        (t) => (t.category ?? 'uncategorized') === 'uncategorized'
+      ).length,
+    [periodTransactions]
+  )
 
   const kpis = useMemo(() => {
     let inflow = 0
@@ -304,7 +365,63 @@ export default function TransactionsClient({
       const data = await getTransactionsDashboardData()
       setTransactions(data.transactions)
       setNotifications(data.notifications)
+      setRules(data.rules)
       toast.success('Refreshed bank data')
+    })
+  }
+
+  const handleCategoryChange = async (txId: string, category: string) => {
+    setTransactions((prev) =>
+      prev.map((t) =>
+        t.id === txId
+          ? { ...t, category, category_source: 'manual' }
+          : t
+      )
+    )
+    setSelectedTx((prev) =>
+      prev?.id === txId
+        ? { ...prev, category, category_source: 'manual' }
+        : prev
+    )
+    const res = await updateTransactionCategory(txId, category)
+    if (!res.ok) {
+      toast.error(res.error || 'Failed to update category')
+      return
+    }
+    const meta = getCategoryMeta(category)
+    toast.success(`Category set to ${meta.icon} ${meta.label}`)
+  }
+
+  const handleAutoTagAll = () => {
+    startTransition(async () => {
+      const res = await autoTagUncategorizedTransactions()
+      const fresh = await getTransactionsDashboardData()
+      setTransactions(fresh.transactions)
+      setNotifications(fresh.notifications)
+      setRules(fresh.rules)
+      toast.success(`Auto-tagged ${res.updatedCount} transaction(s)`)
+    })
+  }
+
+  const handleCreateRule = async (e: React.FormEvent) => {
+    e.preventDefault()
+    startTransition(async () => {
+      const res = await createCategoryRuleAndApply({
+        keyword: newRuleKeyword,
+        category: newRuleCategory,
+        matchDirection: newRuleDirection,
+      })
+      if (!res.ok) {
+        toast.error(res.error)
+        return
+      }
+      const fresh = await getTransactionsDashboardData()
+      setTransactions(fresh.transactions)
+      setRules(fresh.rules)
+      setNewRuleKeyword('')
+      toast.success(
+        `Saved rule "${res.rule.keyword}" (applied to ${res.appliedCount} existing tx)`
+      )
     })
   }
 
@@ -317,6 +434,7 @@ export default function TransactionsClient({
       Date: formatDateTimeVn(t.transaction_at ?? t.created_at),
       Bank: t.bank_app,
       Direction: t.direction === 'in' ? 'IN' : 'OUT',
+      Category: getCategoryMeta(t.category).label,
       Amount_VND: t.amount,
       Account: t.account_number ?? '',
       Balance_VND: t.balance ?? '',
@@ -399,6 +517,21 @@ export default function TransactionsClient({
           <button
             type="button"
             className={styles.btnSecondary}
+            onClick={() => setShowRulesModal(true)}
+          >
+            Category Rules ({rules.length})
+          </button>
+          <button
+            type="button"
+            className={styles.btnSecondary}
+            onClick={handleAutoTagAll}
+            disabled={isPending}
+          >
+            Auto-Tag
+          </button>
+          <button
+            type="button"
+            className={styles.btnSecondary}
             onClick={handleRefresh}
             disabled={isPending}
           >
@@ -464,113 +597,171 @@ export default function TransactionsClient({
         </div>
       </div>
 
-      {/* 14-Day Cashflow Chart */}
-      <div className={styles.chartCard}>
-        <div className={styles.chartHeader}>
-          <h2 className={styles.chartTitle}>14-Day Cashflow (Inflow vs Outflow)</h2>
-          <div className={styles.chartLegend}>
-            <span className={styles.legendItem}>
-              <span className={styles.legendSwatchIn} /> Inflow
-            </span>
-            <span className={styles.legendItem}>
-              <span className={styles.legendSwatchOut} /> Outflow
-            </span>
+      {/* 14-Day Cashflow Chart + Expense Breakdown */}
+      <div className={styles.chartsRow}>
+        <div className={styles.chartCard}>
+          <div className={styles.chartHeader}>
+            <h2 className={styles.chartTitle}>14-Day Cashflow (Inflow vs Outflow)</h2>
+            <div className={styles.chartLegend}>
+              <span className={styles.legendItem}>
+                <span className={styles.legendSwatchIn} /> Inflow
+              </span>
+              <span className={styles.legendItem}>
+                <span className={styles.legendSwatchOut} /> Outflow
+              </span>
+            </div>
+          </div>
+
+          <div className={styles.chartWrap}>
+            <svg
+              className={styles.chartSvg}
+              viewBox="0 0 700 150"
+              preserveAspectRatio="none"
+              role="img"
+              aria-label="14-day inflow and outflow bar chart"
+            >
+              <line
+                x1="0"
+                y1="122"
+                x2="700"
+                y2="122"
+                stroke="rgba(51,65,85,0.7)"
+                strokeWidth="1"
+              />
+              {chartDays.map((day, idx) => {
+                const groupWidth = 700 / chartDays.length
+                const xCenter = idx * groupWidth + groupWidth / 2
+                const inH = Math.max(
+                  day.inflow > 0 ? 4 : 0,
+                  (day.inflow / maxChartValue) * 108
+                )
+                const outH = Math.max(
+                  day.outflow > 0 ? 4 : 0,
+                  (day.outflow / maxChartValue) * 108
+                )
+
+                return (
+                  <g
+                    key={day.key}
+                    onMouseEnter={() => setHoveredDay(day)}
+                    onMouseLeave={() => setHoveredDay(null)}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <rect
+                      x={idx * groupWidth}
+                      y={0}
+                      width={groupWidth}
+                      height={145}
+                      fill="transparent"
+                    />
+                    <rect
+                      x={xCenter - 11}
+                      y={122 - inH}
+                      width={9}
+                      height={inH}
+                      rx={3}
+                      fill="#22c55e"
+                      opacity={day.inflow > 0 ? 0.9 : 0.12}
+                    />
+                    <rect
+                      x={xCenter + 2}
+                      y={122 - outH}
+                      width={9}
+                      height={outH}
+                      rx={3}
+                      fill="#f87171"
+                      opacity={day.outflow > 0 ? 0.9 : 0.12}
+                    />
+                    <text
+                      x={xCenter}
+                      y={140}
+                      textAnchor="middle"
+                      fill="#94a3b8"
+                      fontSize="10"
+                    >
+                      {day.label}
+                    </text>
+                  </g>
+                )
+              })}
+            </svg>
+          </div>
+
+          <div className={styles.chartTooltip}>
+            {hoveredDay ? (
+              <>
+                <strong>{hoveredDay.label}:</strong>
+                <span style={{ color: '#22c55e' }}>
+                  +{formatVnd(hoveredDay.inflow)}
+                </span>
+                <span style={{ color: '#f87171' }}>
+                  -{formatVnd(hoveredDay.outflow)}
+                </span>
+                <span>
+                  Net:{' '}
+                  {hoveredDay.inflow - hoveredDay.outflow >= 0 ? '+' : '-'}
+                  {formatVnd(Math.abs(hoveredDay.inflow - hoveredDay.outflow))}
+                </span>
+              </>
+            ) : (
+              <span>Hover over any day bar to inspect daily inflow &amp; outflow</span>
+            )}
           </div>
         </div>
 
-        <div className={styles.chartWrap}>
-          <svg
-            className={styles.chartSvg}
-            viewBox="0 0 700 150"
-            preserveAspectRatio="none"
-            role="img"
-            aria-label="14-day inflow and outflow bar chart"
-          >
-            <line
-              x1="0"
-              y1="122"
-              x2="700"
-              y2="122"
-              stroke="rgba(51,65,85,0.7)"
-              strokeWidth="1"
-            />
-            {chartDays.map((day, idx) => {
-              const groupWidth = 700 / chartDays.length
-              const xCenter = idx * groupWidth + groupWidth / 2
-              const inH = Math.max(
-                day.inflow > 0 ? 4 : 0,
-                (day.inflow / maxChartValue) * 108
-              )
-              const outH = Math.max(
-                day.outflow > 0 ? 4 : 0,
-                (day.outflow / maxChartValue) * 108
-              )
+        <div className={styles.chartCard}>
+          <div className={styles.chartHeader}>
+            <h2 className={styles.chartTitle}>Expense Breakdown</h2>
+            {categoryFilter !== 'all' && (
+              <button
+                type="button"
+                className={styles.refBtn}
+                onClick={() => setCategoryFilter('all')}
+              >
+                Clear filter
+              </button>
+            )}
+          </div>
 
-              return (
-                <g
-                  key={day.key}
-                  onMouseEnter={() => setHoveredDay(day)}
-                  onMouseLeave={() => setHoveredDay(null)}
-                  style={{ cursor: 'pointer' }}
-                >
-                  <rect
-                    x={idx * groupWidth}
-                    y={0}
-                    width={groupWidth}
-                    height={145}
-                    fill="transparent"
-                  />
-                  <rect
-                    x={xCenter - 11}
-                    y={122 - inH}
-                    width={9}
-                    height={inH}
-                    rx={3}
-                    fill="#22c55e"
-                    opacity={day.inflow > 0 ? 0.9 : 0.12}
-                  />
-                  <rect
-                    x={xCenter + 2}
-                    y={122 - outH}
-                    width={9}
-                    height={outH}
-                    rx={3}
-                    fill="#f87171"
-                    opacity={day.outflow > 0 ? 0.9 : 0.12}
-                  />
-                  <text
-                    x={xCenter}
-                    y={140}
-                    textAnchor="middle"
-                    fill="#94a3b8"
-                    fontSize="10"
-                  >
-                    {day.label}
-                  </text>
-                </g>
-              )
-            })}
-          </svg>
-        </div>
-
-        <div className={styles.chartTooltip}>
-          {hoveredDay ? (
-            <>
-              <strong>{hoveredDay.label}:</strong>
-              <span style={{ color: '#22c55e' }}>
-                +{formatVnd(hoveredDay.inflow)}
-              </span>
-              <span style={{ color: '#f87171' }}>
-                -{formatVnd(hoveredDay.outflow)}
-              </span>
-              <span>
-                Net:{' '}
-                {hoveredDay.inflow - hoveredDay.outflow >= 0 ? '+' : '-'}
-                {formatVnd(Math.abs(hoveredDay.inflow - hoveredDay.outflow))}
-              </span>
-            </>
+          {expenseBreakdown.items.length === 0 ? (
+            <div className={styles.muted}>No outgoing expenses in selected period.</div>
           ) : (
-            <span>Hover over any day bar to inspect daily inflow &amp; outflow</span>
+            <div className={styles.breakdownList}>
+              {expenseBreakdown.items.slice(0, 6).map((item) => {
+                const isActive = categoryFilter === item.category
+                return (
+                  <button
+                    key={item.category}
+                    type="button"
+                    className={`${styles.breakdownItem} ${
+                      isActive ? styles.breakdownItemActive : ''
+                    }`}
+                    onClick={() =>
+                      setCategoryFilter(isActive ? 'all' : item.category)
+                    }
+                  >
+                    <div className={styles.breakdownTop}>
+                      <span>
+                        {item.meta.icon} {item.meta.label}{' '}
+                        <span className={styles.muted}>({item.count})</span>
+                      </span>
+                      <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                        {formatVnd(item.amount)} · {item.percent}%
+                      </span>
+                    </div>
+                    <div className={styles.breakdownBarBg}>
+                      <div
+                        className={styles.breakdownBarFill}
+                        style={{
+                          width: `${Math.max(4, item.percent)}%`,
+                          background: item.meta.color,
+                        }}
+                      />
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
           )}
         </div>
       </div>
@@ -612,12 +803,27 @@ export default function TransactionsClient({
             className={styles.searchInput}
             placeholder={
               activeTab === 'transactions'
-                ? 'Search description, Ref, account...'
+                ? 'Search description, Ref, category...'
                 : 'Search raw notification, app, error...'
             }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
+          {activeTab === 'transactions' && (
+            <select
+              className={styles.selectInput}
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              aria-label="Filter by category"
+            >
+              <option value="all">All Categories</option>
+              {TRANSACTION_CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.icon} {c.label}
+                </option>
+              ))}
+            </select>
+          )}
           {activeTab === 'transactions' && availableBanks.length > 0 && (
             <select
               className={styles.selectInput}
@@ -658,6 +864,25 @@ export default function TransactionsClient({
                   {label}
                 </button>
               ))}
+              {uncategorizedCount > 0 && (
+                <button
+                  type="button"
+                  className={`${styles.filterPill} ${
+                    categoryFilter === 'uncategorized'
+                      ? styles.filterPillActive
+                      : ''
+                  }`}
+                  onClick={() =>
+                    setCategoryFilter(
+                      categoryFilter === 'uncategorized'
+                        ? 'all'
+                        : 'uncategorized'
+                    )
+                  }
+                >
+                  ❓ Uncategorized ({uncategorizedCount})
+                </button>
+              )}
             </div>
 
             <div className={styles.pillGroup}>
@@ -695,6 +920,7 @@ export default function TransactionsClient({
                   <thead>
                     <tr>
                       <th>Type</th>
+                      <th>Category</th>
                       <th>Time (UTC+7)</th>
                       <th>Description</th>
                       <th>Reference</th>
@@ -719,6 +945,22 @@ export default function TransactionsClient({
                           >
                             {tx.direction === 'in' ? '↓ IN' : '↑ OUT'}
                           </span>
+                        </td>
+                        <td onClick={(e) => e.stopPropagation()}>
+                          <select
+                            className={styles.catSelect}
+                            value={tx.category ?? 'uncategorized'}
+                            aria-label="Transaction category"
+                            onChange={(e) =>
+                              handleCategoryChange(tx.id, e.target.value)
+                            }
+                          >
+                            {TRANSACTION_CATEGORIES.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.icon} {c.label}
+                              </option>
+                            ))}
+                          </select>
                         </td>
                         <td className={styles.muted}>
                           {formatDateTimeVn(tx.transaction_at ?? tx.created_at)}
@@ -995,6 +1237,26 @@ export default function TransactionsClient({
               </div>
 
               <div className={styles.detailItem}>
+                <span className={styles.detailLabel}>
+                  Category ({selectedTx.category_source || 'auto'})
+                </span>
+                <select
+                  className={styles.catSelect}
+                  style={{ padding: '0.45rem 0.7rem', fontSize: '0.86rem' }}
+                  value={selectedTx.category ?? 'uncategorized'}
+                  onChange={(e) =>
+                    handleCategoryChange(selectedTx.id, e.target.value)
+                  }
+                >
+                  {TRANSACTION_CATEGORIES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.icon} {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className={styles.detailItem}>
                 <span className={styles.detailLabel}>Bank &amp; Account</span>
                 <span className={styles.detailValue}>
                   {selectedTx.bank_app} · {selectedTx.account_number || '—'}
@@ -1046,6 +1308,112 @@ export default function TransactionsClient({
             </div>
           </div>
         </div>
+      )}
+      {/* Category Rules Modal */}
+      {showRulesModal && (
+        <ModalOverlay onClose={() => setShowRulesModal(false)}>
+          <div className={styles.modalBox}>
+            <div className={styles.drawerHeader}>
+              <h2 className={styles.drawerTitle}>Auto-Category Rules</h2>
+              <button
+                type="button"
+                className={styles.closeBtn}
+                onClick={() => setShowRulesModal(false)}
+              >
+                ×
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleCreateRule}
+              style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}
+            >
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <input
+                  required
+                  className={styles.searchInput}
+                  style={{ flex: 1, minWidth: '150px' }}
+                  placeholder="Keyword (e.g. shopee, grab, highlands)"
+                  value={newRuleKeyword}
+                  onChange={(e) => setNewRuleKeyword(e.target.value)}
+                />
+                <select
+                  className={styles.selectInput}
+                  value={newRuleCategory}
+                  onChange={(e) => setNewRuleCategory(e.target.value)}
+                >
+                  {TRANSACTION_CATEGORIES.filter(
+                    (c) => c.id !== 'uncategorized'
+                  ).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.icon} {c.label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className={styles.selectInput}
+                  value={newRuleDirection}
+                  onChange={(e) =>
+                    setNewRuleDirection(
+                      e.target.value as 'out' | 'in' | 'any'
+                    )
+                  }
+                >
+                  <option value="out">Outflow</option>
+                  <option value="in">Inflow</option>
+                  <option value="any">Any</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                className={styles.btnPrimary}
+                style={{ justifyContent: 'center' }}
+                disabled={isPending}
+              >
+                Add Rule &amp; Apply to Past Transactions
+              </button>
+            </form>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              {rules.length === 0 ? (
+                <div className={styles.muted}>
+                  No custom DB rules loaded (built-in Vietnam merchant dictionary is active).
+                </div>
+              ) : (
+                rules.map((rule) => {
+                  const meta = getCategoryMeta(rule.category)
+                  return (
+                    <div key={rule.id} className={styles.ruleRow}>
+                      <div>
+                        <code>{rule.keyword}</code>{' '}
+                        <span className={styles.muted}>
+                          ({rule.match_direction}) → {meta.icon} {meta.label}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.refBtn}
+                        onClick={() =>
+                          startTransition(async () => {
+                            const res = await deleteCategoryRule(rule.id)
+                            if (res.ok) {
+                              setRules((prev) =>
+                                prev.filter((r) => r.id !== rule.id)
+                              )
+                              toast.info('Rule deleted')
+                            }
+                          })
+                        }
+                      >
+                        Del
+                      </button>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </div>
+        </ModalOverlay>
       )}
     </div>
   )
