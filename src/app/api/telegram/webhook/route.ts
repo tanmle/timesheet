@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server'
-import { parseWorklogExcel } from '@/utils/parseWorklog'
-import { generateInvoicePdf, type InvoiceData } from '@/utils/generateInvoicePdf'
-import { getInvoiceDefaultsFromEnv } from '@/utils/invoiceConfig'
 import { createClient } from '@supabase/supabase-js'
 import { getParserForApp } from '@/utils/bankNotifications/parsers/registry'
+import {
+  EmptyWorklogError,
+  generateInvoiceFromWorklog,
+} from '@/utils/invoiceFromWorklog'
 
 // We need a service role client to bypass RLS in the webhook (since there's no active user session)
 const supabaseAdmin = createClient(
@@ -14,14 +15,6 @@ const supabaseAdmin = createClient(
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN
 const AUTHORIZED_CHAT_ID = process.env.TELEGRAM_CHAT_ID
 const TELEGRAM_WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET
-
-const invoiceDefaults = getInvoiceDefaultsFromEnv()
-const DEFAULT_PROJECT_MAPPING = invoiceDefaults.projectMapping
-const DEFAULT_SENDER = invoiceDefaults.senderName || 'Sender'
-const DEFAULT_BILL_TO = invoiceDefaults.billTo || 'Client'
-const DEFAULT_RATE = invoiceDefaults.hourlyRate
-const MAX_BILLABLE_HOURS = invoiceDefaults.maxBillableHours || Infinity
-const DEFAULT_BANK = invoiceDefaults.bank
 
 export async function POST(req: Request) {
   try {
@@ -204,111 +197,36 @@ export async function POST(req: Request) {
     const fileContent = await fetch(downloadUrl)
     const arrayBuffer = await fileContent.arrayBuffer()
 
-    // 3. Parse Worklog
-    const parsedData = parseWorklogExcel(arrayBuffer)
-    if (parsedData.length === 0) {
-      await sendMessage(chatId, '❌ No worklog data found in the file.')
-      return NextResponse.json({ status: 'empty' })
-    }
-
-    const userData = parsedData[0] // Khoa
-    
-    // Map project names and apply 70h cap
-    let totalActual = 0
-    let projects = userData.projects.map(p => {
-      totalActual += p.totalHours
-      return {
-        name: DEFAULT_PROJECT_MAPPING[p.name] || p.name,
-        actualHours: p.totalHours,
-        billableHours: p.totalHours
+    // 3. Generate Invoice PDF & save to DB via shared helper
+    let result
+    try {
+      result = await generateInvoiceFromWorklog(supabaseAdmin, {
+        arrayBuffer,
+        filename: doc.file_name,
+        save: true,
+      })
+    } catch (err) {
+      if (err instanceof EmptyWorklogError) {
+        await sendMessage(chatId, '❌ No worklog data found in the file.')
+        return NextResponse.json({ status: 'empty' })
       }
-    })
-
-    if (totalActual > MAX_BILLABLE_HOURS) {
-      const ratio = MAX_BILLABLE_HOURS / totalActual
-      projects = projects.map(p => ({
-        ...p,
-        billableHours: Math.round(p.actualHours * ratio * 100) / 100
-      }))
+      throw err
     }
 
-    // Determine dates from filename if possible
-    let dateRangeStr = ''
-    let invoiceDate = new Date()
-    const dateMatch = doc.file_name.match(/(\d{2}\.\d{2}\.\d{4})_(\d{2}\.\d{2}\.\d{4})/)
-    if (dateMatch) {
-      dateRangeStr = `${dateMatch[1]}_${dateMatch[2]}`
-      const [d, m, y] = dateMatch[2].split('.')
-      invoiceDate = new Date(Number(y), Number(m) - 1, Number(d))
-    }
-
-    // 4. Generate Invoice Data
-    // Next invoice number needs Admin privileges because RLS requires auth
-    const { data: numData } = await supabaseAdmin
-      .from('invoices')
-      .select('invoice_number')
-      .order('invoice_number', { ascending: false })
-      .limit(1)
-    
-    const invoiceNumber = (numData && numData.length > 0) ? numData[0].invoice_number + 1 : 1
-
-    const invoiceDataPayload: InvoiceData = {
-      senderName: DEFAULT_SENDER,
-      billTo: DEFAULT_BILL_TO,
-      invoiceNumber,
-      invoiceDate,
-      dateRangeStr,
-      items: projects.map(p => ({
-        name: p.name,
-        quantity: p.billableHours,
-        rate: DEFAULT_RATE,
-      })),
-      taxRate: 0,
-      bankDetails: DEFAULT_BANK
-    }
-
-    // 5. Generate PDF
-    const pdfDoc = generateInvoicePdf(invoiceDataPayload)
-    const pdfBuffer = pdfDoc.output('arraybuffer')
-
-    // 6. Save to DB
-    const subtotal = invoiceDataPayload.items.reduce((sum, i) => sum + i.quantity * i.rate, 0)
-    
-    // Using service role to bypass RLS since this is a webhook
-    const { error: dbError } = await supabaseAdmin.from('invoices').insert({
-      invoice_number: invoiceNumber,
-      sender_name: DEFAULT_SENDER,
-      bill_to: DEFAULT_BILL_TO,
-      invoice_date: invoiceDate.toISOString().split('T')[0],
-      date_range_str: dateRangeStr,
-      items: invoiceDataPayload.items.map(i => ({
-        name: i.name,
-        quantity: i.quantity,
-        rate: i.rate,
-        amount: i.quantity * i.rate
-      })),
-      subtotal,
-      tax_rate: 0,
-      total: subtotal,
-      notes: `Bank Name: ${DEFAULT_BANK.bankName}\nAddress: ${DEFAULT_BANK.address}\nRouting Number: ${DEFAULT_BANK.routingNumber}\nAccount Number: ${DEFAULT_BANK.accountNumber}`,
-      is_paid: false
-    })
-
-    if (dbError) {
-      console.error('Failed to save to DB:', dbError)
+    if (result.dbError) {
+      console.error('Failed to save to DB:', result.dbError)
       await sendMessage(chatId, '⚠️ Generated PDF, but failed to save to database.')
     }
 
-    // 7. Send PDF back
-    const filename = dateRangeStr 
-      ? `Khoa_Invoice_${dateRangeStr}.pdf` 
-      : `Khoa_Invoice_${invoiceDate.getTime()}.pdf`
-
+    // 4. Send PDF back
     const formData = new FormData()
     formData.append('chat_id', chatId)
-    const blob = new Blob([pdfBuffer], { type: 'application/pdf' })
-    formData.append('document', blob, filename)
-    formData.append('caption', `✅ Invoice #${invoiceNumber} Generated\nTotal: $${subtotal.toFixed(2)}${totalActual > MAX_BILLABLE_HOURS ? `\n(Capped at ${MAX_BILLABLE_HOURS}h)` : ''}`)
+    const blob = new Blob([result.pdfBuffer], { type: 'application/pdf' })
+    formData.append('document', blob, result.pdfFilename)
+    formData.append(
+      'caption',
+      `✅ Invoice #${result.invoiceNumber} Generated\nTotal: $${result.subtotal.toFixed(2)}${result.totalActualHours > result.maxBillableHours ? `\n(Capped at ${result.maxBillableHours}h)` : ''}`
+    )
 
     await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument`, {
       method: 'POST',
