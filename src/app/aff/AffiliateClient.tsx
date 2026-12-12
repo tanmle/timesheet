@@ -208,6 +208,134 @@ export default function AffiliateClient({
     })
   }
 
+  if (!isAdmin) {
+    return (
+      <div
+        className={styles.page}
+        style={{
+          maxWidth: '540px',
+          minHeight: '85vh',
+          justifyContent: 'center',
+        }}
+      >
+        <div className={styles.card} style={{ gap: '1.1rem', padding: '1.5rem' }}>
+          <div style={{ textAlign: 'center' }}>
+            <h1 className={styles.title} style={{ fontSize: '1.45rem' }}>
+              Shopee &amp; Lazada Link
+            </h1>
+            <p className={styles.subtitle} style={{ marginTop: '0.25rem' }}>
+              Dán link sản phẩm để tạo link mua hàng nhanh
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className={styles.btnPrimary}
+            style={{ width: '100%', padding: '0.85rem 1rem', fontSize: '0.95rem' }}
+            onClick={handlePasteAndConvert}
+            disabled={isPending}
+          >
+            {isPending ? 'Đang tạo link...' : '📋 Paste từ Clipboard'}
+          </button>
+
+          <textarea
+            className={styles.textarea}
+            style={{ minHeight: '78px' }}
+            placeholder="Hoặc dán link Shopee / Lazada vào đây..."
+            value={inputText}
+            onChange={(e) => setInputText(e.target.value)}
+            onPaste={(e) => {
+              const pasted = e.clipboardData.getData('text')
+              if (!pasted) return
+              const hasSupported = extractUrlsFromText(pasted).some(
+                (u) => detectAffiliatePlatform(u) !== null
+              )
+              if (hasSupported) {
+                e.preventDefault()
+                setInputText(pasted)
+                runConvert(pasted, true)
+              }
+            }}
+          />
+
+          {inputText.trim() && (
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button
+                type="button"
+                className={styles.btnSecondary}
+                style={{ flex: 1 }}
+                onClick={() => {
+                  setInputText('')
+                  setLastResult(null)
+                }}
+              >
+                Xoá
+              </button>
+              <button
+                type="button"
+                className={styles.btnIndigo}
+                style={{ flex: 2 }}
+                disabled={isPending}
+                onClick={() => runConvert(inputText, true)}
+              >
+                {isPending ? 'Đang xử lý...' : 'Tạo Link'}
+              </button>
+            </div>
+          )}
+
+          {lastResult && (
+            <div className={styles.resultBox}>
+              {lastResult.items[0]?.product_title && (
+                <div style={{ fontSize: '0.86rem', fontWeight: 600 }}>
+                  {lastResult.items[0].product_title}
+                </div>
+              )}
+              <div className={styles.urlText} style={{ whiteSpace: 'pre-wrap' }}>
+                {lastResult.convertedText}
+              </div>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  style={{ flex: 1, padding: '0.48rem 0.75rem', fontSize: '0.82rem' }}
+                  onClick={() => handleCopy(lastResult.convertedText, 'link')}
+                >
+                  Copy Link
+                </button>
+                {lastResult.items[0]?.affiliate_url && (
+                  <a
+                    href={lastResult.items[0].affiliate_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={styles.btnIndigo}
+                    style={{
+                      flex: 1,
+                      padding: '0.48rem 0.75rem',
+                      fontSize: '0.82rem',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    Mở Link ↗
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div style={{ textAlign: 'center' }}>
+          <Link
+            href={isLoggedIn ? '/' : '/login?next=/aff'}
+            className={styles.muted}
+            style={{ textDecoration: 'none', opacity: 0.6 }}
+          >
+            {isLoggedIn ? 'Quay lại MyDay' : 'Admin'}
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className={styles.page}>
       <div className={styles.header}>
