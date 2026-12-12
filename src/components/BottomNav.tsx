@@ -29,6 +29,7 @@ const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
     items: [
       { href: '/transactions', label: 'Bank', icon: 'bank' },
       { href: '/bills', label: 'Bills', icon: 'bills' },
+      { href: '/aff', label: 'Affiliate', icon: 'affiliate' },
       { href: '/payroll', label: 'Payroll', icon: 'payroll' },
       { href: '/invoice', label: 'Invoice', icon: 'invoice' },
     ],
@@ -167,6 +168,12 @@ function NavIcon({ name }: { name: string }) {
         <line x1="7" y1="9" x2="13" y2="9" />
         <line x1="7" y1="13" x2="11" y2="13" />
         <rect x="14" y="11" width="4" height="4" rx="0.5" />
+      </svg>
+    ),
+    affiliate: (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
       </svg>
     ),
     more: (
