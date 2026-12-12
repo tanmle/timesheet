@@ -1,5 +1,6 @@
 import { getAuthUser } from '@/utils/getAuthUser'
 import { createAdminClient } from '@/utils/supabase/admin'
+import { getPublicAffiliateDefaults } from '@/server/services/affiliate.service'
 import { getAffiliateDashboardData } from './actions'
 import AffiliateClient from './AffiliateClient'
 
@@ -21,13 +22,9 @@ export default async function AffiliatePage() {
     )
   }
 
-  // Public / non-admin visitor: only load non-sensitive presets & default sub_id
-  const admin = createAdminClient()
-  const { data: cfg } = await admin
-    .from('affiliate_configs')
-    .select('sub_id_presets, default_sub_id')
-    .eq('platform', 'shopee')
-    .maybeSingle()
+  const { presets, defaultSubId } = await getPublicAffiliateDefaults(
+    createAdminClient()
+  )
 
   return (
     <AffiliateClient
@@ -35,16 +32,8 @@ export default async function AffiliatePage() {
       isLoggedIn={Boolean(profile)}
       initialConfigs={[]}
       initialLinks={[]}
-      publicPresets={
-        (cfg?.sub_id_presets as string[] | undefined) ?? [
-          'facebook',
-          'threads',
-          'tiktok',
-          'zalo',
-          'tele',
-        ]
-      }
-      publicDefaultSubId={(cfg?.default_sub_id as string | undefined) ?? 'myday'}
+      publicPresets={presets}
+      publicDefaultSubId={defaultSubId}
     />
   )
 }

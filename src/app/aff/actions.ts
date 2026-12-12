@@ -6,23 +6,13 @@ import { requireAuth } from '@/utils/auth'
 import { createAdminClient } from '@/utils/supabase/admin'
 import {
   convertAffiliateText,
-  type ConvertedAffiliateItem,
-} from '@/utils/affiliate/service'
-import type {
-  AffiliateConfigRecord,
-  AffiliatePlatform,
-} from '@/utils/affiliate/converter'
+  getAffiliateAdminData,
+  removeAffiliateLink,
+  upsertAffiliateConfig,
+  type PublicAffiliateConfig,
+} from '@/server/services/affiliate.service'
 
-export interface PublicAffiliateConfig {
-  platform: AffiliatePlatform
-  mode: 'direct' | 'template' | 'shopee_api'
-  affiliate_id: string | null
-  custom_template: string | null
-  default_sub_id: string | null
-  sub_id_presets: string[]
-  api_app_id: string | null
-  has_api_secret: boolean
-}
+export type { PublicAffiliateConfig }
 
 const saveConfigSchema = z.object({
   platform: z.enum(['shopee', 'lazada']),
@@ -35,53 +25,15 @@ const saveConfigSchema = z.object({
   api_secret: z.string().trim().max(160).optional().nullable(),
 })
 
-export async function getAffiliateDashboardData(): Promise<{
-  configs: PublicAffiliateConfig[]
-  links: ConvertedAffiliateItem[]
-}> {
+export async function getAffiliateDashboardData() {
   await requireAuth('admin')
-  const admin = createAdminClient()
-
-  const [cfgRes, linksRes] = await Promise.all([
-    admin.from('affiliate_configs').select('*').order('platform'),
-    admin
-      .from('affiliate_links')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(200),
-  ])
-
-  const configs: PublicAffiliateConfig[] = (
-    (cfgRes.data ?? []) as AffiliateConfigRecord[]
-  ).map((c) => ({
-    platform: c.platform,
-    mode: c.mode,
-    affiliate_id: c.affiliate_id,
-    custom_template: c.custom_template,
-    default_sub_id: c.default_sub_id,
-    sub_id_presets: c.sub_id_presets ?? [
-      'facebook',
-      'threads',
-      'tiktok',
-      'zalo',
-      'tele',
-    ],
-    api_app_id: c.api_app_id,
-    has_api_secret: Boolean(c.api_secret),
-  }))
-
-  return {
-    configs,
-    links: (linksRes.data ?? []) as ConvertedAffiliateItem[],
-  }
+  return getAffiliateAdminData(createAdminClient())
 }
 
 export async function convertLinksAction(input: {
   text: string
   subId?: string | null
 }) {
-  // Publicly usable: converts Shopee/Lazada links using server-side admin config
-  // without exposing affiliate IDs, templates, or API secrets to callers.
   const text = input.text.trim()
   if (!text) {
     return { ok: false as const, error: 'Please paste a URL or text first' }
@@ -90,8 +42,7 @@ export async function convertLinksAction(input: {
     return { ok: false as const, error: 'Input is too long (max 8000 chars)' }
   }
 
-  const admin = createAdminClient()
-  const result = await convertAffiliateText(admin, {
+  const result = await convertAffiliateText(createAdminClient(), {
     text,
     subId: input.subId,
   })
@@ -126,42 +77,28 @@ export async function saveAffiliateConfigAction(
     }
   }
 
-  const admin = createAdminClient()
-  const data = parsed.data
-  const updatePayload: Record<string, unknown> = {
-    platform: data.platform,
-    mode: data.mode,
-    affiliate_id: data.affiliate_id || null,
-    custom_template: data.custom_template || null,
-    default_sub_id: data.default_sub_id || 'myday',
-    api_app_id: data.api_app_id || null,
-    updated_at: new Date().toISOString(),
+  try {
+    await upsertAffiliateConfig(createAdminClient(), parsed.data)
+    revalidatePath('/aff')
+    return { ok: true as const }
+  } catch (err) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : 'Failed to save settings',
+    }
   }
-
-  if (data.sub_id_presets) {
-    updatePayload.sub_id_presets = data.sub_id_presets
-  }
-  if (data.api_secret && data.api_secret.length > 0) {
-    updatePayload.api_secret = data.api_secret
-  }
-
-  const { error } = await admin
-    .from('affiliate_configs')
-    .upsert(updatePayload, { onConflict: 'platform' })
-
-  if (error) {
-    return { ok: false as const, error: error.message }
-  }
-
-  revalidatePath('/aff')
-  return { ok: true as const }
 }
 
 export async function deleteAffiliateLinkAction(id: string) {
   await requireAuth('admin')
-  const admin = createAdminClient()
-  const { error } = await admin.from('affiliate_links').delete().eq('id', id)
-  if (error) return { ok: false as const, error: error.message }
-  revalidatePath('/aff')
-  return { ok: true as const }
+  try {
+    await removeAffiliateLink(createAdminClient(), id)
+    revalidatePath('/aff')
+    return { ok: true as const }
+  } catch (err) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : 'Failed to delete link',
+    }
+  }
 }

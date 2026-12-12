@@ -1,7 +1,7 @@
-import crypto from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createAdminClient } from '@/utils/supabase/admin'
+import { verifyBearerSecret } from '@/server/auth/apiAuth'
 import { convertAffiliateText } from '@/utils/affiliate/service'
 
 const requestSchema = z.object({
@@ -9,28 +9,13 @@ const requestSchema = z.object({
   sub_id: z.string().trim().max(64).optional(),
 })
 
-function constantTimeMatch(provided: string, expected: string): boolean {
-  const a = crypto.createHash('sha256').update(provided, 'utf8').digest()
-  const b = crypto.createHash('sha256').update(expected, 'utf8').digest()
-  return crypto.timingSafeEqual(a, b)
-}
-
 export async function POST(req: Request) {
-  const secret =
-    process.env.AFFILIATE_API_SECRET || process.env.BANK_NOTIFICATION_SECRET
-  if (!secret) {
-    return NextResponse.json(
-      { error: 'Affiliate endpoint secret is not configured' },
-      { status: 500 }
-    )
-  }
-
-  const authHeader = req.headers.get('authorization') ?? ''
-  const match = authHeader.match(/^Bearer\s+(.+)$/i)
-  const token = match ? match[1].trim() : null
-  if (!token || !constantTimeMatch(token, secret)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const auth = verifyBearerSecret(
+    req,
+    ['AFFILIATE_API_SECRET', 'BANK_NOTIFICATION_SECRET'],
+    'Affiliate endpoint secret is not configured'
+  )
+  if (!auth.ok) return auth.response
 
   let body: unknown
   try {

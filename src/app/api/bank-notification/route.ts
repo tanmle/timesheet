@@ -1,7 +1,7 @@
-import crypto from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createAdminClient } from '@/utils/supabase/admin'
+import { verifyBearerSecret } from '@/server/auth/apiAuth'
 import { getParserForApp, getSupportedBankApps } from '@/utils/bankNotifications/parsers/registry'
 import {
   BankNotificationDbError,
@@ -36,18 +36,6 @@ const bankNotificationSchema = z.object({
     .optional(),
 })
 
-function constantTimeTokenMatch(provided: string, expected: string): boolean {
-  const providedDigest = crypto.createHash('sha256').update(provided, 'utf8').digest()
-  const expectedDigest = crypto.createHash('sha256').update(expected, 'utf8').digest()
-  return crypto.timingSafeEqual(providedDigest, expectedDigest)
-}
-
-function extractBearerToken(authHeader: string | null): string | null {
-  if (!authHeader) return null
-  const match = authHeader.match(/^Bearer\s+(.+)$/i)
-  return match ? match[1].trim() : null
-}
-
 function getClientIp(req: Request): string {
   const forwarded = req.headers.get('x-forwarded-for')
   if (forwarded) {
@@ -77,18 +65,12 @@ export function resetRateLimitForTests(): void {
 }
 
 export async function POST(req: Request) {
-  const secret = process.env.BANK_NOTIFICATION_SECRET
-  if (!secret) {
-    return NextResponse.json(
-      { error: 'Bank notification endpoint is not configured' },
-      { status: 500 }
-    )
-  }
-
-  const token = extractBearerToken(req.headers.get('authorization'))
-  if (!token || !constantTimeTokenMatch(token, secret)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const auth = verifyBearerSecret(
+    req,
+    ['BANK_NOTIFICATION_SECRET'],
+    'Bank notification endpoint is not configured'
+  )
+  if (!auth.ok) return auth.response
 
   const clientIp = getClientIp(req)
   if (isRateLimited(clientIp)) {
