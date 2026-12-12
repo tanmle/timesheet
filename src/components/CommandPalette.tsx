@@ -32,6 +32,7 @@ const PAGE_COMMANDS: Omit<CommandItem, 'id' | 'kind'>[] = [
   { label: 'Bank & Cashflow', hint: 'VCB transactions & notification logs', href: '/transactions', adminOnly: true },
   { label: 'Bills & Payees', hint: 'Saved STK, VietQR bills & auto-paid', href: '/bills', adminOnly: true },
   { label: 'Affiliate Studio', hint: 'Convert Shopee & Lazada affiliate links', href: '/aff' },
+  { label: 'API Reference', hint: 'Interactive OpenAPI / Swagger docs', href: '/api-docs', adminOnly: true },
   { label: 'Invoices', hint: 'Generate PDF from Excel or timesheet', href: '/invoice', adminOnly: true },
   { label: 'CV Builder', hint: 'Edit & export multi-theme CVs', href: '/cv', adminOnly: true },
   { label: 'Team', hint: 'Members, rates & bank details', href: '/team', adminOnly: true },
