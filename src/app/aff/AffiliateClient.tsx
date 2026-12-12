@@ -51,6 +51,7 @@ export default function AffiliateClient({
     'all' | 'shopee' | 'lazada'
   >('all')
   const [searchQuery, setSearchQuery] = useState('')
+  const [autoOnPaste, setAutoOnPaste] = useState(true)
   const [isPending, startTransition] = useTransition()
 
   // Settings Modal
@@ -285,6 +286,19 @@ export default function AffiliateClient({
           placeholder="Paste a Shopee/Lazada link or a whole Facebook post with multiple links..."
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}
+          onPaste={(e) => {
+            if (!autoOnPaste || inputText.trim().length > 0) return
+            const pasted = e.clipboardData.getData('text')
+            if (!pasted) return
+            const hasSupported = extractUrlsFromText(pasted).some(
+              (u) => detectAffiliatePlatform(u) !== null
+            )
+            if (hasSupported) {
+              e.preventDefault()
+              setInputText(pasted)
+              runConvert(pasted, true)
+            }
+          }}
         />
 
         <div
@@ -296,7 +310,7 @@ export default function AffiliateClient({
             gap: '0.6rem',
           }}
         >
-          <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
             {detectedStats.shopee > 0 && (
               <span className={styles.badgeShopee}>
                 Shopee ×{detectedStats.shopee}
@@ -312,9 +326,20 @@ export default function AffiliateClient({
                 Supports s.shopee.vn, shp.ee, shopee.vn, s.lazada.vn, lazada.vn
               </span>
             )}
+            <label
+              className={styles.muted}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', cursor: 'pointer' }}
+            >
+              <input
+                type="checkbox"
+                checked={autoOnPaste}
+                onChange={(e) => setAutoOnPaste(e.target.checked)}
+              />
+              Auto-convert on paste
+            </label>
           </div>
 
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             {inputText && (
               <button
                 type="button"
@@ -327,6 +352,14 @@ export default function AffiliateClient({
                 Clear
               </button>
             )}
+            <button
+              type="button"
+              className={styles.btnPrimary}
+              disabled={isPending}
+              onClick={handlePasteAndConvert}
+            >
+              {isPending ? 'Converting...' : '📋 Paste & Auto-Copy'}
+            </button>
             <button
               type="button"
               className={styles.btnIndigo}
