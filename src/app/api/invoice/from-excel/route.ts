@@ -5,7 +5,7 @@ import {
   EmptyWorklogError,
   generateInvoiceFromWorklog,
   type InvoiceFromWorklogOverrides,
-} from '@/utils/invoiceFromWorklog'
+} from '@/server/services/invoice.service'
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024 // 5 MB
 

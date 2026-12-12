@@ -1,4 +1,7 @@
 import { VIETQR_BANKS } from './vietqr'
+import { normalizeVnText } from './vnFormat'
+
+export const normalizeText = normalizeVnText
 
 const BANK_ALIAS_MAP: Record<string, string> = {
   vcb: 'VCB',
@@ -35,17 +38,6 @@ const BANK_ALIAS_MAP: Record<string, string> = {
 
 for (const bank of VIETQR_BANKS) {
   BANK_ALIAS_MAP[bank.code.toLowerCase()] = bank.code
-}
-
-export function normalizeText(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim()
 }
 
 /**

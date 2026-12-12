@@ -1,3 +1,7 @@
+import { normalizeVnText } from '../vnFormat'
+
+export const normalizeForMatch = normalizeVnText
+
 export type TransactionCategory =
   | 'food'
   | 'shopping'
@@ -100,17 +104,6 @@ const BUILTIN_RULES: readonly CategoryRule[] = [
   { keyword: 'pharmacity', match_direction: 'out', category: 'health', priority: 20 },
   { keyword: 'an khang', match_direction: 'out', category: 'health', priority: 20 },
 ]
-
-export function normalizeForMatch(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim()
-}
 
 function matchRules(
   normalizedDesc: string,

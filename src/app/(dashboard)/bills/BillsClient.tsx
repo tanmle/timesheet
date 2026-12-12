@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import ModalOverlay from '@/components/ModalOverlay'
 import { createClient } from '@/utils/supabase/client'
 import { getVietQRUrl, VIETQR_BANKS } from '@/utils/vietqr'
+import { formatVndInput, parseVndInput } from '@/utils/vnFormat'
 import {
   cancelBill,
   createBill,
@@ -30,17 +31,6 @@ interface VietQrBankOption {
 
 function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat('vi-VN').format(Math.round(amount))} ₫`
-}
-
-function formatVndInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '')
-  if (!digits) return ''
-  return new Intl.NumberFormat('vi-VN').format(Number(digits))
-}
-
-function parseVndInput(formatted: string): number {
-  const digits = formatted.replace(/\D/g, '')
-  return digits ? Number(digits) : 0
 }
 
 function getTodayVn(): string {

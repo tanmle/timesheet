@@ -6,9 +6,9 @@ vi.mock('@/utils/supabase/admin', () => ({
   createAdminClient: vi.fn(() => ({})),
 }))
 
-vi.mock('@/utils/invoiceFromWorklog', async (importOriginal) => {
+vi.mock('@/server/services/invoice.service', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('@/utils/invoiceFromWorklog')>()
+    await importOriginal<typeof import('@/server/services/invoice.service')>()
   return {
     ...actual,
     generateInvoiceFromWorklog: (...args: unknown[]) => mockGenerate(...args),
@@ -16,7 +16,7 @@ vi.mock('@/utils/invoiceFromWorklog', async (importOriginal) => {
 })
 
 import { POST } from './route'
-import { EmptyWorklogError } from '@/utils/invoiceFromWorklog'
+import { EmptyWorklogError } from '@/server/services/invoice.service'
 
 function makeMultipartRequest(
   fields: Record<string, string | File>,

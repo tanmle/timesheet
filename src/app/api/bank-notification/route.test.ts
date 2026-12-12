@@ -6,9 +6,11 @@ vi.mock('@/utils/supabase/admin', () => ({
   createAdminClient: vi.fn(() => ({})),
 }))
 
-vi.mock('@/utils/bankNotifications/service', async (importOriginal) => {
+vi.mock('@/server/services/bankNotification.service', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('@/utils/bankNotifications/service')>()
+    await importOriginal<
+      typeof import('@/server/services/bankNotification.service')
+    >()
   return {
     ...actual,
     processBankNotification: (...args: unknown[]) =>
@@ -17,7 +19,7 @@ vi.mock('@/utils/bankNotifications/service', async (importOriginal) => {
 })
 
 import { POST, resetRateLimitForTests } from './route'
-import { BankNotificationDbError } from '@/utils/bankNotifications/service'
+import { BankNotificationDbError } from '@/server/services/bankNotification.service'
 
 function makeRequest(
   body: string | object,

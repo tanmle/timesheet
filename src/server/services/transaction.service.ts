@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { getParserForApp } from '@/utils/bankNotifications/parsers/registry'
 import {
   categorizeTransaction,
   normalizeForMatch,
 } from '@/utils/bankNotifications/categorizer'
-import { buildTransactionDedupeKey } from '@/utils/bankNotifications/service'
+import { getParserForApp } from '@/utils/bankNotifications/parsers/registry'
+export { reparseNotificationRow } from './bankNotification.service'
 import type {
   BankNotificationRow,
   BankTransactionRow,
@@ -177,99 +177,4 @@ export async function autoTagAndSyncBalances(supabase: SupabaseClient) {
   }
 
   return { updatedCount, backfilledBalances }
-}
-
-export async function reparseNotificationRow(
-  supabase: SupabaseClient,
-  notif: BankNotificationRow
-): Promise<{
-  status: 'processed' | 'duplicate' | 'ignored' | 'failed'
-  transactionId: string | null
-  reason?: string
-}> {
-  const parser = getParserForApp(notif.app)
-  if (!parser) {
-    const reason = `Unsupported application: ${notif.app}`
-    await supabase
-      .from('bank_notifications')
-      .update({ processing_status: 'failed', parse_error: reason })
-      .eq('id', notif.id)
-    return { status: 'failed', transactionId: null, reason }
-  }
-
-  const parseResult = parser.parse(notif.notification)
-  if (parseResult.kind === 'ignored') {
-    await supabase
-      .from('bank_notifications')
-      .update({ processing_status: 'ignored', parse_error: parseResult.reason })
-      .eq('id', notif.id)
-    return { status: 'ignored', transactionId: null, reason: parseResult.reason }
-  }
-  if (parseResult.kind === 'unrecognized') {
-    await supabase
-      .from('bank_notifications')
-      .update({ processing_status: 'failed', parse_error: parseResult.reason })
-      .eq('id', notif.id)
-    return { status: 'failed', transactionId: null, reason: parseResult.reason }
-  }
-
-  const tx = parseResult.transaction
-  const dedupeKey = buildTransactionDedupeKey(parser.bankId, tx)
-
-  const { data: existingTx } = await supabase
-    .from('bank_transactions')
-    .select('id')
-    .eq('dedupe_key', dedupeKey)
-    .maybeSingle()
-
-  if (existingTx) {
-    await supabase
-      .from('bank_notifications')
-      .update({
-        processing_status: 'duplicate',
-        parse_error: null,
-        transaction_id: existingTx.id,
-      })
-      .eq('id', notif.id)
-    return { status: 'duplicate', transactionId: existingTx.id }
-  }
-
-  const { data: insertedTx, error: insertError } = await supabase
-    .from('bank_transactions')
-    .insert({
-      bank_app: parser.bankId,
-      direction: tx.direction,
-      amount: tx.amount,
-      currency: tx.currency,
-      account_number: tx.accountNumber,
-      balance: tx.balance,
-      description: tx.description,
-      reference: tx.reference,
-      transaction_at: tx.transactionAt ?? notif.received_at,
-      dedupe_key: dedupeKey,
-    })
-    .select('id')
-    .single()
-
-  if (insertError || !insertedTx) {
-    await supabase
-      .from('bank_notifications')
-      .update({
-        processing_status: 'failed',
-        parse_error: 'Failed to insert transaction during reparse',
-      })
-      .eq('id', notif.id)
-    return { status: 'failed', transactionId: null, reason: 'Failed to insert transaction' }
-  }
-
-  await supabase
-    .from('bank_notifications')
-    .update({
-      processing_status: 'processed',
-      parse_error: null,
-      transaction_id: insertedTx.id,
-    })
-    .eq('id', notif.id)
-
-  return { status: 'processed', transactionId: insertedTx.id }
 }

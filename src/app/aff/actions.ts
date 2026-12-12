@@ -9,10 +9,7 @@ import {
   getAffiliateAdminData,
   removeAffiliateLink,
   upsertAffiliateConfig,
-  type PublicAffiliateConfig,
 } from '@/server/services/affiliate.service'
-
-export type { PublicAffiliateConfig }
 
 const saveConfigSchema = z.object({
   platform: z.enum(['shopee', 'lazada']),

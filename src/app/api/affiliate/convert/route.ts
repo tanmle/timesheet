@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { verifyBearerSecret } from '@/server/auth/apiAuth'
-import { convertAffiliateText } from '@/utils/affiliate/service'
+import { convertAffiliateText } from '@/server/services/affiliate.service'
 
 const requestSchema = z.object({
   text: z.string().trim().min(1, 'text or url is required').max(16_000),

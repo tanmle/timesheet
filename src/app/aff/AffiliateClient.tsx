@@ -8,13 +8,15 @@ import {
   detectAffiliatePlatform,
   extractUrlsFromText,
 } from '@/utils/affiliate/converter'
-import type { ConvertedAffiliateItem } from '@/utils/affiliate/service'
+import type {
+  ConvertedAffiliateItem,
+  PublicAffiliateConfig,
+} from '@/utils/affiliate/types'
 import {
   convertLinksAction,
   deleteAffiliateLinkAction,
   getAffiliateDashboardData,
   saveAffiliateConfigAction,
-  type PublicAffiliateConfig,
 } from './actions'
 import styles from './Affiliate.module.css'
 

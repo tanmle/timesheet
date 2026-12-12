@@ -4,7 +4,7 @@ import {
   BankNotificationDbError,
   processBankNotification,
   UnsupportedBankAppError,
-} from './service'
+} from '@/server/services/bankNotification.service'
 
 interface NotificationRow {
   id: string

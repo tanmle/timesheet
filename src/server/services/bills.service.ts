@@ -198,3 +198,47 @@ export async function cloneBillForNextMonth(
   }
   return { ...created, amount: Number(created.amount) } as PaymentBillRow
 }
+
+export async function setPayeeFavorite(
+  supabase: SupabaseClient,
+  id: string,
+  isFavorite: boolean
+): Promise<void> {
+  const { error } = await supabase
+    .from('bank_payees')
+    .update({ is_favorite: isFavorite })
+    .eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+export async function deletePayeeRecord(
+  supabase: SupabaseClient,
+  id: string
+): Promise<void> {
+  const { error } = await supabase.from('bank_payees').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+export async function markBillPaid(
+  supabase: SupabaseClient,
+  billId: string
+): Promise<void> {
+  const { error } = await supabase
+    .from('payment_bills')
+    .update({ status: 'paid', paid_at: new Date().toISOString() })
+    .eq('id', billId)
+    .eq('status', 'unpaid')
+  if (error) throw new Error(error.message)
+}
+
+export async function cancelUnpaidBill(
+  supabase: SupabaseClient,
+  billId: string
+): Promise<void> {
+  const { error } = await supabase
+    .from('payment_bills')
+    .update({ status: 'cancelled' })
+    .eq('id', billId)
+    .eq('status', 'unpaid')
+  if (error) throw new Error(error.message)
+}

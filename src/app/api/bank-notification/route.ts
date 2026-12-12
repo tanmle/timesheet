@@ -7,7 +7,7 @@ import {
   BankNotificationDbError,
   processBankNotification,
   UnsupportedBankAppError,
-} from '@/utils/bankNotifications/service'
+} from '@/server/services/bankNotification.service'
 
 const MAX_BODY_BYTES = 16 * 1024 // 16 KB
 const RATE_LIMIT_WINDOW_MS = 60_000

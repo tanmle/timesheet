@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { getParserForApp } from '@/utils/bankNotifications/parsers/registry'
+import { getLatestBankBalance } from './bankNotification.service'
 
 function formatVnd(n: number): string {
   return `${new Intl.NumberFormat('vi-VN').format(Math.round(n))} ₫`
@@ -10,48 +10,9 @@ export async function handleTelegramCommand(
   cmd: string
 ): Promise<string | null> {
   if (cmd === '/balance') {
-    const { data: latest } = await supabase
-      .from('bank_transactions')
-      .select('balance, account_number, transaction_at, created_at')
-      .not('balance', 'is', null)
-      .order('transaction_at', { ascending: false, nullsFirst: false })
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-
-    let resolvedBalance =
-      latest?.balance !== null && latest?.balance !== undefined
-        ? Number(latest.balance)
-        : null
-    let resolvedAccount = latest?.account_number || 'VCB'
-
-    if (resolvedBalance === null) {
-      const { data: recentNotifs } = await supabase
-        .from('bank_notifications')
-        .select('app, notification, transaction_id')
-        .in('processing_status', ['processed', 'duplicate'])
-        .order('created_at', { ascending: false })
-        .limit(10)
-
-      for (const n of recentNotifs ?? []) {
-        const parser = getParserForApp(n.app as string)
-        const parsed = parser?.parse(n.notification as string)
-        if (parsed?.kind === 'transaction' && parsed.transaction.balance !== null) {
-          resolvedBalance = parsed.transaction.balance
-          resolvedAccount = parsed.transaction.accountNumber || resolvedAccount
-          if (n.transaction_id) {
-            await supabase
-              .from('bank_transactions')
-              .update({ balance: resolvedBalance })
-              .eq('id', n.transaction_id)
-          }
-          break
-        }
-      }
-    }
-
-    return resolvedBalance !== null
-      ? `🏦 VCB Balance (${resolvedAccount}): ${formatVnd(resolvedBalance)}`
+    const { balance, accountNumber } = await getLatestBankBalance(supabase)
+    return balance !== null
+      ? `🏦 VCB Balance (${accountNumber}): ${formatVnd(balance)}`
       : 'No VCB balance recorded yet.'
   }
 
