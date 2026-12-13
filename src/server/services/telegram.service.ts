@@ -1,5 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getLatestBankBalance } from './bankNotification.service'
+import { convertAffiliateText } from './affiliate.service'
+import {
+  detectAffiliatePlatform,
+  extractUrlsFromText,
+} from '@/utils/affiliate/converter'
 
 function formatVnd(n: number): string {
   return `${new Intl.NumberFormat('vi-VN').format(Math.round(n))} ₫`
@@ -7,7 +12,8 @@ function formatVnd(n: number): string {
 
 export async function handleTelegramCommand(
   supabase: SupabaseClient,
-  cmd: string
+  cmd: string,
+  rawText = ''
 ): Promise<string | null> {
   if (cmd === '/balance') {
     const { balance, accountNumber } = await getLatestBankBalance(supabase)
@@ -66,8 +72,45 @@ export async function handleTelegramCommand(
     return `📊 This Month Cashflow\nIn: +${formatVnd(inflow)}\nOut: -${formatVnd(outflow)}\nNet: ${inflow - outflow >= 0 ? '+' : '-'}${formatVnd(Math.abs(inflow - outflow))}${topCats.length ? `\n\nTop Categories:\n${topCats.join('\n')}` : ''}`
   }
 
+  if (cmd === '/aff') {
+    const payload = rawText.replace(/^\/aff\b\s*/i, '').trim()
+    if (!payload) {
+      return '🔗 Dùng: /aff <link Shopee hoặc Lazada>\nHoặc dán thẳng link Shopee/Lazada vào chat để bot tự chuyển đổi!'
+    }
+    const res = await convertAffiliateText(supabase, {
+      text: payload,
+      subId: 'tele',
+    })
+    if (res.items.length === 0) {
+      return '❌ Không tìm thấy link Shopee hoặc Lazada hợp lệ.'
+    }
+    const title = res.items[0]?.product_title
+      ? `📦 ${res.items[0].product_title}\n`
+      : ''
+    return `${title}✅ Link Affiliate (#tele):\n${res.convertedText}`
+  }
+
   if (cmd === '/help' || cmd === '/start') {
-    return '🤖 MyDay Bot Commands:\n/balance — Latest VCB balance\n/bills — Unpaid bills summary\n/spending — This month cashflow & categories\nOr upload a .xlsx worklog to generate an invoice.'
+    return '🤖 MyDay Bot Commands:\n/aff <link> — Tạo link affiliate Shopee/Lazada (hoặc dán thẳng link)\n/balance — Latest VCB balance\n/bills — Unpaid bills summary\n/spending — This month cashflow & categories\nOr upload a .xlsx worklog to generate an invoice.'
+  }
+
+  // Auto-convert plain messages containing Shopee/Lazada URLs
+  if (!cmd.startsWith('/') && rawText) {
+    const hasAffUrl = extractUrlsFromText(rawText).some(
+      (u) => detectAffiliatePlatform(u) !== null
+    )
+    if (hasAffUrl) {
+      const res = await convertAffiliateText(supabase, {
+        text: rawText,
+        subId: 'tele',
+      })
+      if (res.items.length > 0) {
+        const title = res.items[0]?.product_title
+          ? `📦 ${res.items[0].product_title}\n`
+          : ''
+        return `${title}✅ Link Affiliate (#tele):\n${res.convertedText}`
+      }
+    }
   }
 
   return null

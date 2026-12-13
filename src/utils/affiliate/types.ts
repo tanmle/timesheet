@@ -9,6 +9,7 @@ export interface PublicAffiliateConfig {
   sub_id_presets: string[]
   api_app_id: string | null
   has_api_secret: boolean
+  use_short_link: boolean
 }
 
 export interface ConvertedAffiliateItem {
@@ -18,6 +19,9 @@ export interface ConvertedAffiliateItem {
   clean_url: string
   affiliate_url: string
   sub_id: string | null
+  short_code?: string | null
+  short_url?: string | null
+  click_count?: number
   product_title: string | null
   product_image: string | null
   warning?: string

@@ -12,6 +12,7 @@ export interface AffiliateConfigRecord {
   sub_id_presets: string[]
   api_app_id: string | null
   api_secret: string | null
+  use_short_link?: boolean
 }
 
 const SHOPEE_HOSTS = new Set([

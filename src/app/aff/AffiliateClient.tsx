@@ -85,6 +85,9 @@ export default function AffiliateClient({
   const [defaultSubId, setDefaultSubId] = useState(
     shopeeCfg?.default_sub_id ?? 'myday'
   )
+  const [useShortLink, setUseShortLink] = useState(
+    shopeeCfg?.use_short_link !== false
+  )
 
   const presets = useMemo(
     () =>
@@ -232,18 +235,19 @@ export default function AffiliateClient({
   }
 
   const handleShare = async (item: ConvertedAffiliateItem) => {
+    const shareUrl = item.short_url || item.affiliate_url
     if (typeof navigator !== 'undefined' && 'share' in navigator) {
       try {
         await navigator.share({
           title: item.product_title || 'Link mua hàng',
-          url: item.affiliate_url,
+          url: shareUrl,
         })
         return
       } catch {
         // User cancelled or share failed; fall back silently
       }
     }
-    await handleCopy(item.affiliate_url, 'link')
+    await handleCopy(shareUrl, 'link')
   }
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -258,12 +262,14 @@ export default function AffiliateClient({
           default_sub_id: defaultSubId,
           api_app_id: shopeeAppId,
           api_secret: shopeeSecret || undefined,
+          use_short_link: useShortLink,
         }),
         saveAffiliateConfigAction({
           platform: 'lazada',
           mode: 'template',
           custom_template: lazadaTemplate,
           default_sub_id: defaultSubId,
+          use_short_link: useShortLink,
         }),
       ])
 
@@ -477,9 +483,9 @@ export default function AffiliateClient({
               </div>
 
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                {firstItem?.affiliate_url && (
+                {(firstItem?.short_url || firstItem?.affiliate_url) && (
                   <a
-                    href={firstItem.affiliate_url}
+                    href={firstItem.short_url || firstItem.affiliate_url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={styles.btnPrimary}
@@ -604,12 +610,17 @@ export default function AffiliateClient({
                       type="button"
                       className={styles.btnSecondary}
                       style={{ padding: '0.28rem 0.55rem', fontSize: '0.74rem' }}
-                      onClick={() => handleCopy(item.affiliate_url, 'link')}
+                      onClick={() =>
+                        handleCopy(
+                          item.short_url || item.affiliate_url,
+                          'link'
+                        )
+                      }
                     >
                       Copy
                     </button>
                     <a
-                      href={item.affiliate_url}
+                      href={item.short_url || item.affiliate_url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className={styles.btnIndigo}
@@ -883,6 +894,15 @@ export default function AffiliateClient({
                     {item.sub_id && (
                       <span className={styles.muted}>#{item.sub_id}</span>
                     )}
+                    <span
+                      className={styles.muted}
+                      style={{
+                        color:
+                          (item.click_count ?? 0) > 0 ? '#34d399' : undefined,
+                      }}
+                    >
+                      · {item.click_count ?? 0} clicks
+                    </span>
                     {item.product_title && (
                       <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>
                         {item.product_title}
@@ -893,7 +913,12 @@ export default function AffiliateClient({
                     <button
                       type="button"
                       className={styles.chip}
-                      onClick={() => handleCopy(item.affiliate_url, 'affiliate link')}
+                      onClick={() =>
+                        handleCopy(
+                          item.short_url || item.affiliate_url,
+                          'affiliate link'
+                        )
+                      }
                     >
                       Copy
                     </button>
@@ -916,7 +941,14 @@ export default function AffiliateClient({
                     )}
                   </div>
                 </div>
-                <div className={styles.urlText}>{item.affiliate_url}</div>
+                <div className={styles.urlText}>
+                  {item.short_url || item.affiliate_url}
+                </div>
+                {item.short_url && (
+                  <div className={styles.muted}>
+                    Target: {item.affiliate_url}
+                  </div>
+                )}
                 <div className={styles.muted}>Clean: {item.clean_url}</div>
               </div>
             ))}
@@ -1038,6 +1070,34 @@ export default function AffiliateClient({
                 placeholder="https://c.lazada.vn/t/c.xxxx?url={{encoded_url}}&sub_id1={{sub_id}}"
               />
             </div>
+
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '0.6rem',
+                padding: '0.7rem 0.85rem',
+                borderRadius: '0.6rem',
+                background: 'rgba(15,23,42,0.65)',
+                border: '1px solid rgba(148,163,184,0.18)',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={useShortLink}
+                onChange={(e) => setUseShortLink(e.target.checked)}
+                style={{ marginTop: '0.2rem' }}
+              />
+              <div>
+                <div style={{ fontSize: '0.86rem', fontWeight: 600, color: '#f8fafc' }}>
+                  Dùng link rút gọn riêng (myday.io.vn/s/...)
+                </div>
+                <div className={styles.muted} style={{ marginTop: '0.15rem' }}>
+                  Bật: tạo link ngắn riêng + đếm lượt click. Tắt: trả thẳng link Shopee / Lazada.
+                </div>
+              </div>
+            </label>
 
             <button
               type="submit"

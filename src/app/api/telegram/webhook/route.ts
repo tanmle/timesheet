@@ -42,14 +42,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ status: 'unauthorized' })
     }
 
-    // Handle text commands from authorized user before document check
-    const cmdText = (message.text || '').trim().toLowerCase()
-    if (cmdText.startsWith('/')) {
-      const cmd = cmdText.split(/\s+/)[0]
-      const reply = await handleTelegramCommand(supabaseAdmin, cmd)
+    // Handle text commands or auto-detected affiliate links before document check
+    const rawText = (message.text || '').trim()
+    const cmdText = rawText.toLowerCase()
+    if (rawText) {
+      const cmd = cmdText.startsWith('/') ? cmdText.split(/\s+/)[0] : ''
+      const reply = await handleTelegramCommand(supabaseAdmin, cmd, rawText)
       if (reply) {
         await sendMessage(chatId, reply)
-        return NextResponse.json({ status: 'command_handled', cmd })
+        return NextResponse.json({
+          status: cmd ? 'command_handled' : 'affiliate_converted',
+          cmd: cmd || undefined,
+        })
       }
     }
 

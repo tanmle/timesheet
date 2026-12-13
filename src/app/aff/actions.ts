@@ -20,6 +20,7 @@ const saveConfigSchema = z.object({
   sub_id_presets: z.array(z.string().trim().min(1).max(32)).max(15).optional(),
   api_app_id: z.string().trim().max(80).optional().nullable(),
   api_secret: z.string().trim().max(160).optional().nullable(),
+  use_short_link: z.boolean().optional(),
 })
 
 export async function getAffiliateDashboardData() {

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AffiliateConfigRecord, AffiliateMode, AffiliatePlatform } from '@/utils/affiliate/converter'
 import {
@@ -13,6 +14,61 @@ import type {
 } from '@/utils/affiliate/types'
 
 export type { ConvertedAffiliateItem, PublicAffiliateConfig }
+
+const SHORT_CODE_ALPHABET =
+  '23456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ'
+
+function generateShortCode(length = 6): string {
+  const bytes = crypto.randomBytes(length)
+  let out = ''
+  for (let i = 0; i < length; i += 1) {
+    out += SHORT_CODE_ALPHABET[bytes[i] % SHORT_CODE_ALPHABET.length]
+  }
+  return out
+}
+
+export function buildPublicShortUrl(
+  shortCode: string | null | undefined
+): string | null {
+  if (!shortCode) return null
+  const base = (
+    process.env.NEXT_PUBLIC_APP_URL || 'https://myday.io.vn'
+  ).replace(/\/+$/, '')
+  return `${base}/s/${shortCode}`
+}
+
+export async function resolveShortLinkAndTrackClick(
+  supabase: SupabaseClient,
+  code: string,
+  meta: { referer?: string | null; userAgent?: string | null }
+): Promise<string | null> {
+  const cleanCode = code.trim()
+  if (!cleanCode) return null
+
+  const { data: link, error } = await supabase
+    .from('affiliate_links')
+    .select('id, affiliate_url, sub_id, click_count')
+    .eq('short_code', cleanCode)
+    .maybeSingle()
+
+  if (error || !link?.affiliate_url) return null
+
+  // Best-effort analytics write — never block redirect on tracking failure
+  await Promise.allSettled([
+    supabase.from('affiliate_clicks').insert({
+      link_id: link.id,
+      sub_id: link.sub_id ?? null,
+      referer: meta.referer ? meta.referer.slice(0, 500) : null,
+      user_agent: meta.userAgent ? meta.userAgent.slice(0, 500) : null,
+    }),
+    supabase
+      .from('affiliate_links')
+      .update({ click_count: (Number(link.click_count) || 0) + 1 })
+      .eq('id', link.id),
+  ])
+
+  return String(link.affiliate_url)
+}
 
 export async function convertAffiliateText(
   supabase: SupabaseClient,
@@ -79,6 +135,9 @@ export async function convertAffiliateText(
       warnings.push(warning)
     }
 
+    const useShortLink = config?.use_short_link !== false
+    const shortCode = useShortLink ? generateShortCode(6) : null
+
     const { data: inserted } = await supabase
       .from('affiliate_links')
       .insert({
@@ -87,11 +146,17 @@ export async function convertAffiliateText(
         clean_url: cleanUrl,
         affiliate_url: affiliateUrl,
         sub_id: effectiveSubId,
+        short_code: shortCode,
         product_title: resolved.title,
         product_image: resolved.image,
       })
       .select('*')
       .single()
+
+    const savedShortCode =
+      (inserted?.short_code as string | null | undefined) ?? shortCode
+    const shortUrl = useShortLink ? buildPublicShortUrl(savedShortCode) : null
+    const preferredUrl = shortUrl || affiliateUrl
 
     items.push({
       id: inserted?.id ?? crypto.randomUUID(),
@@ -100,13 +165,16 @@ export async function convertAffiliateText(
       clean_url: cleanUrl,
       affiliate_url: affiliateUrl,
       sub_id: effectiveSubId,
+      short_code: savedShortCode,
+      short_url: shortUrl,
+      click_count: Number(inserted?.click_count ?? 0),
       product_title: resolved.title,
       product_image: resolved.image,
       warning,
       created_at: inserted?.created_at ?? new Date().toISOString(),
     })
 
-    convertedText = convertedText.split(originalUrl).join(affiliateUrl)
+    convertedText = convertedText.split(originalUrl).join(preferredUrl)
   }
 
   return { convertedText, items, warnings }
@@ -142,11 +210,18 @@ export async function getAffiliateAdminData(supabase: SupabaseClient): Promise<{
     ],
     api_app_id: c.api_app_id,
     has_api_secret: Boolean(c.api_secret),
+    use_short_link: c.use_short_link !== false,
   }))
 
   return {
     configs,
-    links: (linksRes.data ?? []) as ConvertedAffiliateItem[],
+    links: (linksRes.data ?? []).map((row) => ({
+      ...(row as ConvertedAffiliateItem),
+      short_url: buildPublicShortUrl(
+        (row as { short_code?: string | null }).short_code
+      ),
+      click_count: Number((row as { click_count?: number }).click_count ?? 0),
+    })),
   }
 }
 
@@ -180,6 +255,7 @@ export async function upsertAffiliateConfig(
     sub_id_presets?: string[]
     api_app_id?: string | null
     api_secret?: string | null
+    use_short_link?: boolean
   }
 ) {
   const updatePayload: Record<string, unknown> = {
@@ -190,6 +266,10 @@ export async function upsertAffiliateConfig(
     default_sub_id: input.default_sub_id || 'myday',
     api_app_id: input.api_app_id || null,
     updated_at: new Date().toISOString(),
+  }
+
+  if (typeof input.use_short_link === 'boolean') {
+    updatePayload.use_short_link = input.use_short_link
   }
 
   if (input.sub_id_presets) updatePayload.sub_id_presets = input.sub_id_presets
