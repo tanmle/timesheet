@@ -62,6 +62,7 @@ export default function WebAnnotationEditor({
     initialCapxAnnotations.length > 0 ? 'select' : 'arrow'
   )
   const [color, setColor] = useState('#ef4444')
+  const [savedColorBeforeHighlight, setSavedColorBeforeHighlight] = useState<string | null>(null)
   const [strokeWidth, setStrokeWidth] = useState(2)
   const [redoStack, setRedoStack] = useState<WebAnnotation[]>([])
   const [draft, setDraft] = useState<WebAnnotation | null>(null)
@@ -169,9 +170,18 @@ export default function WebAnnotationEditor({
   }
 
   const handleSelectTool = (next: WebTool) => {
+    const prev = tool
     setTool(next)
-    if (next === 'highlight' && (color === '#ef4444' || color === '#0f172a')) {
-      setColor('#facc15')
+    if (next === 'highlight' && prev !== 'highlight') {
+      setSavedColorBeforeHighlight(color)
+      if (color === '#ef4444' || color === '#0f172a') {
+        setColor('#facc15')
+      }
+    } else if (prev === 'highlight' && next !== 'highlight') {
+      if (savedColorBeforeHighlight) {
+        setColor(savedColorBeforeHighlight)
+        setSavedColorBeforeHighlight(null)
+      }
     }
   }
 
