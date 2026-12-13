@@ -203,18 +203,27 @@ export default function WebAnnotationEditor({
   return (
     <div className={styles.editorShell}>
       <div className={styles.editorToolbar}>
-        {(['arrow', 'rect', 'circle', 'pen', 'highlight', 'mosaic', 'step', 'text'] as WebTool[]).map(
-          (t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTool(t)}
-              className={`${styles.dockBtn} ${tool === t ? styles.dockBtnActive : ''}`}
-            >
-              {t.charAt(0).toUpperCase() + t.slice(1)}
-            </button>
-          )
-        )}
+        {(
+          [
+            { id: 'arrow', label: '↗ Arrow' },
+            { id: 'rect', label: '□ Rect' },
+            { id: 'circle', label: '○ Circle' },
+            { id: 'pen', label: '✎ Pen' },
+            { id: 'highlight', label: '🖍 Highlight' },
+            { id: 'mosaic', label: '▦ Mosaic' },
+            { id: 'step', label: '① Step' },
+            { id: 'text', label: 'T Text' },
+          ] as { id: WebTool; label: string }[]
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTool(t.id)}
+            className={`${styles.dockBtn} ${tool === t.id ? styles.dockBtnActive : ''}`}
+          >
+            {t.label}
+          </button>
+        ))}
 
         <span className={styles.dockDivider} />
 
