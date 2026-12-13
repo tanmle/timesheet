@@ -3,7 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import styles from './ScreenshotViewer.module.css'
 
-type WebTool = 'arrow' | 'rect' | 'circle' | 'pen' | 'highlight' | 'mosaic' | 'step' | 'text'
+type WebTool =
+  | 'select'
+  | 'arrow'
+  | 'rect'
+  | 'circle'
+  | 'pen'
+  | 'highlight'
+  | 'mosaic'
+  | 'step'
+  | 'text'
 
 interface Point {
   x: number
@@ -11,7 +20,7 @@ interface Point {
 }
 
 interface WebAnnotation {
-  tool: WebTool
+  tool: Exclude<WebTool, 'select'>
   color: string
   width: number
   start?: Point
@@ -45,12 +54,22 @@ export default function WebAnnotationEditor({
   const [annotations, setAnnotations] = useState<WebAnnotation[]>([])
   const [redoStack, setRedoStack] = useState<WebAnnotation[]>([])
   const [draft, setDraft] = useState<WebAnnotation | null>(null)
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null)
+  const [dragLast, setDragLast] = useState<Point | null>(null)
+
+  const [pendingText, setPendingText] = useState<{
+    canvasPt: Point
+    cssLeft: number
+    cssTop: number
+    value: string
+  } | null>(null)
+
   const [saving, setSaving] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
 
   const redraw = useCallback(
-    (items: WebAnnotation[], activeDraft: WebAnnotation | null) => {
+    (items: WebAnnotation[], activeDraft: WebAnnotation | null, selIdx: number | null) => {
       const canvas = canvasRef.current
       const img = baseImageRef.current
       if (!canvas || !img) return
@@ -61,9 +80,18 @@ export default function WebAnnotationEditor({
       ctx.drawImage(img, 0, 0)
 
       const all = activeDraft ? [...items, activeDraft] : items
-      for (const ann of all) {
+      all.forEach((ann, idx) => {
         drawWebAnnotation(ctx, ann)
-      }
+        if (selIdx !== null && idx === selIdx && !activeDraft) {
+          const b = getBoundingBox(ann)
+          ctx.save()
+          ctx.strokeStyle = '#60a5fa'
+          ctx.lineWidth = 2
+          ctx.setLineDash([6, 4])
+          ctx.strokeRect(b.x - 6, b.y - 6, b.w + 12, b.h + 12)
+          ctx.restore()
+        }
+      })
     },
     []
   )
@@ -78,7 +106,7 @@ export default function WebAnnotationEditor({
         canvas.width = img.naturalWidth
         canvas.height = img.naturalHeight
         setReady(true)
-        redraw([], null)
+        redraw([], null, null)
       }
     }
     img.onerror = () => setErrorMsg('Failed to load image for editing')
@@ -86,17 +114,34 @@ export default function WebAnnotationEditor({
   }, [rawUrl, redraw])
 
   useEffect(() => {
-    if (ready) redraw(annotations, draft)
-  }, [annotations, draft, ready, redraw])
+    if (ready) redraw(annotations, draft, selectedIdx)
+  }, [annotations, draft, selectedIdx, ready, redraw])
+
+  const deleteSelected = useCallback(() => {
+    if (selectedIdx === null) return
+    setAnnotations((prev) => prev.filter((_, i) => i !== selectedIdx))
+    setSelectedIdx(null)
+    setRedoStack([])
+  }, [selectedIdx])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (pendingText) return
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIdx !== null) {
+        e.preventDefault()
+        deleteSelected()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [pendingText, selectedIdx, deleteSelected])
 
   const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>): Point => {
     const canvas = canvasRef.current!
     const rect = canvas.getBoundingClientRect()
-    const scaleX = canvas.width / rect.width
-    const scaleY = canvas.height / rect.height
     return {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY,
+      x: ((e.clientX - rect.left) * canvas.width) / rect.width,
+      y: ((e.clientY - rect.top) * canvas.height) / rect.height,
     }
   }
 
@@ -104,24 +149,38 @@ export default function WebAnnotationEditor({
     if (!ready) return
     const p = getCanvasPoint(e)
 
+    if (tool === 'select') {
+      const hitIdx = findTopAnnotationAt(annotations, p)
+      setSelectedIdx(hitIdx)
+      if (hitIdx !== null) {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        setDragLast(p)
+      }
+      return
+    }
+
+    setSelectedIdx(null)
+
     if (tool === 'step') {
       const nextNum =
         annotations.filter((a) => a.tool === 'step').reduce((m, a) => Math.max(m, a.number ?? 0), 0) +
         1
-      setAnnotations((prev) => [...prev, { tool: 'step', color, width: strokeWidth, start: p, number: nextNum }])
+      setAnnotations((prev) => [
+        ...prev,
+        { tool: 'step', color, width: strokeWidth, start: p, number: nextNum },
+      ])
       setRedoStack([])
       return
     }
 
     if (tool === 'text') {
-      const txt = window.prompt('Enter text:')
-      if (txt && txt.trim()) {
-        setAnnotations((prev) => [
-          ...prev,
-          { tool: 'text', color, width: strokeWidth, start: p, text: txt.trim() },
-        ])
-        setRedoStack([])
-      }
+      const rect = canvasRef.current!.getBoundingClientRect()
+      setPendingText({
+        canvasPt: p,
+        cssLeft: Math.min(Math.max(8, e.clientX - rect.left), Math.max(8, rect.width - 280)),
+        cssTop: Math.min(Math.max(8, e.clientY - rect.top), Math.max(8, rect.height - 52)),
+        value: '',
+      })
       return
     }
 
@@ -134,8 +193,18 @@ export default function WebAnnotationEditor({
   }
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!draft) return
     const p = getCanvasPoint(e)
+    if (tool === 'select' && selectedIdx !== null && dragLast) {
+      const dx = p.x - dragLast.x
+      const dy = p.y - dragLast.y
+      setAnnotations((prev) =>
+        prev.map((a, idx) => (idx === selectedIdx ? translateAnnotation(a, dx, dy) : a))
+      )
+      setDragLast(p)
+      return
+    }
+
+    if (!draft) return
     if (draft.tool === 'pen') {
       setDraft({ ...draft, points: [...(draft.points ?? []), p] })
     } else {
@@ -144,13 +213,47 @@ export default function WebAnnotationEditor({
   }
 
   const handlePointerUp = () => {
+    if (tool === 'select') {
+      setDragLast(null)
+      return
+    }
     if (!draft) return
     setAnnotations((prev) => [...prev, draft])
     setRedoStack([])
     setDraft(null)
   }
 
+  const handleContextMenu = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (tool !== 'select') return
+    e.preventDefault()
+    const canvas = canvasRef.current!
+    const rect = canvas.getBoundingClientRect()
+    const p = {
+      x: ((e.clientX - rect.left) * canvas.width) / rect.width,
+      y: ((e.clientY - rect.top) * canvas.height) / rect.height,
+    }
+    const hitIdx = findTopAnnotationAt(annotations, p)
+    if (hitIdx !== null) {
+      setAnnotations((prev) => prev.filter((_, i) => i !== hitIdx))
+      setSelectedIdx(null)
+    }
+  }
+
+  const commitPendingText = () => {
+    if (!pendingText) return
+    const txt = pendingText.value.trim()
+    if (txt) {
+      setAnnotations((prev) => [
+        ...prev,
+        { tool: 'text', color, width: strokeWidth, start: pendingText.canvasPt, text: txt },
+      ])
+      setRedoStack([])
+    }
+    setPendingText(null)
+  }
+
   const handleUndo = () => {
+    setSelectedIdx(null)
     setAnnotations((prev) => {
       if (prev.length === 0) return prev
       const last = prev[prev.length - 1]
@@ -174,6 +277,8 @@ export default function WebAnnotationEditor({
     setSaving(true)
     setErrorMsg(null)
     try {
+      // Redraw without selection dashed box before exporting
+      redraw(annotations, null, null)
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, 'image/webp', 0.92)
       )
@@ -200,28 +305,30 @@ export default function WebAnnotationEditor({
     }
   }
 
+  const toolItems: { id: WebTool; label: string }[] = [
+    { id: 'select', label: 'Select' },
+    { id: 'arrow', label: 'Arrow' },
+    { id: 'rect', label: 'Rect' },
+    { id: 'circle', label: 'Circle' },
+    { id: 'pen', label: 'Pen' },
+    { id: 'highlight', label: 'Highlight' },
+    { id: 'mosaic', label: 'Mosaic' },
+    { id: 'step', label: 'Step' },
+    { id: 'text', label: 'Text' },
+  ]
+
   return (
     <div className={styles.editorShell}>
       <div className={styles.editorToolbar}>
-        {(
-          [
-            { id: 'arrow', label: '↗ Arrow' },
-            { id: 'rect', label: '□ Rect' },
-            { id: 'circle', label: '○ Circle' },
-            { id: 'pen', label: '✎ Pen' },
-            { id: 'highlight', label: '🖍 Highlight' },
-            { id: 'mosaic', label: '▦ Mosaic' },
-            { id: 'step', label: '① Step' },
-            { id: 'text', label: 'T Text' },
-          ] as { id: WebTool; label: string }[]
-        ).map((t) => (
+        {toolItems.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTool(t.id)}
-            className={`${styles.dockBtn} ${tool === t.id ? styles.dockBtnActive : ''}`}
+            className={`${styles.toolBtn} ${tool === t.id ? styles.toolBtnActive : ''}`}
           >
-            {t.label}
+            <ToolSvgIcon kind={t.id} />
+            <span>{t.label}</span>
           </button>
         ))}
 
@@ -252,7 +359,7 @@ export default function WebAnnotationEditor({
             key={s.label}
             type="button"
             onClick={() => setStrokeWidth(s.w)}
-            className={`${styles.dockBtn} ${strokeWidth === s.w ? styles.dockBtnActive : ''}`}
+            className={`${styles.toolBtn} ${strokeWidth === s.w ? styles.toolBtnActive : ''}`}
           >
             {s.label}
           </button>
@@ -260,10 +367,15 @@ export default function WebAnnotationEditor({
 
         <span className={styles.dockDivider} />
 
-        <button type="button" onClick={handleUndo} className={styles.dockBtn}>
+        {selectedIdx !== null ? (
+          <button type="button" onClick={deleteSelected} className={styles.toolBtn}>
+            Delete
+          </button>
+        ) : null}
+        <button type="button" onClick={handleUndo} className={styles.toolBtn}>
           Undo
         </button>
-        <button type="button" onClick={handleRedo} className={styles.dockBtn}>
+        <button type="button" onClick={handleRedo} className={styles.toolBtn}>
           Redo
         </button>
 
@@ -278,7 +390,7 @@ export default function WebAnnotationEditor({
           onClick={handleSave}
           className={`${styles.btn} ${styles.btnPrimary}`}
         >
-          {saving ? 'Saving...' : '💾 Save to Same Link'}
+          {saving ? 'Saving...' : 'Save to Same Link'}
         </button>
       </div>
 
@@ -286,17 +398,185 @@ export default function WebAnnotationEditor({
 
       <div className={styles.stage}>
         <div className={styles.frame}>
-          <canvas
-            ref={canvasRef}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            className={styles.editorCanvas}
-          />
+          <div className={styles.canvasWrap}>
+            <canvas
+              ref={canvasRef}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onContextMenu={handleContextMenu}
+              style={{ cursor: tool === 'select' ? 'move' : 'crosshair' }}
+              className={styles.editorCanvas}
+            />
+
+            {pendingText ? (
+              <div
+                className={styles.inlineTextBox}
+                style={{ left: pendingText.cssLeft, top: pendingText.cssTop }}
+              >
+                <input
+                  autoFocus
+                  type="text"
+                  placeholder="Type text..."
+                  value={pendingText.value}
+                  onChange={(e) => setPendingText({ ...pendingText, value: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      commitPendingText()
+                    } else if (e.key === 'Escape') {
+                      setPendingText(null)
+                    }
+                  }}
+                  className={styles.inlineTextInput}
+                />
+                <button
+                  type="button"
+                  onClick={commitPendingText}
+                  className={`${styles.btn} ${styles.btnPrimary}`}
+                  style={{ height: 30, padding: '0 10px' }}
+                >
+                  OK
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingText(null)}
+                  className={styles.btn}
+                  style={{ height: 30, padding: '0 8px' }}
+                >
+                  ✕
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
   )
+}
+
+function ToolSvgIcon({ kind }: { kind: WebTool }) {
+  const props = {
+    width: 15,
+    height: 15,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 2,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+  }
+  switch (kind) {
+    case 'select':
+      return (
+        <svg {...props}>
+          <path d="M4 4l7 16 2.5-6.5L20 11z" />
+        </svg>
+      )
+    case 'arrow':
+      return (
+        <svg {...props}>
+          <path d="M5 19L19 5M11 5h8v8" />
+        </svg>
+      )
+    case 'rect':
+      return (
+        <svg {...props}>
+          <rect x="4" y="5" width="16" height="14" rx="2" />
+        </svg>
+      )
+    case 'circle':
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="8" />
+        </svg>
+      )
+    case 'pen':
+      return (
+        <svg {...props}>
+          <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+        </svg>
+      )
+    case 'highlight':
+      return (
+        <svg {...props}>
+          <path d="m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
+        </svg>
+      )
+    case 'mosaic':
+      return (
+        <svg {...props}>
+          <rect x="3" y="3" width="7" height="7" />
+          <rect x="14" y="3" width="7" height="7" />
+          <rect x="3" y="14" width="7" height="7" />
+          <rect x="14" y="14" width="7" height="7" />
+        </svg>
+      )
+    case 'step':
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 8v8m-2-6 2-2" />
+        </svg>
+      )
+    case 'text':
+      return (
+        <svg {...props}>
+          <path d="M4 7V4h16v3M9 20h6M12 4v16" />
+        </svg>
+      )
+  }
+}
+
+function getBoundingBox(ann: WebAnnotation): { x: number; y: number; w: number; h: number } {
+  if (ann.tool === 'pen' && ann.points && ann.points.length > 0) {
+    let minX = Infinity
+    let minY = Infinity
+    let maxX = -Infinity
+    let maxY = -Infinity
+    for (const p of ann.points) {
+      minX = Math.min(minX, p.x)
+      minY = Math.min(minY, p.y)
+      maxX = Math.max(maxX, p.x)
+      maxY = Math.max(maxY, p.y)
+    }
+    return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+  }
+  if (ann.tool === 'step' && ann.start) {
+    return { x: ann.start.x - 14, y: ann.start.y - 14, w: 28, h: 28 }
+  }
+  if (ann.tool === 'text' && ann.start) {
+    const approxW = Math.max(40, (ann.text?.length ?? 1) * 14)
+    return { x: ann.start.x, y: ann.start.y - 22, w: approxW, h: 28 }
+  }
+  if (ann.start && ann.end) {
+    return {
+      x: Math.min(ann.start.x, ann.end.x),
+      y: Math.min(ann.start.y, ann.end.y),
+      w: Math.abs(ann.end.x - ann.start.x),
+      h: Math.abs(ann.end.y - ann.start.y),
+    }
+  }
+  return { x: 0, y: 0, w: 0, h: 0 }
+}
+
+function findTopAnnotationAt(items: WebAnnotation[], p: Point): number | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const b = getBoundingBox(items[i])
+    if (p.x >= b.x - 10 && p.x <= b.x + b.w + 10 && p.y >= b.y - 10 && p.y <= b.y + b.h + 10) {
+      return i
+    }
+  }
+  return null
+}
+
+function translateAnnotation(ann: WebAnnotation, dx: number, dy: number): WebAnnotation {
+  return {
+    ...ann,
+    start: ann.start ? { x: ann.start.x + dx, y: ann.start.y + dy } : undefined,
+    end: ann.end ? { x: ann.end.x + dx, y: ann.end.y + dy } : undefined,
+    points: ann.points ? ann.points.map((pt) => ({ x: pt.x + dx, y: pt.y + dy })) : undefined,
+  }
 }
 
 function drawWebAnnotation(ctx: CanvasRenderingContext2D, ann: WebAnnotation) {
