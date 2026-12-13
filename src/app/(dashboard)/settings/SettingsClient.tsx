@@ -384,6 +384,15 @@ export default function SettingsClient({
             >
               ⬇ LitePost (API Request Tool)
             </a>
+            <a
+              href="https://github.com/tanmle/capx/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-ghost"
+              style={{ textDecoration: 'none' }}
+            >
+              ⬇ CapX (Screenshot Tool)
+            </a>
           </div>
         </section>
       </div>
