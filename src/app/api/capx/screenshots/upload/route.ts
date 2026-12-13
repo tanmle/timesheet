@@ -55,9 +55,9 @@ export async function POST(req: Request) {
       upsert: true,
     })
 
-  // Fallback to inline base64 in Postgres if Storage backend fails (e.g. xattr unsupported).
-  const storedInBucket = !uploadErr
-  const imageBase64 = storedInBucket ? null : buffer.toString('base64')
+  // Fallback to inline base64 in Postgres if self-hosted Storage volume lacks xattr support.
+  const finalStoragePath = uploadErr ? null : storagePath
+  const imageBase64 = uploadErr ? buffer.toString('base64') : null
 
   const shortCode = generateShortCode(7)
   const { data, error: dbErr } = await supabase
@@ -69,7 +69,7 @@ export async function POST(req: Request) {
       project_name: projectName,
       short_code: shortCode,
       visibility: 'unlisted',
-      storage_path: storedInBucket ? storagePath : null,
+      storage_path: finalStoragePath,
       image_base64: imageBase64,
       file_name: file.name || `capx.${ext}`,
       mime_type: mimeType,
