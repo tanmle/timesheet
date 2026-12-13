@@ -55,12 +55,9 @@ export async function POST(req: Request) {
       upsert: true,
     })
 
-  if (uploadErr) {
-    return NextResponse.json(
-      { error: `Storage upload failed: ${uploadErr.message}` },
-      { status: 500 }
-    )
-  }
+  // Fallback to inline base64 in Postgres if Storage backend fails (e.g. xattr unsupported).
+  const storedInBucket = !uploadErr
+  const imageBase64 = storedInBucket ? null : buffer.toString('base64')
 
   const shortCode = generateShortCode(7)
   const { data, error: dbErr } = await supabase
@@ -72,7 +69,8 @@ export async function POST(req: Request) {
       project_name: projectName,
       short_code: shortCode,
       visibility: 'unlisted',
-      storage_path: storagePath,
+      storage_path: storedInBucket ? storagePath : null,
+      image_base64: imageBase64,
       file_name: file.name || `capx.${ext}`,
       mime_type: mimeType,
       size_bytes: buffer.byteLength,
