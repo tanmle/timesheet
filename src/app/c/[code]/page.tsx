@@ -29,12 +29,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     title,
     openGraph: {
       title,
-      images: [{ url: `/s/${code}/raw` }],
+      images: [{ url: `/c/${code}/raw` }],
     },
     twitter: {
       card: 'summary_large_image',
       title,
-      images: [`/s/${code}/raw`],
+      images: [`/c/${code}/raw`],
     },
   }
 }
@@ -74,7 +74,7 @@ export default async function ScreenshotSharePage({ params }: PageProps) {
           ) : null}
         </div>
         <a
-          href={`/s/${code}/raw`}
+          href={`/c/${code}/raw`}
           download={shot.file_name}
           className="px-3 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 transition"
         >
@@ -85,7 +85,7 @@ export default async function ScreenshotSharePage({ params }: PageProps) {
       <div className="max-w-5xl w-full flex justify-center bg-slate-900/60 border border-slate-800 rounded-xl p-4 overflow-auto">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={`/s/${code}/raw`}
+          src={`/c/${code}/raw`}
           alt={shot.note ?? shot.file_name}
           className="max-w-full max-h-[82vh] rounded-lg shadow-2xl object-contain"
         />

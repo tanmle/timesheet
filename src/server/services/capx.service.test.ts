@@ -15,8 +15,8 @@ describe('capx.service', () => {
     const urls = buildScreenshotUrls('AbC123x', 'https://www.myday.io.vn/')
     expect(urls).toEqual({
       short_code: 'AbC123x',
-      share_url: 'https://www.myday.io.vn/s/AbC123x',
-      raw_url: 'https://www.myday.io.vn/s/AbC123x/raw',
+      share_url: 'https://www.myday.io.vn/c/AbC123x',
+      raw_url: 'https://www.myday.io.vn/c/AbC123x/raw',
     })
   })
 

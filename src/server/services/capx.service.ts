@@ -32,8 +32,8 @@ export function buildScreenshotUrls(shortCode: string, origin: string) {
   const cleanOrigin = origin.replace(/\/+$/, '')
   return {
     short_code: shortCode,
-    share_url: `${cleanOrigin}/s/${shortCode}`,
-    raw_url: `${cleanOrigin}/s/${shortCode}/raw`,
+    share_url: `${cleanOrigin}/c/${shortCode}`,
+    raw_url: `${cleanOrigin}/c/${shortCode}/raw`,
   }
 }
 
