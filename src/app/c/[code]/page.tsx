@@ -13,7 +13,7 @@ async function getScreenshotByCode(code: string) {
   const { data } = await supabase
     .from('project_screenshots')
     .select(
-      'id, project_name, project_slug, file_name, width, height, size_bytes, note, created_at, expires_at'
+      'id, project_name, project_slug, file_name, width, height, size_bytes, note, created_at, expires_at, annotations_json, base_storage_path, base_image_base64'
     )
     .eq('short_code', code)
     .single()
@@ -61,6 +61,9 @@ export default async function ScreenshotSharePage({ params }: PageProps) {
     )
   }
 
+  const hasBaseImage = Boolean(shot.base_storage_path || shot.base_image_base64)
+  const initialAnnotations = Array.isArray(shot.annotations_json) ? shot.annotations_json : []
+
   return (
     <ScreenshotViewerClient
       code={code}
@@ -71,6 +74,8 @@ export default async function ScreenshotSharePage({ params }: PageProps) {
       sizeBytes={shot.size_bytes}
       note={shot.note}
       createdAt={shot.created_at}
+      hasBaseImage={hasBaseImage}
+      initialAnnotations={initialAnnotations}
     />
   )
 }

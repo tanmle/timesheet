@@ -24,6 +24,17 @@ export async function POST(req: Request) {
   if (!(file instanceof File)) {
     return NextResponse.json({ error: 'Missing file field' }, { status: 400 })
   }
+  const baseFile = formData.get('base_file')
+  const annotationsRaw = formData.get('annotations_json')
+  let annotationsJson: unknown[] = []
+  if (typeof annotationsRaw === 'string' && annotationsRaw.trim()) {
+    try {
+      const parsed = JSON.parse(annotationsRaw)
+      if (Array.isArray(parsed)) annotationsJson = parsed
+    } catch {
+      annotationsJson = []
+    }
+  }
 
   const projectSlug = String(formData.get('project_slug') || 'inbox')
     .replace(/[^a-z0-9-_]/gi, '-')
@@ -59,6 +70,21 @@ export async function POST(req: Request) {
   const finalStoragePath = uploadErr ? null : storagePath
   const imageBase64 = uploadErr ? buffer.toString('base64') : null
 
+  let baseStoragePath: string | null = null
+  let baseImageBase64: string | null = null
+  if (baseFile instanceof File) {
+    const baseBuf = Buffer.from(await baseFile.arrayBuffer())
+    const basePath = `${ownerPrefix}/${projectSlug}/${month}/${crypto.randomUUID()}_base.${ext}`
+    const { error: baseErr } = await supabase.storage
+      .from('project-screenshots')
+      .upload(basePath, baseBuf, { contentType: mimeType, upsert: true })
+    if (!baseErr) {
+      baseStoragePath = basePath
+    } else {
+      baseImageBase64 = baseBuf.toString('base64')
+    }
+  }
+
   const shortCode = generateShortCode(7)
   const { data, error: dbErr } = await supabase
     .from('project_screenshots')
@@ -71,6 +97,9 @@ export async function POST(req: Request) {
       visibility: 'unlisted',
       storage_path: finalStoragePath,
       image_base64: imageBase64,
+      base_storage_path: baseStoragePath,
+      base_image_base64: baseImageBase64,
+      annotations_json: annotationsJson,
       file_name: file.name || `capx.${ext}`,
       mime_type: mimeType,
       size_bytes: buffer.byteLength,

@@ -8,6 +8,36 @@ import {
   verifyCapxAuth,
 } from '@/server/services/capx.service'
 
+export async function GET(
+  req: Request,
+  context: { params: Promise<{ code: string }> }
+) {
+  const { code } = await context.params
+  const supabaseAdmin = createAdminClient()
+  const { data: shot, error } = await supabaseAdmin
+    .from('project_screenshots')
+    .select('id, project_slug, project_name, width, height, annotations_json, base_storage_path, base_image_base64')
+    .eq('short_code', code)
+    .single()
+
+  if (error || !shot) {
+    return NextResponse.json({ error: 'Screenshot not found' }, { status: 404 })
+  }
+
+  const origin = resolvePublicOrigin(req)
+  const hasBase = Boolean(shot.base_storage_path || shot.base_image_base64)
+  return NextResponse.json({
+    id: shot.id,
+    project_slug: shot.project_slug,
+    project_name: shot.project_name,
+    width: shot.width,
+    height: shot.height,
+    annotations: Array.isArray(shot.annotations_json) ? shot.annotations_json : [],
+    base_url: `${origin}/c/${code}/raw${hasBase ? '?base=1' : ''}`,
+    raw_url: `${origin}/c/${code}/raw`,
+  })
+}
+
 export async function POST(
   req: Request,
   context: { params: Promise<{ code: string }> }
@@ -54,6 +84,16 @@ export async function POST(
 
   const width = Number(formData.get('width') || 0) || null
   const height = Number(formData.get('height') || 0) || null
+  const annotationsRaw = formData.get('annotations_json')
+  let annotationsJson: unknown[] | undefined
+  if (typeof annotationsRaw === 'string' && annotationsRaw.trim()) {
+    try {
+      const parsed = JSON.parse(annotationsRaw)
+      if (Array.isArray(parsed)) annotationsJson = parsed
+    } catch {
+      // ignore invalid json
+    }
+  }
   const mimeType = file.type || 'image/webp'
   const ext = file.name.split('.').pop()?.replace(/[^a-z0-9]/gi, '') || 'webp'
   const month = new Date().toISOString().slice(0, 7)
@@ -72,16 +112,21 @@ export async function POST(
   const finalStoragePath = uploadErr ? null : storagePath
   const imageBase64 = uploadErr ? buffer.toString('base64') : null
 
+  const updatePayload: Record<string, unknown> = {
+    storage_path: finalStoragePath,
+    image_base64: imageBase64,
+    mime_type: mimeType,
+    size_bytes: buffer.byteLength,
+    width,
+    height,
+  }
+  if (annotationsJson !== undefined) {
+    updatePayload.annotations_json = annotationsJson
+  }
+
   const { error: updateErr } = await supabaseAdmin
     .from('project_screenshots')
-    .update({
-      storage_path: finalStoragePath,
-      image_base64: imageBase64,
-      mime_type: mimeType,
-      size_bytes: buffer.byteLength,
-      width,
-      height,
-    })
+    .update(updatePayload)
     .eq('id', existing.id)
 
   if (updateErr) {

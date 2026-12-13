@@ -14,12 +14,15 @@ type WebTool =
   | 'step'
   | 'text'
 
+type AnnHandle = 'start' | 'end' | 'tl' | 'tr' | 'br' | 'bl'
+
 interface Point {
   x: number
   y: number
 }
 
 interface WebAnnotation {
+  id: string
   tool: Exclude<WebTool, 'select'>
   color: string
   width: number
@@ -27,12 +30,15 @@ interface WebAnnotation {
   end?: Point
   points?: Point[]
   number?: number
+  radius?: number
+  fontSize?: number
   text?: string
 }
 
 interface WebAnnotationEditorProps {
   code: string
   rawUrl: string
+  initialCapxAnnotations?: unknown[]
   onSaved: () => void
   onCancel: () => void
 }
@@ -42,19 +48,25 @@ const COLORS = ['#ef4444', '#facc15', '#22c55e', '#3b82f6', '#ffffff', '#0f172a'
 export default function WebAnnotationEditor({
   code,
   rawUrl,
+  initialCapxAnnotations = [],
   onSaved,
   onCancel,
 }: WebAnnotationEditorProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const baseImageRef = useRef<HTMLImageElement | null>(null)
 
-  const [tool, setTool] = useState<WebTool>('arrow')
+  const [annotations, setAnnotations] = useState<WebAnnotation[]>(() =>
+    fromCapxAnnotations(initialCapxAnnotations)
+  )
+  const [tool, setTool] = useState<WebTool>(() =>
+    initialCapxAnnotations.length > 0 ? 'select' : 'arrow'
+  )
   const [color, setColor] = useState('#ef4444')
   const [strokeWidth, setStrokeWidth] = useState(3)
-  const [annotations, setAnnotations] = useState<WebAnnotation[]>([])
   const [redoStack, setRedoStack] = useState<WebAnnotation[]>([])
   const [draft, setDraft] = useState<WebAnnotation | null>(null)
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null)
+  const [activeHandle, setActiveHandle] = useState<AnnHandle | null>(null)
   const [dragLast, setDragLast] = useState<Point | null>(null)
 
   const [pendingText, setPendingText] = useState<{
@@ -89,6 +101,16 @@ export default function WebAnnotationEditor({
           ctx.lineWidth = 2
           ctx.setLineDash([6, 4])
           ctx.strokeRect(b.x - 6, b.y - 6, b.w + 12, b.h + 12)
+          ctx.setLineDash([])
+          for (const h of getAnnHandles(ann)) {
+            ctx.beginPath()
+            ctx.arc(h.pt.x, h.pt.y, 5.5, 0, Math.PI * 2)
+            ctx.fillStyle = '#ffffff'
+            ctx.fill()
+            ctx.strokeStyle = '#2563eb'
+            ctx.lineWidth = 2
+            ctx.stroke()
+          }
           ctx.restore()
         }
       })
@@ -106,12 +128,12 @@ export default function WebAnnotationEditor({
         canvas.width = img.naturalWidth
         canvas.height = img.naturalHeight
         setReady(true)
-        redraw([], null, null)
+        redraw(annotations, null, selectedIdx)
       }
     }
     img.onerror = () => setErrorMsg('Failed to load image for editing')
     img.src = rawUrl
-  }, [rawUrl, redraw])
+  }, [rawUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (ready) redraw(annotations, draft, selectedIdx)
@@ -145,11 +167,27 @@ export default function WebAnnotationEditor({
     }
   }
 
+  const handleSelectTool = (next: WebTool) => {
+    setTool(next)
+    if (next === 'highlight' && (color === '#ef4444' || color === '#0f172a')) {
+      setColor('#facc15')
+    }
+  }
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!ready) return
     const p = getCanvasPoint(e)
 
     if (tool === 'select') {
+      if (selectedIdx !== null && annotations[selectedIdx]) {
+        const handle = hitAnnHandle(annotations[selectedIdx], p)
+        if (handle) {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          setActiveHandle(handle)
+          setDragLast(p)
+          return
+        }
+      }
       const hitIdx = findTopAnnotationAt(annotations, p)
       setSelectedIdx(hitIdx)
       if (hitIdx !== null) {
@@ -167,7 +205,15 @@ export default function WebAnnotationEditor({
         1
       setAnnotations((prev) => [
         ...prev,
-        { tool: 'step', color, width: strokeWidth, start: p, number: nextNum },
+        {
+          id: crypto.randomUUID(),
+          tool: 'step',
+          color,
+          width: strokeWidth,
+          start: p,
+          number: nextNum,
+          radius: 14,
+        },
       ])
       setRedoStack([])
       return
@@ -186,14 +232,21 @@ export default function WebAnnotationEditor({
 
     e.currentTarget.setPointerCapture(e.pointerId)
     if (tool === 'pen') {
-      setDraft({ tool: 'pen', color, width: strokeWidth, points: [p] })
+      setDraft({ id: crypto.randomUUID(), tool: 'pen', color, width: strokeWidth, points: [p] })
     } else {
-      setDraft({ tool, color, width: strokeWidth, start: p, end: p })
+      setDraft({ id: crypto.randomUUID(), tool, color, width: strokeWidth, start: p, end: p })
     }
   }
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const p = getCanvasPoint(e)
+    if (tool === 'select' && selectedIdx !== null && activeHandle) {
+      setAnnotations((prev) =>
+        prev.map((a, idx) => (idx === selectedIdx ? resizeAnnotationByHandle(a, activeHandle, p) : a))
+      )
+      return
+    }
+
     if (tool === 'select' && selectedIdx !== null && dragLast) {
       const dx = p.x - dragLast.x
       const dy = p.y - dragLast.y
@@ -215,6 +268,7 @@ export default function WebAnnotationEditor({
   const handlePointerUp = () => {
     if (tool === 'select') {
       setDragLast(null)
+      setActiveHandle(null)
       return
     }
     if (!draft) return
@@ -245,7 +299,15 @@ export default function WebAnnotationEditor({
     if (txt) {
       setAnnotations((prev) => [
         ...prev,
-        { tool: 'text', color, width: strokeWidth, start: pendingText.canvasPt, text: txt },
+        {
+          id: crypto.randomUUID(),
+          tool: 'text',
+          color,
+          width: strokeWidth,
+          start: pendingText.canvasPt,
+          fontSize: 22,
+          text: txt,
+        },
       ])
       setRedoStack([])
     }
@@ -277,7 +339,6 @@ export default function WebAnnotationEditor({
     setSaving(true)
     setErrorMsg(null)
     try {
-      // Redraw without selection dashed box before exporting
       redraw(annotations, null, null)
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, 'image/webp', 0.92)
@@ -288,6 +349,7 @@ export default function WebAnnotationEditor({
       form.append('file', blob, `capx-${code}.webp`)
       form.append('width', String(canvas.width))
       form.append('height', String(canvas.height))
+      form.append('annotations_json', JSON.stringify(toCapxAnnotations(annotations)))
 
       const resp = await fetch(`/api/capx/screenshots/by-code/${code}`, {
         method: 'POST',
@@ -324,7 +386,7 @@ export default function WebAnnotationEditor({
           <button
             key={t.id}
             type="button"
-            onClick={() => setTool(t.id)}
+            onClick={() => handleSelectTool(t.id)}
             className={`${styles.toolBtn} ${tool === t.id ? styles.toolBtnActive : ''}`}
           >
             <ToolSvgIcon kind={t.id} />
@@ -455,6 +517,190 @@ export default function WebAnnotationEditor({
   )
 }
 
+function getAnnHandles(ann: WebAnnotation): { handle: AnnHandle; pt: Point }[] {
+  if (ann.tool === 'arrow' && ann.start && ann.end) {
+    return [
+      { handle: 'start', pt: ann.start },
+      { handle: 'end', pt: ann.end },
+    ]
+  }
+  const b = getBoundingBox(ann)
+  return [
+    { handle: 'tl', pt: { x: b.x, y: b.y } },
+    { handle: 'tr', pt: { x: b.x + b.w, y: b.y } },
+    { handle: 'br', pt: { x: b.x + b.w, y: b.y + b.h } },
+    { handle: 'bl', pt: { x: b.x, y: b.y + b.h } },
+  ]
+}
+
+function hitAnnHandle(ann: WebAnnotation, p: Point): AnnHandle | null {
+  for (const h of getAnnHandles(ann)) {
+    if (Math.hypot(p.x - h.pt.x, p.y - h.pt.y) <= 12) {
+      return h.handle
+    }
+  }
+  return null
+}
+
+function resizeAnnotationByHandle(ann: WebAnnotation, handle: AnnHandle, p: Point): WebAnnotation {
+  if (ann.tool === 'arrow' && ann.start && ann.end) {
+    if (handle === 'start') return { ...ann, start: p }
+    if (handle === 'end') return { ...ann, end: p }
+  }
+  if (ann.tool === 'step' && ann.start) {
+    const r = Math.max(10, Math.min(48, Math.hypot(p.x - ann.start.x, p.y - ann.start.y)))
+    return { ...ann, radius: r }
+  }
+  if (ann.tool === 'text' && ann.start) {
+    const fs = Math.max(12, Math.min(72, Math.abs(p.y - ann.start.y)))
+    return { ...ann, fontSize: fs }
+  }
+  if (ann.start && ann.end) {
+    const minX = Math.min(ann.start.x, ann.end.x)
+    const minY = Math.min(ann.start.y, ann.end.y)
+    const maxX = Math.max(ann.start.x, ann.end.x)
+    const maxY = Math.max(ann.start.y, ann.end.y)
+    const anchor =
+      handle === 'tl'
+        ? { x: maxX, y: maxY }
+        : handle === 'tr'
+          ? { x: minX, y: maxY }
+          : handle === 'br'
+            ? { x: minX, y: minY }
+            : { x: maxX, y: minY }
+    return { ...ann, start: anchor, end: p }
+  }
+  return ann
+}
+
+function rgbaToHex(c?: { r?: number; g?: number; b?: number }): string {
+  if (!c) return '#ef4444'
+  const hex = (n = 0) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')
+  return `#${hex(c.r)}${hex(c.g)}${hex(c.b)}`
+}
+
+function hexToRgba(hex: string): { r: number; g: number; b: number; a: number } {
+  const clean = hex.replace('#', '')
+  const r = parseInt(clean.slice(0, 2), 16) || 0
+  const g = parseInt(clean.slice(2, 4), 16) || 0
+  const b = parseInt(clean.slice(4, 6), 16) || 0
+  return { r, g, b, a: 255 }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function fromCapxAnnotations(rawList: unknown[]): WebAnnotation[] {
+  const out: WebAnnotation[] = []
+  for (const item of rawList) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const obj = item as any
+    if (!obj || !obj.kind) continue
+    const id = typeof obj.id === 'string' ? obj.id : crypto.randomUUID()
+    const color = rgbaToHex(obj.style?.color)
+    const width = Number(obj.style?.width) || 3
+    const k = obj.kind
+    if (k.Arrow) {
+      out.push({ id, tool: 'arrow', color, width, start: k.Arrow.start, end: k.Arrow.end })
+    } else if (k.Rect) {
+      const r = k.Rect.rect
+      out.push({
+        id,
+        tool: 'rect',
+        color,
+        width,
+        start: { x: r.x, y: r.y },
+        end: { x: r.x + r.width, y: r.y + r.height },
+      })
+    } else if (k.Ellipse) {
+      const r = k.Ellipse.rect
+      out.push({
+        id,
+        tool: 'circle',
+        color,
+        width,
+        start: { x: r.x, y: r.y },
+        end: { x: r.x + r.width, y: r.y + r.height },
+      })
+    } else if (k.Freehand) {
+      out.push({ id, tool: 'pen', color, width, points: k.Freehand.points })
+    } else if (k.Highlight) {
+      const r = k.Highlight.rect
+      out.push({
+        id,
+        tool: 'highlight',
+        color,
+        width,
+        start: { x: r.x, y: r.y },
+        end: { x: r.x + r.width, y: r.y + r.height },
+      })
+    } else if (k.Pixelate || k.Blur) {
+      const r = (k.Pixelate || k.Blur).rect
+      out.push({
+        id,
+        tool: 'mosaic',
+        color,
+        width,
+        start: { x: r.x, y: r.y },
+        end: { x: r.x + r.width, y: r.y + r.height },
+      })
+    } else if (k.StepCounter) {
+      out.push({
+        id,
+        tool: 'step',
+        color,
+        width,
+        start: k.StepCounter.center,
+        number: k.StepCounter.number,
+        radius: k.StepCounter.radius,
+      })
+    } else if (k.Text) {
+      out.push({
+        id,
+        tool: 'text',
+        color,
+        width,
+        start: k.Text.position,
+        text: k.Text.content,
+        fontSize: k.Text.font_size,
+      })
+    }
+  }
+  return out
+}
+
+function toCapxAnnotations(list: WebAnnotation[]) {
+  return list.map((a) => {
+    const style = { color: hexToRgba(a.color), width: a.width }
+    const rectFrom = (p0?: Point, p1?: Point) => {
+      const a0 = p0 ?? { x: 0, y: 0 }
+      const a1 = p1 ?? { x: 0, y: 0 }
+      return {
+        x: Math.min(a0.x, a1.x),
+        y: Math.min(a0.y, a1.y),
+        width: Math.abs(a1.x - a0.x),
+        height: Math.abs(a1.y - a0.y),
+      }
+    }
+    let kind: Record<string, unknown> = {}
+    if (a.tool === 'arrow') kind = { Arrow: { start: a.start, end: a.end } }
+    else if (a.tool === 'rect') kind = { Rect: { rect: rectFrom(a.start, a.end), filled: false } }
+    else if (a.tool === 'circle')
+      kind = { Ellipse: { rect: rectFrom(a.start, a.end), filled: false } }
+    else if (a.tool === 'pen') kind = { Freehand: { points: a.points ?? [] } }
+    else if (a.tool === 'highlight') kind = { Highlight: { rect: rectFrom(a.start, a.end) } }
+    else if (a.tool === 'mosaic')
+      kind = { Pixelate: { rect: rectFrom(a.start, a.end), block_size: 12 } }
+    else if (a.tool === 'step')
+      kind = {
+        StepCounter: { center: a.start, number: a.number ?? 1, radius: a.radius ?? 14 },
+      }
+    else if (a.tool === 'text')
+      kind = {
+        Text: { position: a.start, content: a.text ?? '', font_size: a.fontSize ?? 22 },
+      }
+    return { id: a.id, kind, style }
+  })
+}
+
 function ToolSvgIcon({ kind }: { kind: WebTool }) {
   const props = {
     width: 15,
@@ -543,11 +789,13 @@ function getBoundingBox(ann: WebAnnotation): { x: number; y: number; w: number; 
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
   }
   if (ann.tool === 'step' && ann.start) {
-    return { x: ann.start.x - 14, y: ann.start.y - 14, w: 28, h: 28 }
+    const r = ann.radius ?? 14
+    return { x: ann.start.x - r, y: ann.start.y - r, w: r * 2, h: r * 2 }
   }
   if (ann.tool === 'text' && ann.start) {
-    const approxW = Math.max(40, (ann.text?.length ?? 1) * 14)
-    return { x: ann.start.x, y: ann.start.y - 22, w: approxW, h: 28 }
+    const fs = ann.fontSize ?? 22
+    const approxW = Math.max(40, (ann.text?.length ?? 1) * fs * 0.6)
+    return { x: ann.start.x, y: ann.start.y - fs, w: approxW, h: fs * 1.3 }
   }
   if (ann.start && ann.end) {
     return {
@@ -651,9 +899,12 @@ function drawWebAnnotation(ctx: CanvasRenderingContext2D, ann: WebAnnotation) {
     const y = Math.min(ann.start.y, ann.end.y)
     const w = Math.abs(ann.end.x - ann.start.x)
     const h = Math.abs(ann.end.y - ann.start.y)
-    ctx.globalAlpha = 0.35
+    ctx.globalCompositeOperation = 'multiply'
+    ctx.globalAlpha = 0.72
     ctx.fillStyle = ann.color
-    ctx.fillRect(x, y, w, h)
+    ctx.beginPath()
+    ctx.roundRect(x, y, w, h, 4)
+    ctx.fill()
   } else if (ann.tool === 'mosaic' && ann.start && ann.end) {
     const x = Math.max(0, Math.floor(Math.min(ann.start.x, ann.end.x)))
     const y = Math.max(0, Math.floor(Math.min(ann.start.y, ann.end.y)))
@@ -671,20 +922,22 @@ function drawWebAnnotation(ctx: CanvasRenderingContext2D, ann: WebAnnotation) {
       }
     }
   } else if (ann.tool === 'step' && ann.start) {
+    const r = ann.radius ?? 14
     ctx.beginPath()
-    ctx.arc(ann.start.x, ann.start.y, 14, 0, Math.PI * 2)
+    ctx.arc(ann.start.x, ann.start.y, r, 0, Math.PI * 2)
     ctx.fillStyle = ann.color
     ctx.fill()
     ctx.strokeStyle = '#ffffff'
     ctx.lineWidth = 2
     ctx.stroke()
     ctx.fillStyle = '#ffffff'
-    ctx.font = 'bold 14px sans-serif'
+    ctx.font = `bold ${Math.round(r)}px sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText(String(ann.number ?? 1), ann.start.x, ann.start.y + 1)
   } else if (ann.tool === 'text' && ann.start && ann.text) {
-    ctx.font = 'bold 22px sans-serif'
+    const fs = ann.fontSize ?? 22
+    ctx.font = `bold ${Math.round(fs)}px sans-serif`
     ctx.strokeStyle = '#ffffff'
     ctx.lineWidth = 4
     ctx.strokeText(ann.text, ann.start.x, ann.start.y)

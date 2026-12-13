@@ -13,6 +13,8 @@ interface ScreenshotViewerClientProps {
   sizeBytes: number
   note: string | null
   createdAt: string
+  hasBaseImage: boolean
+  initialAnnotations: unknown[]
 }
 
 type BackdropMode = 'dark' | 'light' | 'grid'
@@ -32,6 +34,8 @@ export default function ScreenshotViewerClient({
   sizeBytes,
   note,
   createdAt,
+  hasBaseImage,
+  initialAnnotations,
 }: ScreenshotViewerClientProps) {
   const [fitMode, setFitMode] = useState<'fit' | 'actual'>('fit')
   const [zoomScale, setZoomScale] = useState(1)
@@ -41,6 +45,9 @@ export default function ScreenshotViewerClient({
   const [cacheBust, setCacheBust] = useState(0)
 
   const rawUrl = cacheBust > 0 ? `/c/${code}/raw?v=${cacheBust}` : `/c/${code}/raw`
+  const baseRawUrl = hasBaseImage
+    ? `/c/${code}/raw?base=1${cacheBust > 0 ? `&v=${cacheBust}` : ''}`
+    : rawUrl
   const openInCapxHref =
     typeof window !== 'undefined'
       ? `capx://open?code=${encodeURIComponent(code)}&raw=${encodeURIComponent(`${window.location.origin}/c/${code}/raw`)}`
@@ -162,7 +169,8 @@ export default function ScreenshotViewerClient({
       {editing ? (
         <WebAnnotationEditor
           code={code}
-          rawUrl={rawUrl}
+          rawUrl={baseRawUrl}
+          initialCapxAnnotations={initialAnnotations}
           onSaved={() => {
             setCacheBust(Date.now())
             setEditing(false)

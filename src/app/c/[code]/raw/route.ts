@@ -2,15 +2,19 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 
 export async function GET(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ code: string }> }
 ) {
   const { code } = await context.params
+  const url = new URL(req.url)
+  const wantBase = url.searchParams.get('base') === '1'
   const supabase = createAdminClient()
 
   const { data: shot, error } = await supabase
     .from('project_screenshots')
-    .select('storage_path, image_base64, mime_type, visibility, expires_at')
+    .select(
+      'storage_path, image_base64, base_storage_path, base_image_base64, mime_type, visibility, expires_at'
+    )
     .eq('short_code', code)
     .single()
 
@@ -22,8 +26,13 @@ export async function GET(
     return new NextResponse('Link Expired', { status: 410 })
   }
 
-  if (shot.image_base64) {
-    const buffer = Buffer.from(shot.image_base64, 'base64')
+  const inlineB64 =
+    wantBase && shot.base_image_base64
+      ? shot.base_image_base64
+      : shot.image_base64
+
+  if (inlineB64) {
+    const buffer = Buffer.from(inlineB64, 'base64')
     return new NextResponse(buffer, {
       status: 200,
       headers: {
@@ -33,13 +42,18 @@ export async function GET(
     })
   }
 
-  if (!shot.storage_path) {
+  const targetPath =
+    wantBase && shot.base_storage_path
+      ? shot.base_storage_path
+      : shot.storage_path
+
+  if (!targetPath) {
     return new NextResponse('Image data missing', { status: 404 })
   }
 
   const { data: signed, error: signErr } = await supabase.storage
     .from('project-screenshots')
-    .createSignedUrl(shot.storage_path, 120)
+    .createSignedUrl(targetPath, 120)
 
   if (signErr || !signed?.signedUrl) {
     return new NextResponse('Failed to load image', { status: 500 })
