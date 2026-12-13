@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import ModalOverlay from '@/components/ModalOverlay'
@@ -27,6 +27,7 @@ export default function AffiliateClient({
   initialLinks,
   publicPresets,
   publicDefaultSubId,
+  initialUrl,
 }: {
   isAdmin: boolean
   isLoggedIn: boolean
@@ -34,10 +35,17 @@ export default function AffiliateClient({
   initialLinks: ConvertedAffiliateItem[]
   publicPresets?: string[]
   publicDefaultSubId?: string
+  initialUrl?: string
 }) {
   const [configs, setConfigs] = useState<PublicAffiliateConfig[]>(initialConfigs)
   const [links, setLinks] = useState<ConvertedAffiliateItem[]>(initialLinks)
-  const [inputText, setInputText] = useState('')
+  const [inputText, setInputText] = useState(initialUrl ?? '')
+  const [inputDirty, setInputDirty] = useState(false)
+  const [copiedRecently, setCopiedRecently] = useState(false)
+  const [recentPublicLinks, setRecentPublicLinks] = useState<
+    ConvertedAffiliateItem[]
+  >([])
+  const didRunInitialUrl = useRef(false)
   const [subId, setSubId] = useState(
     () =>
       initialConfigs.find((c) => c.platform === 'shopee')?.default_sub_id ||
@@ -128,7 +136,25 @@ export default function AffiliateClient({
         items: res.items,
         warnings: res.warnings,
       })
+      setInputDirty(false)
       setLinks((prev) => [...res.items, ...prev])
+
+      if (!isAdmin && res.items.length > 0) {
+        setRecentPublicLinks((prev) => {
+          const merged = [
+            ...res.items,
+            ...prev.filter(
+              (p) => !res.items.some((n) => n.affiliate_url === p.affiliate_url)
+            ),
+          ].slice(0, 5)
+          try {
+            localStorage.setItem('myday_aff_recent_v1', JSON.stringify(merged))
+          } catch {
+            // ignore storage quota errors
+          }
+          return merged
+        })
+      }
 
       if (res.warnings.length > 0) {
         toast.warning(res.warnings[0])
@@ -137,17 +163,48 @@ export default function AffiliateClient({
       if (autoCopy) {
         try {
           await navigator.clipboard.writeText(res.convertedText)
+          setCopiedRecently(true)
+          setTimeout(() => setCopiedRecently(false), 2500)
           toast.success(
-            `Converted ${res.items.length} link(s) & copied to clipboard!`
+            `Đã tạo ${res.items.length} link & copy vào Clipboard!`
           )
         } catch {
-          toast.success(`Converted ${res.items.length} link(s)!`)
+          setCopiedRecently(false)
+          toast.success(`Đã tạo ${res.items.length} link!`)
         }
       } else {
-        toast.success(`Converted ${res.items.length} link(s)!`)
+        setCopiedRecently(false)
+        toast.success(`Đã tạo ${res.items.length} link!`)
       }
     })
   }
+
+  useEffect(() => {
+    if (!isAdmin) {
+      try {
+        const raw = localStorage.getItem('myday_aff_recent_v1')
+        if (raw) {
+          const parsed = JSON.parse(raw)
+          if (Array.isArray(parsed)) {
+            setRecentPublicLinks(parsed.slice(0, 5))
+          }
+        }
+      } catch {
+        // ignore invalid localStorage
+      }
+    }
+
+    if (initialUrl && !didRunInitialUrl.current) {
+      didRunInitialUrl.current = true
+      const hasSupported = extractUrlsFromText(initialUrl).some(
+        (u) => detectAffiliatePlatform(u) !== null
+      )
+      if (hasSupported) {
+        runConvert(initialUrl, true)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const handlePasteAndConvert = async () => {
     try {
@@ -166,10 +223,27 @@ export default function AffiliateClient({
   const handleCopy = async (text: string, label = 'link') => {
     try {
       await navigator.clipboard.writeText(text)
-      toast.success(`Copied ${label}`)
+      setCopiedRecently(true)
+      setTimeout(() => setCopiedRecently(false), 2500)
+      toast.success(`Đã copy ${label}`)
     } catch {
       toast.error('Failed to copy')
     }
+  }
+
+  const handleShare = async (item: ConvertedAffiliateItem) => {
+    if (typeof navigator !== 'undefined' && 'share' in navigator) {
+      try {
+        await navigator.share({
+          title: item.product_title || 'Link mua hàng',
+          url: item.affiliate_url,
+        })
+        return
+      } catch {
+        // User cancelled or share failed; fall back silently
+      }
+    }
+    await handleCopy(item.affiliate_url, 'link')
   }
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -211,6 +285,10 @@ export default function AffiliateClient({
   }
 
   if (!isAdmin) {
+    const firstItem = lastResult?.items[0]
+    const platformLabel =
+      firstItem?.platform === 'lazada' ? 'Lazada' : 'Shopee'
+
     return (
       <div
         className={styles.page}
@@ -220,107 +298,332 @@ export default function AffiliateClient({
           justifyContent: 'center',
         }}
       >
-        <div className={styles.card} style={{ gap: '1.1rem', padding: '1.5rem' }}>
+        <div className={styles.card} style={{ gap: '1rem', padding: '1.5rem' }}>
           <div style={{ textAlign: 'center' }}>
             <h1 className={styles.title} style={{ fontSize: '1.45rem' }}>
               Shopee &amp; Lazada Link
             </h1>
             <p className={styles.subtitle} style={{ marginTop: '0.25rem' }}>
-              Dán link sản phẩm để tạo link mua hàng nhanh
+              Dán link sản phẩm — tự động tạo &amp; copy link mua hàng
             </p>
           </div>
 
           <button
             type="button"
             className={styles.btnPrimary}
-            style={{ width: '100%', padding: '0.85rem 1rem', fontSize: '0.95rem' }}
+            style={{ width: '100%', padding: '0.88rem 1rem', fontSize: '0.96rem' }}
             onClick={handlePasteAndConvert}
             disabled={isPending}
           >
-            {isPending ? 'Đang tạo link...' : '📋 Paste từ Clipboard'}
+            {isPending ? 'Đang xử lý link...' : '📋 Paste & Tạo Link ngay'}
           </button>
 
-          <textarea
-            className={styles.textarea}
-            style={{ minHeight: '78px' }}
-            placeholder="Hoặc dán link Shopee / Lazada vào đây..."
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            onPaste={(e) => {
-              const pasted = e.clipboardData.getData('text')
-              if (!pasted) return
-              const hasSupported = extractUrlsFromText(pasted).some(
-                (u) => detectAffiliatePlatform(u) !== null
-              )
-              if (hasSupported) {
-                e.preventDefault()
-                setInputText(pasted)
-                runConvert(pasted, true)
-              }
-            }}
-          />
-
-          {inputText.trim() && (
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div style={{ position: 'relative' }}>
+            <textarea
+              className={styles.textarea}
+              style={{
+                minHeight: '64px',
+                paddingRight: inputText.trim() ? '2.2rem' : undefined,
+              }}
+              placeholder="Hoặc dán link Shopee / Lazada vào đây..."
+              value={inputText}
+              onChange={(e) => {
+                setInputText(e.target.value)
+                setInputDirty(true)
+              }}
+              onPaste={(e) => {
+                const pasted = e.clipboardData.getData('text')
+                if (!pasted) return
+                const hasSupported = extractUrlsFromText(pasted).some(
+                  (u) => detectAffiliatePlatform(u) !== null
+                )
+                if (hasSupported) {
+                  e.preventDefault()
+                  setInputText(pasted)
+                  setInputDirty(false)
+                  runConvert(pasted, true)
+                }
+              }}
+            />
+            {inputText.trim() && (
               <button
                 type="button"
-                className={styles.btnSecondary}
-                style={{ flex: 1 }}
+                aria-label="Xoá link"
+                title="Xoá link"
                 onClick={() => {
                   setInputText('')
+                  setInputDirty(false)
                   setLastResult(null)
                 }}
+                style={{
+                  position: 'absolute',
+                  top: '0.5rem',
+                  right: '0.5rem',
+                  width: '24px',
+                  height: '24px',
+                  borderRadius: '999px',
+                  border: '1px solid rgba(148,163,184,0.28)',
+                  background: 'rgba(15,23,42,0.85)',
+                  color: '#cbd5e1',
+                  cursor: 'pointer',
+                  fontSize: '0.85rem',
+                  lineHeight: 1,
+                }}
               >
-                Xoá
+                ×
               </button>
-              <button
-                type="button"
-                className={styles.btnIndigo}
-                style={{ flex: 2 }}
-                disabled={isPending}
-                onClick={() => runConvert(inputText, true)}
-              >
-                {isPending ? 'Đang xử lý...' : 'Tạo Link'}
-              </button>
-            </div>
+            )}
+          </div>
+
+          {inputDirty && inputText.trim() && (
+            <button
+              type="button"
+              className={styles.btnIndigo}
+              style={{ width: '100%' }}
+              disabled={isPending}
+              onClick={() => runConvert(inputText, true)}
+            >
+              {isPending ? 'Đang xử lý...' : 'Tạo Link'}
+            </button>
           )}
 
           {lastResult && (
-            <div className={styles.resultBox}>
-              {lastResult.items[0]?.product_title && (
-                <div style={{ fontSize: '0.86rem', fontWeight: 600 }}>
-                  {lastResult.items[0].product_title}
-                </div>
-              )}
-              <div className={styles.urlText} style={{ whiteSpace: 'pre-wrap' }}>
-                {lastResult.convertedText}
+            <div className={styles.resultBox} style={{ gap: '0.75rem' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem',
+                  flexWrap: 'wrap',
+                }}
+              >
+                {firstItem && (
+                  <span
+                    className={`${styles.badge} ${
+                      firstItem.platform === 'lazada'
+                        ? styles.badgeLazada
+                        : styles.badgeShopee
+                    }`}
+                  >
+                    {platformLabel}
+                  </span>
+                )}
+                {copiedRecently && (
+                  <span
+                    style={{
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      color: '#34d399',
+                    }}
+                  >
+                    ✓ Đã copy vào Clipboard
+                  </span>
+                )}
               </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  gap: '0.75rem',
+                  alignItems: 'center',
+                }}
+              >
+                {firstItem?.product_image && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={firstItem.product_image}
+                    alt={firstItem.product_title || 'Product'}
+                    style={{
+                      width: '54px',
+                      height: '54px',
+                      borderRadius: '0.55rem',
+                      objectFit: 'cover',
+                      flexShrink: 0,
+                      border: '1px solid rgba(148,163,184,0.2)',
+                    }}
+                  />
+                )}
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div
+                    style={{
+                      fontSize: '0.88rem',
+                      fontWeight: 600,
+                      color: '#f8fafc',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                    }}
+                  >
+                    {firstItem?.product_title ||
+                      `Link ${platformLabel} đã sẵn sàng`}
+                  </div>
+                  <div
+                    className={styles.urlText}
+                    style={{
+                      marginTop: '0.2rem',
+                      fontSize: '0.75rem',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                    title={lastResult.convertedText}
+                  >
+                    {lastResult.convertedText}
+                  </div>
+                </div>
+              </div>
+
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className={styles.btnPrimary}
-                  style={{ flex: 1, padding: '0.48rem 0.75rem', fontSize: '0.82rem' }}
-                  onClick={() => handleCopy(lastResult.convertedText, 'link')}
-                >
-                  Copy Link
-                </button>
-                {lastResult.items[0]?.affiliate_url && (
+                {firstItem?.affiliate_url && (
                   <a
-                    href={lastResult.items[0].affiliate_url}
+                    href={firstItem.affiliate_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={styles.btnIndigo}
+                    className={styles.btnPrimary}
                     style={{
-                      flex: 1,
-                      padding: '0.48rem 0.75rem',
-                      fontSize: '0.82rem',
+                      flex: 2,
+                      minWidth: '150px',
+                      padding: '0.6rem 0.85rem',
+                      fontSize: '0.88rem',
                       textDecoration: 'none',
                     }}
                   >
-                    Mở Link ↗
+                    🛒 Mở trên {platformLabel} ↗
                   </a>
                 )}
+                <button
+                  type="button"
+                  className={styles.btnSecondary}
+                  style={{
+                    flex: 1,
+                    padding: '0.6rem 0.75rem',
+                    fontSize: '0.84rem',
+                  }}
+                  onClick={() => handleCopy(lastResult.convertedText, 'link')}
+                >
+                  {copiedRecently ? '✓ Đã Copy' : 'Copy'}
+                </button>
+                {firstItem && (
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    style={{
+                      padding: '0.6rem 0.75rem',
+                      fontSize: '0.84rem',
+                    }}
+                    onClick={() => handleShare(firstItem)}
+                  >
+                    Chia sẻ
+                  </button>
+                )}
               </div>
+            </div>
+          )}
+
+          {recentPublicLinks.length > 0 && (
+            <div
+              style={{
+                borderTop: '1px solid rgba(148,163,184,0.14)',
+                paddingTop: '0.85rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.5rem',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    color: '#94a3b8',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.04em',
+                  }}
+                >
+                  Gần đây trên máy này
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecentPublicLinks([])
+                    try {
+                      localStorage.removeItem('myday_aff_recent_v1')
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#64748b',
+                    fontSize: '0.75rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Xoá lịch sử
+                </button>
+              </div>
+              {recentPublicLinks.map((item) => (
+                <div
+                  key={`${item.id}-${item.affiliate_url}`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.5rem',
+                    padding: '0.45rem 0.6rem',
+                    borderRadius: '0.55rem',
+                    background: 'rgba(15,23,42,0.55)',
+                    border: '1px solid rgba(148,163,184,0.12)',
+                  }}
+                >
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div
+                      style={{
+                        fontSize: '0.8rem',
+                        color: '#e2e8f0',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {item.product_title || item.clean_url}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.35rem', flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      className={styles.btnSecondary}
+                      style={{ padding: '0.28rem 0.55rem', fontSize: '0.74rem' }}
+                      onClick={() => handleCopy(item.affiliate_url, 'link')}
+                    >
+                      Copy
+                    </button>
+                    <a
+                      href={item.affiliate_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={styles.btnIndigo}
+                      style={{
+                        padding: '0.28rem 0.55rem',
+                        fontSize: '0.74rem',
+                        textDecoration: 'none',
+                      }}
+                    >
+                      Mở ↗
+                    </a>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

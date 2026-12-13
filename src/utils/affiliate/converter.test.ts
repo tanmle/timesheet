@@ -30,13 +30,13 @@ describe('affiliate converter', () => {
     ])
   })
 
-  it('strips tracking parameters from Shopee and Lazada URLs', () => {
+  it('strips tracking parameters and shortens Shopee product slugs', () => {
     expect(
       cleanEcommerceUrl(
         'https://shopee.vn/Ao-thun-i.123.456?sp_atk=abc&xptdk=def&utm_source=old',
         'shopee'
       )
-    ).toBe('https://shopee.vn/Ao-thun-i.123.456')
+    ).toBe('https://shopee.vn/product/123/456')
 
     expect(
       cleanEcommerceUrl(

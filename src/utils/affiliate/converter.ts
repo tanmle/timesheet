@@ -114,9 +114,15 @@ export function cleanEcommerceUrl(
     u.searchParams.delete(k)
   }
 
-  // Shopee product URLs: /Product-Name-i.123.456?extra=... -> strip all remaining tracking junk if it's a product path
-  if (platform === 'shopee' && /-i\.\d+\.\d+$/i.test(u.pathname)) {
-    u.search = ''
+  // Shopee product URLs: /Product-Name-i.123.456?extra=... -> canonical short /product/123/456
+  if (platform === 'shopee') {
+    const productMatch = u.pathname.match(/-i\.(\d+)\.(\d+)$/i)
+    if (productMatch) {
+      u.pathname = `/product/${productMatch[1]}/${productMatch[2]}`
+      u.search = ''
+    } else if (/^\/product\/\d+\/\d+$/i.test(u.pathname)) {
+      u.search = ''
+    }
   }
 
   return u.toString()

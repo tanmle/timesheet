@@ -6,7 +6,13 @@ import AffiliateClient from './AffiliateClient'
 
 export const dynamic = 'force-dynamic'
 
-export default async function AffiliatePage() {
+export default async function AffiliatePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ url?: string }>
+}) {
+  const params = await searchParams
+  const initialUrl = typeof params.url === 'string' ? params.url.trim() : ''
   const profile = await getAuthUser().catch(() => null)
   const isAdmin = profile?.role === 'admin'
 
@@ -18,6 +24,7 @@ export default async function AffiliatePage() {
         isLoggedIn={true}
         initialConfigs={configs}
         initialLinks={links}
+        initialUrl={initialUrl}
       />
     )
   }
@@ -34,6 +41,7 @@ export default async function AffiliatePage() {
       initialLinks={[]}
       publicPresets={presets}
       publicDefaultSubId={defaultSubId}
+      initialUrl={initialUrl}
     />
   )
 }
