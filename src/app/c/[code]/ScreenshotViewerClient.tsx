@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import WebAnnotationEditor from './WebAnnotationEditor'
 import styles from './ScreenshotViewer.module.css'
 
 interface ScreenshotViewerClientProps {
@@ -36,8 +37,14 @@ export default function ScreenshotViewerClient({
   const [zoomScale, setZoomScale] = useState(1)
   const [backdrop, setBackdrop] = useState<BackdropMode>('dark')
   const [copiedState, setCopiedState] = useState<'idle' | 'link' | 'md' | 'image'>('idle')
+  const [editing, setEditing] = useState(false)
+  const [cacheBust, setCacheBust] = useState(0)
 
-  const rawUrl = `/c/${code}/raw`
+  const rawUrl = cacheBust > 0 ? `/c/${code}/raw?v=${cacheBust}` : `/c/${code}/raw`
+  const openInCapxHref =
+    typeof window !== 'undefined'
+      ? `capx://open?code=${encodeURIComponent(code)}&raw=${encodeURIComponent(`${window.location.origin}/c/${code}/raw`)}`
+      : `capx://open?code=${encodeURIComponent(code)}`
 
   const flashCopied = (kind: 'link' | 'md' | 'image') => {
     setCopiedState(kind)
@@ -128,6 +135,12 @@ export default function ScreenshotViewerClient({
         </div>
 
         <div className={styles.actions}>
+          <button type="button" onClick={() => setEditing((v) => !v)} className={styles.btn}>
+            {editing ? '✕ Close Editor' : '✏️ Edit'}
+          </button>
+          <a href={openInCapxHref} className={styles.btn}>
+            ⚡ Open in CapX
+          </a>
           <button type="button" onClick={handleCopyLink} className={styles.btn}>
             {copiedState === 'link' ? '✓ Copied Link' : 'Copy Link'}
           </button>
@@ -146,7 +159,19 @@ export default function ScreenshotViewerClient({
         </div>
       </header>
 
-      <main className={`${styles.stage} ${stageClass}`}>
+      {editing ? (
+        <WebAnnotationEditor
+          code={code}
+          rawUrl={rawUrl}
+          onSaved={() => {
+            setCacheBust(Date.now())
+            setEditing(false)
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      ) : (
+        <>
+          <main className={`${styles.stage} ${stageClass}`}>
         <div className={styles.frame}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -235,6 +260,8 @@ export default function ScreenshotViewerClient({
           Grid
         </button>
       </div>
+        </>
+      )}
     </div>
   )
 }
