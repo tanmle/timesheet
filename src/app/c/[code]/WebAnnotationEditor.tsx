@@ -62,7 +62,7 @@ export default function WebAnnotationEditor({
     initialCapxAnnotations.length > 0 ? 'select' : 'arrow'
   )
   const [color, setColor] = useState('#ef4444')
-  const [strokeWidth, setStrokeWidth] = useState(3)
+  const [strokeWidth, setStrokeWidth] = useState(2)
   const [redoStack, setRedoStack] = useState<WebAnnotation[]>([])
   const [draft, setDraft] = useState<WebAnnotation | null>(null)
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null)
@@ -70,6 +70,7 @@ export default function WebAnnotationEditor({
   const [dragLast, setDragLast] = useState<Point | null>(null)
 
   const [pendingText, setPendingText] = useState<{
+    editIndex: number | null
     canvasPt: Point
     cssLeft: number
     cssTop: number
@@ -222,6 +223,7 @@ export default function WebAnnotationEditor({
     if (tool === 'text') {
       const rect = canvasRef.current!.getBoundingClientRect()
       setPendingText({
+        editIndex: null,
         canvasPt: p,
         cssLeft: Math.min(Math.max(8, e.clientX - rect.left), Math.max(8, rect.width - 280)),
         cssTop: Math.min(Math.max(8, e.clientY - rect.top), Math.max(8, rect.height - 52)),
@@ -293,22 +295,50 @@ export default function WebAnnotationEditor({
     }
   }
 
+  const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (tool !== 'select' || !canvasRef.current) return
+    const rect = canvasRef.current.getBoundingClientRect()
+    const p = {
+      x: ((e.clientX - rect.left) * canvasRef.current.width) / rect.width,
+      y: ((e.clientY - rect.top) * canvasRef.current.height) / rect.height,
+    }
+    const hitIdx = findTopAnnotationAt(annotations, p)
+    if (hitIdx !== null && annotations[hitIdx]?.tool === 'text') {
+      const ann = annotations[hitIdx]
+      setPendingText({
+        editIndex: hitIdx,
+        canvasPt: ann.start ?? p,
+        cssLeft: Math.min(Math.max(8, e.clientX - rect.left), Math.max(8, rect.width - 280)),
+        cssTop: Math.min(Math.max(8, e.clientY - rect.top), Math.max(8, rect.height - 52)),
+        value: ann.text ?? '',
+      })
+    }
+  }
+
   const commitPendingText = () => {
     if (!pendingText) return
     const txt = pendingText.value.trim()
     if (txt) {
-      setAnnotations((prev) => [
-        ...prev,
-        {
-          id: crypto.randomUUID(),
-          tool: 'text',
-          color,
-          width: strokeWidth,
-          start: pendingText.canvasPt,
-          fontSize: 22,
-          text: txt,
-        },
-      ])
+      if (pendingText.editIndex !== null) {
+        const idx = pendingText.editIndex
+        setAnnotations((prev) =>
+          prev.map((a, i) => (i === idx ? { ...a, text: txt } : a))
+        )
+      } else {
+        const fontSize = strokeWidth <= 2 ? 18 : strokeWidth <= 4 ? 28 : 42
+        setAnnotations((prev) => [
+          ...prev,
+          {
+            id: crypto.randomUUID(),
+            tool: 'text',
+            color,
+            width: strokeWidth,
+            start: pendingText.canvasPt,
+            fontSize,
+            text: txt,
+          },
+        ])
+      }
       setRedoStack([])
     }
     setPendingText(null)
@@ -466,6 +496,7 @@ export default function WebAnnotationEditor({
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
+              onDoubleClick={handleDoubleClick}
               onContextMenu={handleContextMenu}
               style={{ cursor: tool === 'select' ? 'move' : 'crosshair' }}
               className={styles.editorCanvas}
