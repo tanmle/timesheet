@@ -95,6 +95,11 @@ export default function ScreenshotsClient({
     showToast(`Copied ${url}`)
   }
 
+  const copyOcrText = async (text: string) => {
+    await navigator.clipboard.writeText(text)
+    showToast(`Copied ${text.length} chars (OCR)`)
+  }
+
   const handleRegenerate = async (id: string) => {
     setBusyId(id)
     try {
@@ -247,6 +252,16 @@ export default function ScreenshotsClient({
                         {item.note ? `${item.note} — ` : ''}
                         {item.ocr_text || ''}
                       </span>
+                      {item.ocr_text && (
+                        <button
+                          type="button"
+                          className={styles.ocrCopyBtn}
+                          onClick={() => copyOcrText(item.ocr_text!)}
+                          title="Copy extracted OCR text"
+                        >
+                          Copy Text
+                        </button>
+                      )}
                     </div>
                   )}
 
