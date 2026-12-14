@@ -26,7 +26,7 @@ export default async function ScreenshotsPage() {
   const { data } = await admin
     .from('project_screenshots')
     .select(
-      'id, short_code, project_slug, project_name, width, height, size_bytes, note, ocr_text, expires_at, created_at'
+      'id, short_code, project_slug, project_name, mime_type, width, height, size_bytes, note, ocr_text, expires_at, created_at'
     )
     .or(`user_id.eq.${user.id},user_id.is.null`)
     .order('created_at', { ascending: false })
@@ -42,6 +42,7 @@ export default async function ScreenshotsPage() {
     short_code: String(row.short_code),
     project_slug: String(row.project_slug || 'inbox'),
     project_name: String(row.project_name || row.project_slug || 'Inbox'),
+    mime_type: typeof row.mime_type === 'string' ? row.mime_type : 'image/webp',
     width: typeof row.width === 'number' ? row.width : null,
     height: typeof row.height === 'number' ? row.height : null,
     size_bytes: typeof row.size_bytes === 'number' ? row.size_bytes : 0,

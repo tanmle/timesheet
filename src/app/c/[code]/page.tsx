@@ -13,7 +13,7 @@ async function getScreenshotByCode(code: string) {
   const { data } = await supabase
     .from('project_screenshots')
     .select(
-      'id, project_name, project_slug, file_name, width, height, size_bytes, note, created_at, expires_at, annotations_json, base_storage_path, base_image_base64'
+      'id, project_name, project_slug, file_name, mime_type, width, height, size_bytes, note, created_at, expires_at, annotations_json, base_storage_path, base_image_base64'
     )
     .eq('short_code', code)
     .single()
@@ -69,6 +69,7 @@ export default async function ScreenshotSharePage({ params }: PageProps) {
       code={code}
       projectName={shot.project_name}
       fileName={shot.file_name}
+      mimeType={shot.mime_type || 'image/webp'}
       width={shot.width}
       height={shot.height}
       sizeBytes={shot.size_bytes}

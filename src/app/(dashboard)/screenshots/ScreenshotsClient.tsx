@@ -9,6 +9,7 @@ export interface ScreenshotItem {
   short_code: string
   project_slug: string
   project_name: string
+  mime_type?: string
   width: number | null
   height: number | null
   size_bytes: number
@@ -217,15 +218,33 @@ export default function ScreenshotsClient({
             return (
               <article key={item.id} className={styles.card}>
                 <Link href={sharePath} className={styles.thumbLink} target="_blank">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/c/${item.short_code}/raw`}
-                    alt={item.note || item.project_name || item.short_code}
-                    className={styles.thumbImg}
-                    loading="lazy"
-                  />
+                  {item.mime_type?.startsWith('video/') ? (
+                    <video
+                      src={`/c/${item.short_code}/raw`}
+                      className={styles.thumbImg}
+                      muted
+                      loop
+                      playsInline
+                      autoPlay
+                    />
+                  ) : (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={`/c/${item.short_code}/raw`}
+                      alt={item.note || item.project_name || item.short_code}
+                      className={styles.thumbImg}
+                      loading="lazy"
+                    />
+                  )}
                   <div className={styles.badgeOverlay}>
-                    <span className={styles.projectBadge}>{item.project_name}</span>
+                    <span className={styles.projectBadge}>
+                      {item.project_name}
+                      {item.mime_type === 'image/gif'
+                        ? ' · GIF'
+                        : item.mime_type?.startsWith('video/')
+                          ? ' · MP4'
+                          : ''}
+                    </span>
                     {expiry && (
                       <span
                         className={`${styles.expiryBadge} ${expiry.expired ? styles.expiryExpired : ''}`}

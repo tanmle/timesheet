@@ -8,6 +8,7 @@ interface ScreenshotViewerClientProps {
   code: string
   projectName: string
   fileName: string
+  mimeType?: string
   width: number | null
   height: number | null
   sizeBytes: number
@@ -29,6 +30,7 @@ export default function ScreenshotViewerClient({
   code,
   projectName,
   fileName,
+  mimeType = 'image/webp',
   width,
   height,
   sizeBytes,
@@ -181,21 +183,33 @@ export default function ScreenshotViewerClient({
         <>
           <main className={`${styles.stage} ${stageClass}`}>
         <div className={styles.frame}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={rawUrl}
-            alt={note ?? fileName}
-            onClick={() => {
-              setFitMode((m) => (m === 'fit' ? 'actual' : 'fit'))
-              setZoomScale(1)
-            }}
-            style={
-              fitMode === 'actual' && zoomScale !== 1
-                ? { transform: `scale(${zoomScale})`, transformOrigin: 'center center' }
-                : undefined
-            }
-            className={fitMode === 'fit' ? styles.imageFit : styles.imageActual}
-          />
+          {mimeType.startsWith('video/') ? (
+            <video
+              src={rawUrl}
+              controls
+              autoPlay
+              loop
+              muted
+              playsInline
+              className={styles.imageFit}
+            />
+          ) : (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={rawUrl}
+              alt={note ?? fileName}
+              onClick={() => {
+                setFitMode((m) => (m === 'fit' ? 'actual' : 'fit'))
+                setZoomScale(1)
+              }}
+              style={
+                fitMode === 'actual' && zoomScale !== 1
+                  ? { transform: `scale(${zoomScale})`, transformOrigin: 'center center' }
+                  : undefined
+              }
+              className={fitMode === 'fit' ? styles.imageFit : styles.imageActual}
+            />
+          )}
         </div>
       </main>
 
