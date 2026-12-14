@@ -41,7 +41,7 @@ export async function DELETE(
     .eq('id', id)
 
   if (actor.userId) {
-    selectQuery = selectQuery.eq('user_id', actor.userId)
+    selectQuery = selectQuery.or(`user_id.eq.${actor.userId},user_id.is.null`)
   }
 
   const { data: existing, error: findErr } = await selectQuery.single()
@@ -58,7 +58,7 @@ export async function DELETE(
 
   let deleteQuery = admin.from('project_screenshots').delete().eq('id', id)
   if (actor.userId) {
-    deleteQuery = deleteQuery.eq('user_id', actor.userId)
+    deleteQuery = deleteQuery.or(`user_id.eq.${actor.userId},user_id.is.null`)
   }
 
   const { error: delErr } = await deleteQuery

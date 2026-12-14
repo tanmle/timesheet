@@ -28,7 +28,7 @@ export default async function ScreenshotsPage() {
     .select(
       'id, short_code, project_slug, project_name, width, height, size_bytes, note, ocr_text, expires_at, created_at'
     )
-    .eq('user_id', user.id)
+    .or(`user_id.eq.${user.id},user_id.is.null`)
     .order('created_at', { ascending: false })
     .limit(200)
 

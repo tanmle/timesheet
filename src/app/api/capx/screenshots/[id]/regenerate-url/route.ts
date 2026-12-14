@@ -45,7 +45,7 @@ export async function POST(
     .eq('id', id)
 
   if (auth.userId) {
-    query = query.eq('user_id', auth.userId)
+    query = query.or(`user_id.eq.${auth.userId},user_id.is.null`)
   }
 
   const { data, error } = await query.select('id, short_code').single()
