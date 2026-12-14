@@ -65,7 +65,9 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
   }
 
   const refreshDrops = async () => {
-    const res = await fetch('/api/capx/drops?limit=60')
+    const res = await fetch(`/api/capx/drops?limit=60&_t=${Date.now()}`, {
+      cache: 'no-store',
+    })
     if (!res.ok) return
     const data = await res.json()
     if (Array.isArray(data.drops)) setDrops(data.drops)
@@ -162,15 +164,22 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
       )
       .subscribe()
 
-    // Fallback poll while tab is visible in case self-hosted Realtime publication lags
+    // Fast no-store poll + focus sync so mobile <-> web updates within ~2s even if Realtime WS is blocked
+    const onFocus = () => {
+      void refreshDrops()
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') {
         void refreshDrops()
       }
-    }, 4000)
+    }, 2000)
 
     return () => {
       clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onFocus)
       void supabase.removeChannel(channel)
     }
   }, [])

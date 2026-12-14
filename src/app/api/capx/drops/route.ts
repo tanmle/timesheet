@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { resolveCapxActor, resolvePublicOrigin } from '@/server/services/capx.service'
 
+export const dynamic = 'force-dynamic'
+
 type DropKind = 'text' | 'link' | 'image' | 'file'
 
 function detectTextKind(text: string): DropKind {
@@ -88,7 +90,10 @@ export async function GET(req: Request) {
     file_url: row.file_name ? `${origin}/api/capx/drops/${row.id}/file` : null,
   }))
 
-  return NextResponse.json({ count: drops.length, drops })
+  return NextResponse.json(
+    { count: drops.length, drops },
+    { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+  )
 }
 
 export async function POST(req: Request) {
