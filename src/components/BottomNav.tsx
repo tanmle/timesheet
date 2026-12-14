@@ -40,6 +40,7 @@ const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
     items: [
       { href: '/projects', label: 'Projects', icon: 'folder' },
       { href: '/screenshots', label: 'Screenshots', icon: 'camera' },
+      { href: '/drop', label: 'Drop', icon: 'drop' },
       { href: '/reports', label: 'Reports', icon: 'reports' },
       { href: '/team', label: 'Team', icon: 'team' },
       { href: '/cv', label: 'CV', icon: 'cv' },
@@ -66,6 +67,7 @@ const USER_NAV_ITEMS: readonly NavItem[] = [
   { href: '/add', label: 'Timesheet', icon: 'schedule' },
   { href: '/reports', label: 'Report', icon: 'reports' },
   { href: '/screenshots', label: 'Captures', icon: 'camera' },
+  { href: '/drop', label: 'Drop', icon: 'drop' },
   { href: '/credentials', label: 'Credentials', icon: 'key' },
   { href: '/2fa', label: '2FA', icon: 'shield' },
   { href: '/settings', label: 'Settings', icon: 'settings' },
@@ -141,6 +143,13 @@ function NavIcon({ name }: { name: string }) {
         <rect x="3" y="5" width="18" height="14" rx="2" />
         <circle cx="12" cy="12" r="3.5" />
         <path d="M8 5l1.5-2h5L16 5" />
+      </svg>
+    ),
+    drop: (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3v12" />
+        <polyline points="7 10 12 15 17 10" />
+        <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
       </svg>
     ),
     settings: (

@@ -72,3 +72,31 @@ export async function verifyCapxAuth(
     response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
   }
 }
+
+/**
+ * Authenticates either CapX desktop (`Authorization: Bearer ...`)
+ * or a logged-in web dashboard user via Supabase session cookies.
+ */
+export async function resolveCapxActor(
+  req: Request,
+  supabaseAdmin: SupabaseClient
+): Promise<CapxAuthResult> {
+  if (req.headers.get('authorization')) {
+    return verifyCapxAuth(req, supabaseAdmin)
+  }
+
+  const { createClient } = await import('@/utils/supabase/server')
+  const sessionClient = await createClient()
+  const {
+    data: { user },
+    error,
+  } = await sessionClient.auth.getUser()
+
+  if (error || !user) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
+    }
+  }
+  return { ok: true, userId: user.id }
+}

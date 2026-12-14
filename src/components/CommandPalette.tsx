@@ -28,6 +28,7 @@ const PAGE_COMMANDS: Omit<CommandItem, 'id' | 'kind'>[] = [
   { label: 'Reports', hint: 'Worklog calendar & summaries', href: '/reports' },
   { label: 'Projects', hint: 'Rates, budgets & status', href: '/projects', adminOnly: true },
   { label: 'Screenshots', hint: 'CapX captures, OCR search & links', href: '/screenshots' },
+  { label: 'CapX Drop', hint: 'Cross-device clipboard, links & files', href: '/drop' },
   { label: 'Payroll Overview', hint: 'Unbilled hours & run history', href: '/payroll', adminOnly: true },
   { label: 'Run Payroll', hint: 'Select entries & pay via VietQR', href: '/payroll/run', adminOnly: true },
   { label: 'Bank & Cashflow', hint: 'VCB transactions & notification logs', href: '/transactions', adminOnly: true },
