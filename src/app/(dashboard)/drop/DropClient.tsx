@@ -225,6 +225,40 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
         await fetch(`/api/capx/drops/${item.id}`, { method: 'DELETE' })
         setDrops((prev) => prev.filter((d) => d.id !== item.id))
       }
+      return
+    }
+
+    if (effectiveKind(item) === 'image') {
+      try {
+        const res = await fetch(
+          `/api/capx/drops/${item.id}/file${item.burn_after_read ? '?consume=1' : ''}`
+        )
+        if (!res.ok) throw new Error('Fetch failed')
+        const blob = await res.blob()
+        let pngBlob = blob
+        if (blob.type !== 'image/png') {
+          const bmp = await createImageBitmap(blob)
+          const canvas = document.createElement('canvas')
+          canvas.width = bmp.width
+          canvas.height = bmp.height
+          const ctx2d = canvas.getContext('2d')
+          if (ctx2d) {
+            ctx2d.drawImage(bmp, 0, 0)
+            const converted = await new Promise<Blob | null>((resolve) =>
+              canvas.toBlob((b) => resolve(b), 'image/png')
+            )
+            if (converted) pngBlob = converted
+          }
+          bmp.close()
+        }
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })])
+        showToast('Copied image to clipboard')
+        if (item.burn_after_read) {
+          setDrops((prev) => prev.filter((d) => d.id !== item.id))
+        }
+      } catch {
+        showToast('Copy image failed (browser permission or unsupported)')
+      }
     }
   }
 
@@ -463,7 +497,7 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
                 )}
 
                 <div className={styles.actionsRow}>
-                  {item.content_text && (
+                  {(item.content_text || ekind === 'image') && (
                     <button
                       type="button"
                       className={`${styles.actionBtn} ${styles.actionBtnPrimary}`}
