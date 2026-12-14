@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createClient } from '@/utils/supabase/client'
 import styles from './Drop.module.css'
 
 export type DropKind = 'text' | 'link' | 'image' | 'file'
@@ -50,7 +51,7 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
   const [drops, setDrops] = useState<DropItem[]>(initialDrops)
   const [text, setText] = useState('')
   const [burnAfterRead, setBurnAfterRead] = useState(false)
-  const [expiresHours, setExpiresHours] = useState<number | null>(24)
+  const [expiresHours, setExpiresHours] = useState<number | null>(null)
   const [kindFilter, setKindFilter] = useState<'all' | DropKind>('all')
   const [query, setQuery] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -120,6 +121,59 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
       setBusy(false)
     }
   }
+
+  useEffect(() => {
+    const supabase = createClient()
+    const channel = supabase
+      .channel('capx-drops-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'capx_drops' },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const row = payload.new as Record<string, unknown>
+            const id = String(row.id || '')
+            if (!id) return
+            const item: DropItem = {
+              id,
+              device_name: String(row.device_name || 'Desktop'),
+              kind: (['text', 'link', 'image', 'file'].includes(String(row.kind))
+                ? String(row.kind)
+                : 'text') as DropKind,
+              title: typeof row.title === 'string' ? row.title : null,
+              content_text: typeof row.content_text === 'string' ? row.content_text : null,
+              file_name: typeof row.file_name === 'string' ? row.file_name : null,
+              mime_type: typeof row.mime_type === 'string' ? row.mime_type : null,
+              size_bytes: typeof row.size_bytes === 'number' ? row.size_bytes : 0,
+              burn_after_read: Boolean(row.burn_after_read),
+              expires_at: typeof row.expires_at === 'string' ? row.expires_at : null,
+              created_at: String(row.created_at || new Date().toISOString()),
+              file_url: row.file_name ? `/api/capx/drops/${id}/file` : null,
+            }
+            setDrops((prev) => (prev.some((d) => d.id === id) ? prev : [item, ...prev]))
+          } else if (payload.eventType === 'DELETE') {
+            const oldRow = payload.old as Record<string, unknown>
+            const delId = String(oldRow.id || '')
+            if (delId) {
+              setDrops((prev) => prev.filter((d) => d.id !== delId))
+            }
+          }
+        }
+      )
+      .subscribe()
+
+    // Fallback poll while tab is visible in case self-hosted Realtime publication lags
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshDrops()
+      }
+    }, 4000)
+
+    return () => {
+      clearInterval(timer)
+      void supabase.removeChannel(channel)
+    }
+  }, [])
 
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {

@@ -51,4 +51,11 @@ revoke all on public.capx_drops from anon;
 grant select, insert, update, delete on public.capx_drops to authenticated;
 grant all on public.capx_drops to service_role;
 
+do $$
+begin
+  alter publication supabase_realtime add table public.capx_drops;
+exception
+  when others then null;
+end $$;
+
 commit;
