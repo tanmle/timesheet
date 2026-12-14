@@ -49,6 +49,14 @@ export async function POST(req: Request) {
   const height = Number(formData.get('height') || 0) || null
   const noteRaw = formData.get('note')
   const note = typeof noteRaw === 'string' && noteRaw.trim() ? noteRaw.trim().slice(0, 1000) : null
+  const ocrRaw = formData.get('ocr_text')
+  const ocrText =
+    typeof ocrRaw === 'string' && ocrRaw.trim() ? ocrRaw.trim().slice(0, 20000) : null
+  const expiresHoursRaw = Number(formData.get('expires_in_hours') || 0)
+  const expiresAt =
+    Number.isFinite(expiresHoursRaw) && expiresHoursRaw > 0
+      ? new Date(Date.now() + expiresHoursRaw * 3600_000).toISOString()
+      : null
 
   const mimeType = file.type || 'image/webp'
   const ext = file.name.split('.').pop()?.replace(/[^a-z0-9]/gi, '') || 'webp'
@@ -106,6 +114,8 @@ export async function POST(req: Request) {
       width,
       height,
       note,
+      ocr_text: ocrText,
+      expires_at: expiresAt,
     })
     .select('id, short_code')
     .single()

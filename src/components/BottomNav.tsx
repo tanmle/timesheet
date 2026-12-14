@@ -39,6 +39,7 @@ const ADMIN_NAV_SECTIONS: readonly NavSection[] = [
     title: 'Work & Team',
     items: [
       { href: '/projects', label: 'Projects', icon: 'folder' },
+      { href: '/screenshots', label: 'Screenshots', icon: 'camera' },
       { href: '/reports', label: 'Reports', icon: 'reports' },
       { href: '/team', label: 'Team', icon: 'team' },
       { href: '/cv', label: 'CV', icon: 'cv' },
@@ -64,6 +65,7 @@ const ADMIN_MOBILE_PRIMARY: readonly NavItem[] = [
 const USER_NAV_ITEMS: readonly NavItem[] = [
   { href: '/add', label: 'Timesheet', icon: 'schedule' },
   { href: '/reports', label: 'Report', icon: 'reports' },
+  { href: '/screenshots', label: 'Captures', icon: 'camera' },
   { href: '/credentials', label: 'Credentials', icon: 'key' },
   { href: '/2fa', label: '2FA', icon: 'shield' },
   { href: '/settings', label: 'Settings', icon: 'settings' },
@@ -132,6 +134,13 @@ function NavIcon({ name }: { name: string }) {
         <line x1="18" y1="20" x2="18" y2="10" />
         <line x1="12" y1="20" x2="12" y2="4" />
         <line x1="6" y1="20" x2="6" y2="14" />
+      </svg>
+    ),
+    camera: (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <circle cx="12" cy="12" r="3.5" />
+        <path d="M8 5l1.5-2h5L16 5" />
       </svg>
     ),
     settings: (

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/utils/supabase/admin'
+import { createClient } from '@/utils/supabase/server'
 import {
   buildScreenshotUrls,
   generateShortCode,
@@ -7,12 +8,32 @@ import {
   verifyCapxAuth,
 } from '@/server/services/capx.service'
 
+async function resolveActor(req: Request, supabase: ReturnType<typeof createAdminClient>) {
+  if (req.headers.get('authorization')) {
+    const auth = await verifyCapxAuth(req, supabase)
+    if (!auth.ok) return { ok: false as const, response: auth.response }
+    return { ok: true as const, userId: auth.userId }
+  }
+  const sessionClient = await createClient()
+  const {
+    data: { user },
+    error,
+  } = await sessionClient.auth.getUser()
+  if (error || !user) {
+    return {
+      ok: false as const,
+      response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
+    }
+  }
+  return { ok: true as const, userId: user.id }
+}
+
 export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const supabase = createAdminClient()
-  const auth = await verifyCapxAuth(req, supabase)
+  const auth = await resolveActor(req, supabase)
   if (!auth.ok) return auth.response
 
   const { id } = await context.params
