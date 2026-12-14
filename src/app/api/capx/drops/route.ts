@@ -11,6 +11,24 @@ function detectTextKind(text: string): DropKind {
   return 'text'
 }
 
+function inferMimeFromFilename(fileName: string, rawMime: string): string {
+  if (rawMime && rawMime !== 'application/octet-stream') return rawMime
+  const ext = fileName.split('.').pop()?.toLowerCase() ?? ''
+  const map: Record<string, string> = {
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+    gif: 'image/gif',
+    bmp: 'image/bmp',
+    svg: 'image/svg+xml',
+    avif: 'image/avif',
+    mp4: 'video/mp4',
+    pdf: 'application/pdf',
+  }
+  return map[ext] || rawMime || 'application/octet-stream'
+}
+
 function deriveTitle(kind: DropKind, contentText: string | null, fileName: string | null): string {
   if (fileName) return fileName.slice(0, 120)
   if (!contentText) return 'Untitled Drop'
@@ -127,8 +145,8 @@ export async function POST(req: Request) {
   let sizeBytes = contentText ? Buffer.byteLength(contentText, 'utf8') : 0
 
   if (file) {
-    mimeType = file.type || 'application/octet-stream'
     fileName = (file.name || 'drop.bin').slice(0, 200)
+    mimeType = inferMimeFromFilename(fileName, file.type || 'application/octet-stream')
     kind = explicitKind ?? (mimeType.startsWith('image/') ? 'image' : 'file')
     const buf = Buffer.from(await file.arrayBuffer())
     sizeBytes = buf.byteLength

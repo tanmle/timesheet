@@ -20,6 +20,18 @@ export interface DropItem {
   file_url: string | null
 }
 
+function effectiveKind(item: DropItem): DropKind {
+  if (item.kind === 'image') return 'image'
+  if (
+    item.kind === 'file' &&
+    item.file_name &&
+    /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i.test(item.file_name)
+  ) {
+    return 'image'
+  }
+  return item.kind
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -163,14 +175,14 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
 
   const counts = useMemo(() => {
     const c = { all: drops.length, link: 0, text: 0, image: 0, file: 0 }
-    for (const d of drops) c[d.kind] += 1
+    for (const d of drops) c[effectiveKind(d)] += 1
     return c
   }, [drops])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return drops.filter((d) => {
-      if (kindFilter !== 'all' && d.kind !== kindFilter) return false
+      if (kindFilter !== 'all' && effectiveKind(d) !== kindFilter) return false
       if (!q) return true
       return (
         (d.title ?? '').toLowerCase().includes(q) ||
@@ -330,12 +342,13 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
       ) : (
         <div className={styles.grid}>
           {filtered.map((item) => {
+            const ekind = effectiveKind(item)
             const kindClass =
-              item.kind === 'link'
+              ekind === 'link'
                 ? styles.kindLink
-                : item.kind === 'image'
+                : ekind === 'image'
                   ? styles.kindImage
-                  : item.kind === 'file'
+                  : ekind === 'file'
                     ? styles.kindFile
                     : styles.kindText
 
@@ -343,14 +356,14 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
               <article key={item.id} className={styles.card}>
                 <div className={styles.cardHeader}>
                   <div className={styles.badgeGroup}>
-                    <span className={`${styles.kindBadge} ${kindClass}`}>{item.kind}</span>
+                    <span className={`${styles.kindBadge} ${kindClass}`}>{ekind}</span>
                     <span className={styles.deviceBadge}>{item.device_name}</span>
                     {item.burn_after_read && <span className={styles.burnBadge}>Burn</span>}
                   </div>
                   <span className={styles.timeText}>{formatAgo(item.created_at)}</span>
                 </div>
 
-                {item.kind === 'link' && item.content_text && (
+                {ekind === 'link' && item.content_text && (
                   <div className={styles.contentBox}>
                     <a
                       href={item.content_text.trim()}
@@ -363,13 +376,13 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
                   </div>
                 )}
 
-                {item.kind === 'text' && item.content_text && (
+                {ekind === 'text' && item.content_text && (
                   <div className={styles.contentBox}>
                     <pre className={styles.textPreview}>{item.content_text}</pre>
                   </div>
                 )}
 
-                {item.kind === 'image' && (
+                {ekind === 'image' && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={`/api/capx/drops/${item.id}/file`}
@@ -379,7 +392,7 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
                   />
                 )}
 
-                {item.kind === 'file' && (
+                {ekind === 'file' && (
                   <div className={styles.fileCard}>
                     <span className={styles.fileName}>{item.file_name || 'file'}</span>
                     <span className={styles.fileMeta}>{formatBytes(item.size_bytes)}</span>
@@ -396,7 +409,7 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
                       Copy
                     </button>
                   )}
-                  {item.kind === 'link' && item.content_text && (
+                  {ekind === 'link' && item.content_text && (
                     <a
                       href={item.content_text.trim()}
                       target="_blank"
@@ -406,7 +419,7 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
                       Open
                     </a>
                   )}
-                  {(item.kind === 'file' || item.kind === 'image') && (
+                  {(ekind === 'file' || ekind === 'image') && (
                     <a
                       href={`/api/capx/drops/${item.id}/file?download=1${item.burn_after_read ? '&consume=1' : ''}`}
                       className={`${styles.actionBtn} ${styles.actionBtnPrimary}`}
