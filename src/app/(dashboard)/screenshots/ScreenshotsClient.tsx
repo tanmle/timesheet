@@ -243,8 +243,10 @@ export default function ScreenshotsClient({
 
                   {(item.ocr_text || item.note) && (
                     <div className={styles.ocrBox} title={item.ocr_text || item.note || ''}>
-                      {item.note ? `${item.note} — ` : ''}
-                      {item.ocr_text || ''}
+                      <span className={styles.ocrText}>
+                        {item.note ? `${item.note} — ` : ''}
+                        {item.ocr_text || ''}
+                      </span>
                     </div>
                   )}
 
@@ -253,8 +255,9 @@ export default function ScreenshotsClient({
                       type="button"
                       className={`${styles.actionBtn} ${styles.actionBtnPrimary}`}
                       onClick={() => copyShareUrl(item.short_code)}
+                      title="Copy share link"
                     >
-                      Copy Link
+                      Copy
                     </button>
                     <Link href={sharePath} className={styles.actionBtn} target="_blank">
                       Open
