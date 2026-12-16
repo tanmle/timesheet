@@ -6,7 +6,8 @@ import { toast } from 'sonner'
 import { createClient } from '@/utils/supabase/client'
 import { updateOwnProfile } from './actions'
 import { VIETQR_BANKS } from '@/utils/vietqr'
-import styles from './page.module.css'
+import { GlassButton } from '@/components/liquid-glass'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
 
 type SettingsProfile = {
   id: string
@@ -27,6 +28,46 @@ type AssignedProject = {
   id: string
   name: string
   status: string
+}
+
+// Inline SVG icons (stroke-current, sized by liquid-glass controls)
+function SaveIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+      <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" />
+      <path d="M7 3v4a1 1 0 0 0 1 1h7" />
+    </svg>
+  )
+}
+
+function LockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </svg>
+  )
+}
+
+function DownloadIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" x2="12" y1="15" y2="3" />
+    </svg>
+  )
+}
+
+function ExternalLinkIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M15 3h6v6" />
+      <path d="M10 14 21 3" />
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    </svg>
+  )
 }
 
 export default function SettingsClient({
@@ -117,80 +158,86 @@ export default function SettingsClient({
     profile.employment_type === 'part_time' ? 'Part-time' : 'Full-time'
 
   return (
-    <>
-      <div className={`${styles.pageHeader} animate-fade-in-up`}>
-        <h2 className={styles.pageTitle}>Settings &amp; Profile</h2>
-        <p className="text-muted" style={{ fontSize: '0.875rem' }}>
+    <div className="flex flex-col gap-6 pb-24">
+      <header className="flex flex-col gap-1">
+        <h1 className="text-xl font-bold tracking-tight text-white">Settings &amp; Profile</h1>
+        <p className="text-sm text-white/60">
           Manage your personal information, payout bank account, and password.
         </p>
-      </div>
+      </header>
 
-      <div className={styles.grid}>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
         {/* Profile & Banking Card */}
-        <section className={`glass-card ${styles.card} animate-fade-in-up delay-1`}>
-          <div className={styles.cardHeader}>
+        <section className="flex flex-col gap-5 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className={styles.cardTitle}>Personal &amp; Payout Info</h3>
-              <p className={styles.cardSubtitle}>
+              <h2 className="text-base font-bold text-white">Personal &amp; Payout Info</h2>
+              <p className="text-xs text-white/60">
                 Used on timesheets, reports, and payroll transfers.
               </p>
             </div>
             <span
-              className={`badge ${
-                profile.status === 'active' ? 'badge-success' : 'badge-warning'
+              className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${
+                profile.status === 'active'
+                  ? 'border-emerald-400/25 bg-emerald-500/15 text-emerald-300'
+                  : 'border-amber-400/25 bg-amber-500/15 text-amber-300'
               }`}
             >
               {profile.status}
             </span>
           </div>
 
-          <form onSubmit={handleProfileSubmit} className={styles.form}>
-            <div className={styles.formGroup}>
-              <label htmlFor="settings-full-name" className="input-label">
+          <form onSubmit={handleProfileSubmit} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="settings-full-name" className="text-xs font-medium text-white/80">
                 Full Name
               </label>
-              <input
+              <GlassInput
                 id="settings-full-name"
                 name="full_name"
                 type="text"
-                className="input-field"
+                size="md"
+                className="w-full"
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                onValueChange={setFullName}
                 placeholder="Your full name"
                 required
               />
             </div>
 
-            <div className={styles.formGroup}>
-              <label htmlFor="settings-email" className="input-label">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="settings-email" className="text-xs font-medium text-white/80">
                 Email
               </label>
-              <input
+              <GlassInput
                 id="settings-email"
                 type="email"
-                className={`input-field ${styles.readOnlyInput}`}
+                size="md"
+                className="w-full opacity-70"
                 value={profile.email}
                 readOnly
                 disabled
+                clearable={false}
               />
-              <span className={styles.helperText}>
+              <span className="text-xs text-white/45">
                 Contact an admin if you need to change your account email.
               </span>
             </div>
 
-            <div className={styles.formRow}>
-              <div className={styles.formGroup}>
-                <label htmlFor="settings-bank-name" className="input-label">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="settings-bank-name" className="text-xs font-medium text-white/80">
                   Bank Name / VietQR Code
                 </label>
-                <input
+                <GlassInput
                   id="settings-bank-name"
                   name="bank_name"
                   type="text"
                   list="vietqr-banks"
-                  className="input-field"
+                  size="md"
+                  className="w-full"
                   value={bankName}
-                  onChange={(e) => setBankName(e.target.value)}
+                  onValueChange={setBankName}
                   placeholder="e.g. VCB, TCB, MB, TPB"
                 />
                 <datalist id="vietqr-banks">
@@ -200,144 +247,158 @@ export default function SettingsClient({
                     </option>
                   ))}
                 </datalist>
-                <span className={styles.helperText}>
+                <span className="text-xs text-white/45">
                   Use VietQR bank code (e.g. VCB, TCB, MB, TPB) for QR payouts.
                 </span>
               </div>
 
-              <div className={styles.formGroup}>
-                <label htmlFor="settings-bank-number" className="input-label">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="settings-bank-number" className="text-xs font-medium text-white/80">
                   Bank Account Number
                 </label>
-                <input
+                <GlassInput
                   id="settings-bank-number"
                   name="bank_number"
                   type="text"
-                  className="input-field"
+                  size="md"
+                  className="w-full"
                   value={bankNumber}
-                  onChange={(e) => setBankNumber(e.target.value)}
+                  onValueChange={setBankNumber}
                   placeholder="e.g. 0123456789"
                 />
               </div>
             </div>
 
-            <div className={styles.actions}>
-              <button
+            <div className="flex justify-end pt-2">
+              <GlassButton
                 type="submit"
-                className="btn btn-primary"
+                material="tinted"
+                size="md"
+                className="bg-emerald-600 !text-white"
                 disabled={savingProfile}
+                icon={<SaveIcon />}
               >
                 {savingProfile ? 'Saving...' : 'Save Changes'}
-              </button>
+              </GlassButton>
             </div>
           </form>
         </section>
 
         {/* Security / Password Card */}
-        <section className={`glass-card ${styles.card} animate-fade-in-up delay-2`}>
-          <div className={styles.cardHeader}>
+        <section className="flex flex-col gap-5 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className={styles.cardTitle}>Security</h3>
-              <p className={styles.cardSubtitle}>
+              <h2 className="text-base font-bold text-white">Security</h2>
+              <p className="text-xs text-white/60">
                 Update your login password anytime.
               </p>
             </div>
-            <span className="badge badge-info">{profile.role}</span>
+            <span className="shrink-0 rounded-full border border-sky-400/25 bg-sky-500/15 px-2.5 py-0.5 text-xs font-semibold capitalize text-sky-300">
+              {profile.role}
+            </span>
           </div>
 
-          <form onSubmit={handlePasswordSubmit} className={styles.form}>
-            <div className={styles.formGroup}>
-              <label htmlFor="settings-new-password" className="input-label">
+          <form onSubmit={handlePasswordSubmit} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="settings-new-password" className="text-xs font-medium text-white/80">
                 New Password
               </label>
-              <input
+              <GlassInput
                 id="settings-new-password"
                 type="password"
-                className="input-field"
+                size="md"
+                className="w-full"
                 value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
+                onValueChange={setNewPassword}
                 placeholder="••••••••"
                 minLength={6}
                 required
                 autoComplete="new-password"
+                clearable={false}
               />
-              <span className={styles.helperText}>Minimum 6 characters.</span>
+              <span className="text-xs text-white/45">Minimum 6 characters.</span>
             </div>
 
-            <div className={styles.formGroup}>
-              <label htmlFor="settings-confirm-password" className="input-label">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="settings-confirm-password" className="text-xs font-medium text-white/80">
                 Confirm New Password
               </label>
-              <input
+              <GlassInput
                 id="settings-confirm-password"
                 type="password"
-                className="input-field"
+                size="md"
+                className="w-full"
                 value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
+                onValueChange={setConfirmPassword}
                 placeholder="••••••••"
                 minLength={6}
                 required
                 autoComplete="new-password"
+                clearable={false}
               />
             </div>
 
-            <div className={styles.actions}>
-              <button
+            <div className="flex justify-end pt-2">
+              <GlassButton
                 type="submit"
-                className="btn btn-secondary"
+                material="tinted"
+                size="md"
+                className="bg-indigo-600 !text-white"
                 disabled={savingPassword}
+                icon={<LockIcon />}
               >
                 {savingPassword ? 'Updating...' : 'Update Password'}
-              </button>
+              </GlassButton>
             </div>
           </form>
         </section>
 
         {/* Read-only Compensation & Projects Card */}
-        <section
-          className={`glass-card ${styles.card} ${styles.fullSpan} animate-fade-in-up delay-3`}
-        >
-          <div className={styles.cardHeader}>
-            <div>
-              <h3 className={styles.cardTitle}>Work &amp; Compensation</h3>
-              <p className={styles.cardSubtitle}>
-                Managed by your workspace administrator.
-              </p>
-            </div>
+        <section className="flex flex-col gap-5 rounded-2xl border border-white/10 bg-white/[0.03] p-6 md:col-span-2">
+          <div>
+            <h2 className="text-base font-bold text-white">Work &amp; Compensation</h2>
+            <p className="text-xs text-white/60">
+              Managed by your workspace administrator.
+            </p>
           </div>
 
-          <div className={styles.infoGrid}>
-            <div className={styles.infoItem}>
-              <span className={styles.infoLabel}>Employment</span>
-              <span className={styles.infoValue}>{employmentLabel}</span>
+          <div className="grid grid-cols-2 gap-4 rounded-xl border border-white/10 bg-white/[0.02] p-4 sm:grid-cols-4">
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-white/50">Employment</span>
+              <span className="text-sm font-semibold text-white">{employmentLabel}</span>
             </div>
-            <div className={styles.infoItem}>
-              <span className={styles.infoLabel}>Pricing Model</span>
-              <span className={styles.infoValue}>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-white/50">Pricing Model</span>
+              <span className="text-sm font-semibold text-white">
                 {isFixed ? 'Fixed Monthly' : 'Hourly Rate'}
               </span>
             </div>
-            <div className={styles.infoItem}>
-              <span className={styles.infoLabel}>Rate / Salary</span>
-              <span className={styles.infoValue}>{compensationLabel}</span>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-white/50">Rate / Salary</span>
+              <span className="tabular-nums text-sm font-semibold text-white">
+                {compensationLabel}
+              </span>
             </div>
-            <div className={styles.infoItem}>
-              <span className={styles.infoLabel}>Exchange Rate</span>
-              <span className={styles.infoValue}>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-white/50">Exchange Rate</span>
+              <span className="tabular-nums text-sm font-semibold text-white">
                 {(profile.exchange_rate || 25000).toLocaleString('vi-VN')}đ
               </span>
             </div>
           </div>
 
-          <div className={styles.projectsSection}>
-            <span className={styles.infoLabel}>Assigned Projects</span>
+          <div className="flex flex-col gap-2">
+            <span className="text-xs font-medium text-white/50">Assigned Projects</span>
             {assignedProjects.length > 0 ? (
-              <div className={styles.projectChips}>
+              <div className="flex flex-wrap gap-2">
                 {assignedProjects.map((project) => (
-                  <span key={project.id} className={styles.projectChip}>
+                  <span
+                    key={project.id}
+                    className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-white/90"
+                  >
                     <span
-                      className={`${styles.statusDot} ${
-                        project.status !== 'active' ? styles.statusDotInactive : ''
+                      className={`size-1.5 rounded-full ${
+                        project.status === 'active' ? 'bg-emerald-400' : 'bg-white/30'
                       }`}
                     />
                     {project.name}
@@ -345,57 +406,68 @@ export default function SettingsClient({
                 ))}
               </div>
             ) : (
-              <p className="text-muted" style={{ fontSize: '0.875rem' }}>
-                No projects assigned yet.
-              </p>
+              <p className="text-sm text-white/50">No projects assigned yet.</p>
             )}
           </div>
         </section>
 
         {/* Desktop Apps & Tools Card */}
-        <section
-          className={`glass-card ${styles.card} ${styles.fullSpan} animate-fade-in-up delay-3`}
-        >
-          <div className={styles.cardHeader}>
-            <div>
-              <h3 className={styles.cardTitle}>Desktop Apps</h3>
-              <p className={styles.cardSubtitle}>
-                Companion Windows applications for your daily workflow.
-              </p>
-            </div>
+        <section className="flex flex-col gap-5 rounded-2xl border border-white/10 bg-white/[0.03] p-6 md:col-span-2">
+          <div>
+            <h2 className="text-base font-bold text-white">Desktop Apps</h2>
+            <p className="text-xs text-white/60">
+              Companion Windows &amp; macOS applications for your daily workflow.
+            </p>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-            <a
-              href="https://github.com/tanmle/timesheet/releases/latest"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-primary"
-              style={{ textDecoration: 'none' }}
+          <div className="flex flex-wrap items-center gap-2">
+            <GlassButton
+              asChild
+              material="tinted"
+              size="md"
+              className="bg-emerald-600 !text-white"
+              icon={<DownloadIcon />}
             >
-              ⬇ MyDay Vault (Windows)
-            </a>
-            <a
-              href="https://github.com/tanmle/litepost/releases/latest"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-ghost"
-              style={{ textDecoration: 'none' }}
+              <a
+                href="https://github.com/tanmle/timesheet/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                MyDay Vault (Windows)
+              </a>
+            </GlassButton>
+            <GlassButton
+              asChild
+              material="clear"
+              size="md"
+              icon={<ExternalLinkIcon />}
             >
-              ⬇ LitePost (API Request Tool)
-            </a>
-            <a
-              href="https://github.com/tanmle/capx/releases/latest"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-ghost"
-              style={{ textDecoration: 'none' }}
+              <a
+                href="https://github.com/tanmle/litepost/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                LitePost (API Request Tool)
+              </a>
+            </GlassButton>
+            <GlassButton
+              asChild
+              material="tinted"
+              size="md"
+              className="bg-indigo-600 !text-white"
+              icon={<ExternalLinkIcon />}
             >
-              ⬇ CapX (Screenshot Tool)
-            </a>
+              <a
+                href="https://github.com/tanmle/capx/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                CapX (Screenshot &amp; Drop)
+              </a>
+            </GlassButton>
           </div>
         </section>
       </div>
-    </>
+    </div>
   )
 }

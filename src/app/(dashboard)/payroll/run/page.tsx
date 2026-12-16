@@ -38,8 +38,44 @@ export default async function PayrollDetailsPage({ searchParams }: { searchParam
   
   const unpaidEntries = entries || []
 
+  type EmployeeProfile = {
+    id: string
+    full_name: string
+    avatar_url: string | null
+    hourly_rate: number
+    exchange_rate: number
+    pricing_type?: string
+    fixed_salary?: number
+    employment_type?: string
+    bank_name: string | null
+    bank_number: string | null
+  }
+  type RunEntry = {
+    id: string
+    user_id: string
+    date: string
+    duration_minutes: number
+    task_description: string
+    projects: {
+      name?: string
+      rate?: number
+      exchange_rate?: number | null
+      pricing_type?: string
+      fixed_price?: number
+    } | null
+    profiles: EmployeeProfile
+  }
+  type EmployeeGroup = {
+    profile: EmployeeProfile
+    totalHours: number
+    totalAmountUSD: number
+    totalAmountVND: number
+    isFixed: boolean
+    entries: RunEntry[]
+  }
+
   // Group unpaid entries by employee in O(N), then compute totals once per employee
-  const employeeData: Record<string, any> = {}
+  const employeeData: Record<string, EmployeeGroup> = {}
   
   let businessDaysInMonth = 22 // default fallback
   if (month !== undefined && year !== undefined) {

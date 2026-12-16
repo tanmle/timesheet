@@ -1,14 +1,30 @@
 'use client'
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import styles from './page.module.css'
-import { addTimeEntry, deleteTimeEntries, requestPayment } from './actions'
-import { createClient } from '@/utils/supabase/client'
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassTabs,
+} from '@/components/liquid-glass'
+import {
+  createConfirm,
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { calculateEmployeeSelectedTotals, type PayrollProfileInput } from '@/utils/payroll'
+import { createClient } from '@/utils/supabase/client'
+import { addTimeEntry, deleteTimeEntries, requestPayment } from './actions'
 
-type Project = { id: string, name: string }
-type TimeEntry = { date: string, duration_minutes: number, project_id: string, is_paid: boolean }
+type Project = { id: string; name: string }
+type TimeEntry = { date: string; duration_minutes: number; project_id: string; is_paid: boolean }
 
 interface MonthlyTimesheetFormProps {
   projects: Project[]
@@ -18,10 +34,42 @@ interface MonthlyTimesheetFormProps {
   compensation?: PayrollProfileInput
 }
 
-export default function MonthlyTimesheetForm({ 
-  projects, 
-  entries: initialEntries, 
-  month: initialMonth, 
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+]
+
+const WEEKDAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+const TASK_PRESETS = ['General Work', 'Feature', 'Bug Fix'] as const
+
+function ChevronLeftIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="15 18 9 12 15 6" />
+    </svg>
+  )
+}
+
+function ChevronRightIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="9 18 15 12 9 6" />
+    </svg>
+  )
+}
+
+function BoltIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+    </svg>
+  )
+}
+
+export default function MonthlyTimesheetForm({
+  projects,
+  entries: initialEntries,
+  month: initialMonth,
   year: initialYear,
   compensation,
 }: MonthlyTimesheetFormProps) {
@@ -31,21 +79,36 @@ export default function MonthlyTimesheetForm({
   const [selectedDates, setSelectedDates] = useState<string[]>([])
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [selectedProjectId, setSelectedProjectId] = useState(projects[0]?.id || '')
+  const [isDragging, setIsDragging] = useState(false)
+  const [fillingWeekdays, setFillingWeekdays] = useState(false)
+  const [pendingFillCount, setPendingFillCount] = useState(0)
+  const [requestingPayment, setRequestingPayment] = useState(false)
+  const [isSubmittingEntry, setIsSubmittingEntry] = useState(false)
+  const [taskInput, setTaskInput] = useState('General Work')
+
+  const [confirmFill] = useState(createConfirm)
+  const [confirmPayment] = useState(createConfirm)
+
+  const selectedDatesRef = useRef<string[]>([])
+  selectedDatesRef.current = selectedDates
+
+  const supabase = useMemo(() => createClient(), [])
 
   const handleSave = async (formData: FormData) => {
     const res = await addTimeEntry(formData)
     if (res.ok) toast.success('Hours saved')
     else toast.error(res.error)
+    return res
   }
 
   const handleClear = async (formData: FormData) => {
     const res = await deleteTimeEntries(formData)
     if (res.ok) toast.success('Hours cleared')
     else toast.error(res.error)
+    return res
   }
-  const supabase = useMemo(() => createClient(), [])
 
-  // 1. Month-scoped fetch + Real-time Synchronization
+  // Month-scoped fetch + Real-time Synchronization
   const fetchMonthEntries = useCallback(async (targetMonth: number, targetYear: number) => {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
@@ -77,13 +140,12 @@ export default function MonthlyTimesheetForm({
       const { data: { user } } = await supabase.auth.getUser()
       if (!user || !active) return
 
-      // Specific channel for THIS user to avoid global noise
       const channel = supabase
         .channel(`timesheet-sync-${user.id}-${year}-${month}`)
         .on(
           'postgres_changes',
           {
-            event: '*', // Listen for any changes (INSERT, UPDATE, DELETE)
+            event: '*',
             schema: 'public',
             table: 'time_entries',
             filter: `user_id=eq.${user.id}`,
@@ -100,11 +162,10 @@ export default function MonthlyTimesheetForm({
     const channelPromise = syncData()
     return () => {
       active = false
-      channelPromise.then(c => c && supabase.removeChannel(c))
+      channelPromise.then((c) => c && supabase.removeChannel(c))
     }
   }, [month, year, initialMonth, initialYear, fetchMonthEntries, supabase])
 
-  // Sync state if initialEntries prop changes (e.g. after server action revalidation on initial month)
   useEffect(() => {
     if (month === initialMonth && year === initialYear) {
       setCurrentEntries(initialEntries)
@@ -114,20 +175,18 @@ export default function MonthlyTimesheetForm({
   // Calendar logic helpers
   const firstDay = new Date(year, month, 1).getDay()
   const daysInMonth = new Date(year, month + 1, 0).getDate()
-  const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
-  // Group entries for rendering
   const hoursByDate: Record<string, number> = {}
   const paidByDate = new Set<string>()
 
-  currentEntries.forEach(e => {
+  currentEntries.forEach((e) => {
     if (e.project_id === selectedProjectId) {
-      hoursByDate[e.date] = (hoursByDate[e.date] || 0) + (e.duration_minutes / 60)
+      hoursByDate[e.date] = (hoursByDate[e.date] || 0) + e.duration_minutes / 60
       if (e.is_paid) paidByDate.add(e.date)
     }
   })
 
-  const days = []
+  const days: (number | null)[] = []
   for (let i = 0; i < firstDay; i++) days.push(null)
   for (let d = 1; d <= daysInMonth; d++) days.push(d)
 
@@ -153,49 +212,70 @@ export default function MonthlyTimesheetForm({
     setIsModalOpen(false)
   }
 
-  const [isDragging, setIsDragging] = useState(false)
-
-  // Drag listeners
+  // Drag listeners: open entry dialog on pointer release when dates are selected
   useEffect(() => {
-    const handleUp = () => setIsDragging(false)
+    const handleUp = () => {
+      if (!isDragging) return
+      setIsDragging(false)
+      if (selectedDatesRef.current.length > 0) {
+        setIsModalOpen(true)
+      }
+    }
     window.addEventListener('pointerup', handleUp)
     window.addEventListener('touchend', handleUp)
     return () => {
       window.removeEventListener('pointerup', handleUp)
       window.removeEventListener('touchend', handleUp)
     }
-  }, [])
+  }, [isDragging])
 
-  const handlePointerDown = (dateStr: string, e: React.PointerEvent) => {
+  const handlePointerDown = (dateStr: string, e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
     if (paidByDate.has(dateStr)) {
       toast.info('This record is already paid.')
       return
     }
-    e.target && (e.target as HTMLElement).releasePointerCapture(e.pointerId)
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
     setIsDragging(true)
-    setSelectedDates(prev => prev.includes(dateStr) ? prev.filter(d => d !== dateStr) : [...prev, dateStr])
-    setIsModalOpen(true)
+    setSelectedDates((prev) =>
+      prev.includes(dateStr) ? prev.filter((d) => d !== dateStr) : [...prev, dateStr]
+    )
   }
 
   const handlePointerEnter = (dateStr: string) => {
     if (isDragging && !paidByDate.has(dateStr)) {
-      setSelectedDates(prev => !prev.includes(dateStr) ? [...prev, dateStr] : prev)
+      setSelectedDates((prev) => (!prev.includes(dateStr) ? [...prev, dateStr] : prev))
     }
   }
 
-  const hasLoggedTimeInSelection = selectedDates.some(d => (hoursByDate[d] || 0) > 0)
-  const [fillingWeekdays, setFillingWeekdays] = useState(false)
-  const [taskInput, setTaskInput] = useState('General Work')
+  const hasLoggedTimeInSelection = selectedDates.some((d) => (hoursByDate[d] || 0) > 0)
 
   const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`
-  const monthEntries = currentEntries.filter(e => e.date.startsWith(monthPrefix))
+  const monthEntries = currentEntries.filter((e) => e.date.startsWith(monthPrefix))
   const totalMonthHours = monthEntries.reduce((s, e) => s + e.duration_minutes / 60, 0)
-  const paidMonthHours = monthEntries.filter(e => e.is_paid).reduce((s, e) => s + e.duration_minutes / 60, 0)
-  const unpaidMonthEntries = monthEntries.filter(e => !e.is_paid)
+  const paidMonthHours = monthEntries
+    .filter((e) => e.is_paid)
+    .reduce((s, e) => s + e.duration_minutes / 60, 0)
+  const unpaidMonthEntries = monthEntries.filter((e) => !e.is_paid)
   const unpaidPayoutVND = compensation
     ? calculateEmployeeSelectedTotals(unpaidMonthEntries, compensation).totalVND
     : 0
+
+  const projectMonthTotals = useMemo(() => {
+    let total = 0
+    let paid = 0
+    currentEntries.forEach((e) => {
+      if (e.project_id === selectedProjectId && e.date.startsWith(monthPrefix)) {
+        total += e.duration_minutes / 60
+        if (e.is_paid) paid += e.duration_minutes / 60
+      }
+    })
+    return { total, paid }
+  }, [currentEntries, selectedProjectId, monthPrefix])
+
+  const selectedProject = projects.find((p) => p.id === selectedProjectId)
 
   const handleFillWeekdays = async () => {
     if (!selectedProjectId || fillingWeekdays) return
@@ -212,9 +292,9 @@ export default function MonthlyTimesheetForm({
       toast.info('All weekdays in this month already have logged hours.')
       return
     }
-    if (!window.confirm(`Fill 8h for ${emptyWeekdays.length} unlogged weekday(s) in ${monthNames[month]}?`)) {
-      return
-    }
+    setPendingFillCount(emptyWeekdays.length)
+    if (!(await confirmFill())) return
+
     setFillingWeekdays(true)
     try {
       const fd = new FormData()
@@ -234,221 +314,246 @@ export default function MonthlyTimesheetForm({
     }
   }
 
+  const handleEntryFormSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (isSubmittingEntry) return
+    const formData = new FormData(e.currentTarget)
+    setIsSubmittingEntry(true)
+    try {
+      const res = await handleSave(formData)
+      if (res.ok) {
+        setIsModalOpen(false)
+        setSelectedDates([])
+      }
+    } finally {
+      setIsSubmittingEntry(false)
+    }
+  }
+
+  const handleClearSelection = async () => {
+    if (isSubmittingEntry || selectedDates.length === 0) return
+    const fd = new FormData()
+    fd.set('project_id', selectedProjectId)
+    fd.set('dates', selectedDates.join(','))
+    setIsSubmittingEntry(true)
+    try {
+      const res = await handleClear(fd)
+      if (res.ok) {
+        setIsModalOpen(false)
+        setSelectedDates([])
+      }
+    } finally {
+      setIsSubmittingEntry(false)
+    }
+  }
+
+  const handleRequestPaymentClick = async () => {
+    if (requestingPayment) return
+    if (!(await confirmPayment())) return
+    setRequestingPayment(true)
+    try {
+      const res = await requestPayment(MONTH_NAMES[month], year.toString())
+      if (res.success) toast.success('Payment request sent!')
+    } finally {
+      setRequestingPayment(false)
+    }
+  }
+
+  const allPaid = currentEntries.length > 0 && currentEntries.every((e) => e.is_paid)
+  const todayStr = new Date().toISOString().split('T')[0]
+
+  const statusPillClass =
+    monthEntries.length === 0
+      ? 'border-white/10 bg-white/5 text-white/70'
+      : unpaidMonthEntries.length === 0
+        ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+        : 'border-amber-500/30 bg-amber-500/15 text-amber-300'
+
+  const statusLabel =
+    monthEntries.length === 0
+      ? 'No entries'
+      : unpaidMonthEntries.length === 0
+        ? 'All Paid'
+        : 'Pending Payout'
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+    <div className="flex flex-col gap-5">
       {/* 0. Personal Monthly Summary */}
-      <section className="glass-card animate-fade-in-up" style={{ padding: 'var(--space-4)', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-3)' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-5)', alignItems: 'center' }}>
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-6">
           <div>
-            <div className="text-muted" style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>{monthNames[month]} Logged</div>
-            <div className="tabular-nums" style={{ fontSize: '1.15rem', fontWeight: 800 }}>{totalMonthHours.toFixed(1)}h</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+              {MONTH_NAMES[month]} Logged
+            </div>
+            <div className="mt-0.5 text-lg font-bold tabular-nums text-white">
+              {totalMonthHours.toFixed(1)}h
+            </div>
           </div>
           <div>
-            <div className="text-muted" style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>Paid</div>
-            <div className="tabular-nums" style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--tertiary)' }}>{paidMonthHours.toFixed(1)}h</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+              Paid
+            </div>
+            <div className="mt-0.5 text-lg font-bold tabular-nums text-emerald-400">
+              {paidMonthHours.toFixed(1)}h
+            </div>
           </div>
           {unpaidPayoutVND > 0 && (
             <div>
-              <div className="text-muted" style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>Est. Unpaid</div>
-              <div className="tabular-nums" style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--primary)' }}>
-                {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(unpaidPayoutVND)}
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+                Est. Unpaid
+              </div>
+              <div className="mt-0.5 text-lg font-bold tabular-nums text-indigo-400">
+                {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(
+                  unpaidPayoutVND
+                )}
               </div>
             </div>
           )}
         </div>
-        <span className={`badge ${monthEntries.length === 0 ? 'badge-info' : unpaidMonthEntries.length === 0 ? 'badge-success' : 'badge-warning'}`}>
-          {monthEntries.length === 0 ? 'No entries' : unpaidMonthEntries.length === 0 ? 'All Paid' : 'Pending Payout'}
+
+        <span
+          className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold tracking-wide ${statusPillClass}`}
+        >
+          {statusLabel}
         </span>
       </section>
 
       {/* 1. Project Selection */}
-      <section className="animate-fade-in-up">
-        <label className="input-label" style={{ marginBottom: 'var(--space-3)', display: 'block' }}>1. SELECT PROJECT</label>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
-          {projects.map((project) => {
-            const isSelected = selectedProjectId === project.id
-            return (
-              <label key={project.id} className={styles.projectRadio} style={{ margin: 0 }}>
-                <input type="radio" name="project_id" value={project.id} checked={isSelected} onChange={() => { setSelectedProjectId(project.id); setSelectedDates([]); setIsModalOpen(false) }} className="sr-only" required />
-                <div style={{ 
-                  padding: '10px 20px', borderRadius: 'var(--radius-full)', 
-                  border: isSelected ? '2px solid var(--primary)' : '1px solid var(--outline-variant)', 
-                  background: isSelected ? 'rgba(var(--primary-rgb), 0.1)' : 'var(--surface-container)', 
-                  display: 'flex', alignItems: 'center', gap: 'var(--space-2)', cursor: 'pointer', transition: 'all 0.2s'
-                }}>
-                  <div style={{ width: '16px', height: '16px', borderRadius: '50%', border: isSelected ? '4px solid var(--primary)' : '1px solid var(--outline)' }} />
-                  <span style={{ fontWeight: isSelected ? 600 : 400, color: isSelected ? 'var(--on-surface)' : 'var(--on-surface-variant)' }}>{project.name}</span>
-                </div>
-              </label>
-            )
-          })}
+      <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
+        <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/60">
+          1. Select Project
         </div>
+        {projects.length === 0 ? (
+          <p className="text-sm text-white/50">No active projects assigned to your profile.</p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            {projects.map((project) => {
+              const isSelected = selectedProjectId === project.id
+              return (
+                <GlassButton
+                  key={project.id}
+                  type="button"
+                  size="md"
+                  material={isSelected ? 'tinted' : 'clear'}
+                  className={isSelected ? 'bg-indigo-600 !text-white' : ''}
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    setSelectedProjectId(project.id)
+                    setSelectedDates([])
+                    setIsModalOpen(false)
+                  }}
+                >
+                  {project.name}
+                </GlassButton>
+              )
+            })}
+          </div>
+        )}
       </section>
 
       {/* 2. Calendar Grid */}
-      <section className="glass-card-elevated animate-fade-in-up delay-1" style={{ padding: 'var(--space-5)', opacity: selectedProjectId ? 1 : 0.5, pointerEvents: selectedProjectId ? 'auto' : 'none' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: 'var(--space-4)' }}>
-          <p className="text-muted" style={{ margin: 0, fontSize: '0.85rem', fontWeight: 600 }}>2. TAP DAYS TO LOG TIME</p>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <button
+      <section
+        className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5 transition-opacity ${
+          selectedProjectId ? 'opacity-100' : 'pointer-events-none opacity-50'
+        }`}
+      >
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-white/60">
+            2. Tap Days to Log Time
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <GlassButton
               type="button"
-              className="btn btn-ghost"
+              size="md"
+              material="clear"
+              icon={<BoltIcon />}
               onClick={handleFillWeekdays}
-              disabled={fillingWeekdays}
-              style={{ fontSize: '0.75rem', padding: '5px 10px', borderRadius: '999px' }}
+              disabled={fillingWeekdays || !selectedProjectId}
               title="Fill 8h on all unlogged Mon-Fri days in this month"
             >
-              {fillingWeekdays ? 'Filling...' : '⚡ Fill 8h Weekdays'}
-            </button>
-            <div style={{ background: 'rgba(59, 130, 246, 0.1)', padding: '4px 12px', borderRadius: '100px', border: '1px solid rgba(59, 130, 246, 0.2)' }}>
-              <span className="tabular-nums" style={{ color: '#60A5FA', fontWeight: 700, fontSize: '0.85rem' }}>
-                {(() => {
-                  const monthStr = `${year}-${String(month + 1).padStart(2, '0')}`
-                  let total = 0, paid = 0
-                  currentEntries.forEach(e => {
-                    if (e.project_id === selectedProjectId && e.date.startsWith(monthStr)) {
-                      total += e.duration_minutes / 60
-                      if (e.is_paid) paid += e.duration_minutes / 60
-                    }
-                  })
-                  return `${paid.toFixed(1)}h / ${total.toFixed(1)}h paid`
-                })()}
-              </span>
+              {fillingWeekdays ? 'Filling...' : 'Fill 8h Weekdays'}
+            </GlassButton>
+            <div className="inline-flex h-10 items-center rounded-full border border-indigo-400/25 bg-indigo-500/10 px-3.5 text-xs font-semibold tabular-nums text-indigo-300">
+              {projectMonthTotals.paid.toFixed(1)}h / {projectMonthTotals.total.toFixed(1)}h paid
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)' }}>
-           <button type="button" onClick={handlePrevMonth} className="btn-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6"></polyline></svg></button>
-           <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>{monthNames[month]} {year}</h2>
-           <button type="button" onClick={handleNextMonth} className="btn-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"></polyline></svg></button>
+        {/* Month Navigation Row */}
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <GlassButton
+            type="button"
+            size="md"
+            material="clear"
+            className="w-10 !px-0"
+            aria-label="Previous month"
+            onClick={handlePrevMonth}
+            icon={<ChevronLeftIcon />}
+          />
+          <h2 className="text-lg font-bold tracking-tight text-white">
+            {MONTH_NAMES[month]} {year}
+          </h2>
+          <GlassButton
+            type="button"
+            size="md"
+            material="clear"
+            className="w-10 !px-0"
+            aria-label="Next month"
+            onClick={handleNextMonth}
+            icon={<ChevronRightIcon />}
+          />
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 'var(--space-2)', textAlign: 'center', fontWeight: 600, color: 'var(--on-surface-variant)', marginBottom: 'var(--space-3)', fontSize: '0.85rem' }}>
-          <div>Su</div><div>Mo</div><div>Tu</div><div>We</div><div>Th</div><div>Fr</div><div>Sa</div>
+        {/* Weekday Headers */}
+        <div className="mb-2 grid grid-cols-7 gap-2 text-center text-xs font-semibold text-white/50">
+          {WEEKDAY_LABELS.map((label) => (
+            <div key={label}>{label}</div>
+          ))}
         </div>
-        
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 'var(--space-2)', touchAction: 'none' }}>
+
+        {/* Days Grid */}
+        <div className="grid grid-cols-7 gap-2 touch-none">
           {days.map((day, idx) => {
             if (!day) return <div key={`empty-${idx}`} />
-            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-            const isToday = dateStr === new Date().toISOString().split('T')[0]
+            const dateStr = `${monthPrefix}-${String(day).padStart(2, '0')}`
+            const isToday = dateStr === todayStr
             const isSelected = selectedDates.includes(dateStr)
-            const isLastSelected = selectedDates[selectedDates.length - 1] === dateStr
             const loggedHours = hoursByDate[dateStr] || 0
             const isPaidDay = paidByDate.has(dateStr)
 
+            let cellClass =
+              'border border-white/10 bg-white/[0.03] text-white/85 hover:border-white/20 hover:bg-white/[0.07] cursor-pointer'
+            if (isSelected) {
+              cellClass =
+                'border-2 border-indigo-400 bg-indigo-500/20 text-indigo-200 font-bold cursor-pointer'
+            } else if (isPaidDay) {
+              cellClass =
+                'border border-emerald-500/35 bg-emerald-500/10 text-emerald-300 font-semibold cursor-default'
+            } else if (isToday) {
+              cellClass =
+                'border-2 border-indigo-400/70 bg-white/[0.04] text-indigo-300 font-bold cursor-pointer hover:bg-white/[0.08]'
+            }
+
             return (
-              <div key={idx} style={{ position: 'relative' }}>
-                <button type="button" onPointerDown={(e) => handlePointerDown(dateStr, e)} onPointerEnter={() => handlePointerEnter(dateStr)}
-                  style={{
-                    width: '100%', aspectRatio: '1', borderRadius: '12px',
-                    border: isToday ? '2px solid var(--primary)' : (isSelected ? '2px solid var(--primary)' : (isPaidDay ? '1px solid rgba(34, 197, 94, 0.35)' : '1px solid transparent')),
-                    background: isSelected ? 'rgba(var(--primary-rgb), 0.14)' : (isPaidDay ? 'rgba(34, 197, 94, 0.08)' : (isToday ? 'transparent' : 'var(--surface-container)')),
-                    color: isSelected ? 'var(--primary)' : (isToday ? 'var(--primary)' : (isPaidDay ? 'var(--tertiary)' : 'inherit')),
-                    fontWeight: isToday || isSelected || isPaidDay ? 700 : 500, cursor: isPaidDay ? 'default' : 'pointer',
-                    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', transition: 'all 0.15s ease'
-                  }}
-                >
-                  <span>{day}</span>
-                  {loggedHours > 0 && <span style={{ fontSize: '0.7rem', color: isPaidDay ? 'var(--tertiary)' : 'var(--primary)', fontWeight: 800 }}>{isPaidDay ? '✓ ' : ''}{loggedHours.toFixed(1)}h</span>}
-                </button>
-
-                {isLastSelected && isModalOpen && (
-                  <div style={{
-                    position: 'absolute', bottom: 'calc(100% + 12px)', left: '50%', transform: 'translateX(-50%)',
-                    background: 'rgba(15, 23, 42, 0.94)', backdropFilter: 'blur(16px)', borderRadius: '20px', padding: '16px', 
-                    boxShadow: '0 20px 50px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.1)', zIndex: 9999, width: '248px', maxWidth: '88vw',
-                    border: '1px solid rgba(255,255,255,0.08)', animation: 'popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
-                  }}>
-                    <form action={handleSave} onSubmit={() => setTimeout(() => { setIsModalOpen(false); setSelectedDates([]) }, 500)} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                      <input type="hidden" name="dates" value={selectedDates.join(',')} />
-                      <input type="hidden" name="project_id" value={selectedProjectId} />
-                      
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.5)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                          {selectedDates.length > 1 ? `${selectedDates.length} Days Selected` : 'Log hours'}
-                        </span>
-                        {hasLoggedTimeInSelection && (
-                          <button 
-                            type="submit"
-                            formAction={handleClear}
-                            onClick={() => setTimeout(() => { setIsModalOpen(false); setSelectedDates([]) }, 500)}
-                            style={{ background: 'rgba(239, 68, 68, 0.1)', border: 'none', color: '#f87171', fontSize: '0.6rem', fontWeight: 700, cursor: 'pointer', padding: '4px 8px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '4px', transition: 'all 0.2s' }}
-                          >
-                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                            CLEAR
-                          </button>
-                        )}
-                      </div>
-
-                      <div style={{ display: 'flex', gap: '8px' }}>
-                        <DurationPickerSmall initialMins={selectedDates.length === 1 ? Math.round((hoursByDate[selectedDates[0]] || 0) * 60) : 0} />
-                      </div>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        <input
-                          type="text"
-                          name="task"
-                          value={taskInput}
-                          onChange={(e) => setTaskInput(e.target.value)}
-                          placeholder="What did you work on?"
-                          style={{
-                            width: '100%',
-                            height: '34px',
-                            padding: '0 10px',
-                            borderRadius: '10px',
-                            background: 'rgba(255,255,255,0.04)',
-                            border: '1px solid rgba(255,255,255,0.1)',
-                            color: '#fff',
-                            fontSize: '0.78rem',
-                            outline: 'none',
-                          }}
-                        />
-                        <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                          {['General Work', 'Feature', 'Bug Fix'].map((preset) => (
-                            <button
-                              key={preset}
-                              type="button"
-                              onClick={() => setTaskInput(preset)}
-                              style={{
-                                fontSize: '0.62rem',
-                                padding: '2px 6px',
-                                borderRadius: '6px',
-                                border: '1px solid rgba(255,255,255,0.1)',
-                                background: taskInput === preset ? 'rgba(129, 140, 248, 0.25)' : 'rgba(255,255,255,0.04)',
-                                color: 'rgba(255,255,255,0.75)',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              {preset}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                        <button 
-                          type="button" 
-                          onClick={() => { setIsModalOpen(false); setSelectedDates([]) }} 
-                          style={{ flex: 1, height: '40px', borderRadius: '12px', background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', fontSize: '0.8125rem', fontWeight: 600, transition: 'all 0.2s' }}
-                          onMouseOver={(e) => (e.currentTarget.style.color = '#fff')}
-                          onMouseOut={(e) => (e.currentTarget.style.color = 'rgba(255,255,255,0.4)')}
-                        >
-                          Cancel
-                        </button>
-                        <button 
-                          type="submit" 
-                          className="btn btn-primary"
-                          style={{ flex: 2, height: '40px', minHeight: '40px', fontSize: '0.8125rem' }}
-                        >
-                          Save Entry
-                        </button>
-                      </div>
-                    </form>
-                  </div>
+              <button
+                key={dateStr}
+                type="button"
+                onPointerDown={(e) => handlePointerDown(dateStr, e)}
+                onPointerEnter={() => handlePointerEnter(dateStr)}
+                className={`flex aspect-square w-full flex-col items-center justify-center rounded-xl text-sm transition-all select-none ${cellClass}`}
+              >
+                <span>{day}</span>
+                {loggedHours > 0 && (
+                  <span
+                    className={`mt-0.5 text-[11px] font-bold tabular-nums ${
+                      isPaidDay ? 'text-emerald-300' : 'text-indigo-300'
+                    }`}
+                  >
+                    {isPaidDay ? '✓ ' : ''}
+                    {loggedHours.toFixed(1)}h
+                  </span>
                 )}
-              </div>
+              </button>
             )
           })}
         </div>
@@ -456,29 +561,139 @@ export default function MonthlyTimesheetForm({
 
       {/* 3. Request Payment Footer */}
       {currentEntries.length > 0 && (
-        <section className="animate-fade-in-up delay-2">
-          <div className="glass-card" style={{ padding: 'var(--space-4)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(159, 167, 255, 0.05)' }}>
-            <div>
-              <h4 style={{ margin: 0, fontSize: '0.9375rem', fontWeight: 600 }}>End of Month?</h4>
-              <p className="text-muted" style={{ fontSize: '0.75rem', margin: 0 }}>Request payment for your logged hours.</p>
-            </div>
-            <button 
-              type="button"
-              className="btn-primary"
-              disabled={currentEntries.every(e => e.is_paid)}
-              style={{ padding: '8px 16px', opacity: currentEntries.every(e => e.is_paid) ? 0.5 : 1 }}
-              onClick={async () => {
-                if (window.confirm(`Request payment for ${monthNames[month]} ${year}?`)) {
-                  const res = await requestPayment(monthNames[month], year.toString())
-                  if (res.success) toast.success('Payment request sent!')
-                }
-              }}
-            >
-              {currentEntries.every(e => e.is_paid) ? 'Already Paid 💰' : 'Request Payment'}
-            </button>
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
+          <div>
+            <h3 className="text-sm font-semibold text-white">End of Month?</h3>
+            <p className="mt-0.5 text-xs text-white/60">
+              Request payment for your logged hours.
+            </p>
           </div>
+          <GlassButton
+            type="button"
+            size="md"
+            material={allPaid ? 'clear' : 'tinted'}
+            className={allPaid ? '' : 'bg-indigo-600 !text-white'}
+            disabled={allPaid || requestingPayment}
+            onClick={handleRequestPaymentClick}
+          >
+            {allPaid ? 'Already Paid' : requestingPayment ? 'Requesting...' : 'Request Payment'}
+          </GlassButton>
         </section>
       )}
+
+      {/* Time Entry Dialog */}
+      <GlassDialog
+        open={isModalOpen && selectedDates.length > 0}
+        onOpenChange={(open) => {
+          setIsModalOpen(open)
+          if (!open) setSelectedDates([])
+        }}
+      >
+        <GlassDialogContent>
+          <GlassDialogTitle>
+            {selectedDates.length > 1
+              ? `Log Hours (${selectedDates.length} Days)`
+              : `Log Hours — ${selectedDates[0] || ''}`}
+          </GlassDialogTitle>
+          <GlassDialogDescription>
+            {selectedProject ? `Project: ${selectedProject.name}` : 'Enter duration and task.'}
+          </GlassDialogDescription>
+
+          <form onSubmit={handleEntryFormSubmit} className="flex flex-col gap-3">
+            <input type="hidden" name="dates" value={selectedDates.join(',')} />
+            <input type="hidden" name="project_id" value={selectedProjectId} />
+
+            <DurationPickerSmall
+              key={selectedDates.join(',')}
+              initialMins={
+                selectedDates.length === 1
+                  ? Math.round((hoursByDate[selectedDates[0]] || 0) * 60)
+                  : 0
+              }
+            />
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor="timesheet-task" className="text-xs font-medium text-white/70">
+                Task Description
+              </label>
+              <GlassInput
+                id="timesheet-task"
+                name="task"
+                size="md"
+                value={taskInput}
+                onValueChange={setTaskInput}
+                placeholder="What did you work on?"
+                className="w-full"
+              />
+              <GlassTabs
+                aria-label="Task presets"
+                size="sm"
+                value={
+                  TASK_PRESETS.includes(taskInput as (typeof TASK_PRESETS)[number])
+                    ? (taskInput as (typeof TASK_PRESETS)[number])
+                    : null
+                }
+                onValueChange={(v) => setTaskInput(v)}
+                options={TASK_PRESETS.map((preset) => ({ value: preset, label: preset }))}
+              />
+            </div>
+
+            <GlassDialogFooter>
+              <GlassDialogClose
+                onClick={() => {
+                  setIsModalOpen(false)
+                  setSelectedDates([])
+                }}
+              >
+                Cancel
+              </GlassDialogClose>
+              {hasLoggedTimeInSelection && (
+                <GlassDialogClose
+                  disabled={isSubmittingEntry}
+                  onClick={handleClearSelection}
+                >
+                  Clear
+                </GlassDialogClose>
+              )}
+              <GlassDialogClose type="submit" variant="solid" disabled={isSubmittingEntry}>
+                {isSubmittingEntry ? 'Saving...' : 'Save Entry'}
+              </GlassDialogClose>
+            </GlassDialogFooter>
+          </form>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Fill 8h Weekdays Confirmation */}
+      <GlassDialog alert controller={confirmFill.controller}>
+        <GlassDialogContent>
+          <GlassDialogTitle>Fill 8h Weekdays?</GlassDialogTitle>
+          <GlassDialogDescription>
+            Fill 8h for {pendingFillCount} unlogged weekday(s) in {MONTH_NAMES[month]}?
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+            <GlassDialogClose variant="solid" value="confirm">
+              Fill Hours
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Request Payment Confirmation */}
+      <GlassDialog alert controller={confirmPayment.controller}>
+        <GlassDialogContent>
+          <GlassDialogTitle>Request Payment?</GlassDialogTitle>
+          <GlassDialogDescription>
+            Send a payment request for {MONTH_NAMES[month]} {year}?
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+            <GlassDialogClose variant="solid" value="confirm">
+              Request
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   )
 }
@@ -486,27 +701,7 @@ export default function MonthlyTimesheetForm({
 function DurationPickerSmall({ initialMins = 0 }: { initialMins?: number }) {
   const [h, setH] = useState(initialMins > 0 ? Math.floor(initialMins / 60).toString() : '')
   const [m, setM] = useState(initialMins > 0 ? (initialMins % 60).toString() : '')
-  const totalMins = (Number(h || 0) * 60) + Number(m || 0)
-  
-  const inputStyle: React.CSSProperties = {
-    width: '100%', height: '40px', background: 'rgba(255,255,255,0.03)', 
-    borderRadius: '12px', border: '1px solid rgba(255,255,255,0.08)', 
-    color: '#fff', textAlign: 'center', fontSize: '0.9375rem', fontWeight: 600,
-    outline: 'none', appearance: 'none', MozAppearance: 'textfield', transition: 'all 0.2s'
-  }
-
-  const chipStyle: React.CSSProperties = {
-    flex: 1, height: '24px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)',
-    border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.6)', 
-    fontSize: '0.65rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s',
-    display: 'flex', alignItems: 'center', justifyContent: 'center'
-  }
-
-  const labelStyle: React.CSSProperties = {
-    position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)',
-    fontSize: '0.6rem', color: 'rgba(255,255,255,0.2)', fontWeight: 800, pointerEvents: 'none',
-    letterSpacing: '0.05em'
-  }
+  const totalMins = Number(h || 0) * 60 + Number(m || 0)
 
   const handleChipClick = (hours: string) => {
     setH(hours)
@@ -514,29 +709,51 @@ function DurationPickerSmall({ initialMins = 0 }: { initialMins?: number }) {
   }
 
   return (
-    <>
-      <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        {/* Quick Suggestions */}
-        <div style={{ display: 'flex', gap: '6px' }}>
-          {['1', '2', '4'].map(val => (
-            <button key={val} type="button" onClick={() => handleChipClick(val)} className="time-chip" style={chipStyle}>
-              {val}h
-            </button>
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-white/70">Duration</span>
+        <GlassButtonGroup aria-label="Quick duration presets" material="clear" size="sm">
+          {['1', '2', '4', '8'].map((val, idx) => (
+            <React.Fragment key={val}>
+              {idx > 0 && <GlassButtonGroupSeparator />}
+              <GlassButtonGroupItem onClick={() => handleChipClick(val)}>
+                {val}h
+              </GlassButtonGroupItem>
+            </React.Fragment>
           ))}
-        </div>
-
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <div style={{ flex: 1, position: 'relative' }}>
-             <input type="number" value={h} onChange={e => setH(e.target.value)} placeholder="0" style={inputStyle} min="0" />
-             <span style={labelStyle}>H</span>
-          </div>
-          <div style={{ flex: 1, position: 'relative' }}>
-             <input type="number" value={m} onChange={e => setM(e.target.value)} placeholder="0" style={inputStyle} min="0" max="59" />
-             <span style={labelStyle}>M</span>
-          </div>
-        </div>
+        </GlassButtonGroup>
       </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <GlassInput
+          type="number"
+          size="md"
+          min="0"
+          max="24"
+          placeholder="0"
+          value={h}
+          onValueChange={setH}
+          end="h"
+          clearable={false}
+          aria-label="Hours"
+          className="w-full"
+        />
+        <GlassInput
+          type="number"
+          size="md"
+          min="0"
+          max="59"
+          placeholder="0"
+          value={m}
+          onValueChange={setM}
+          end="m"
+          clearable={false}
+          aria-label="Minutes"
+          className="w-full"
+        />
+      </div>
+
       <input type="hidden" name="duration" value={totalMins > 0 ? totalMins : ''} required />
-    </>
+    </div>
   )
 }

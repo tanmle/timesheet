@@ -1,8 +1,24 @@
 'use client'
 
 import React, { useState, useEffect, useRef } from 'react'
-import styles from './page.module.css'
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+} from '@/components/liquid-glass'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { CVData, CVExperience, CVEducation, CVSubProject } from './types'
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronIcon,
+  CopyIcon,
+  EyeIcon,
+  EyeOffIcon,
+  PlusIcon,
+  TrashIcon,
+} from './icons'
 import CVThemePicker from './editor/CVThemePicker'
 import CVTimesheetImport from './editor/CVTimesheetImport'
 import CVEducationSkillsSection from './editor/CVEducationSkillsSection'
@@ -15,6 +31,9 @@ interface CVEditorProps {
   focusExpId?: string | null
   onFocusHandled?: () => void
 }
+
+const textareaClass =
+  'w-full rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-sm text-inherit placeholder:text-white/35 focus:border-indigo-400/60 focus:outline-none resize-y'
 
 export default function CVEditor({
   cvTitle,
@@ -32,15 +51,16 @@ export default function CVEditor({
   // When user clicks an experience in CVPreview, expand & scroll to it
   useEffect(() => {
     if (!focusExpId) return
-    setExpandedExpIds((prev) => {
-      const next = new Set(prev)
-      next.add(focusExpId)
-      return next
-    })
-    requestAnimationFrame(() => {
+    const raf = requestAnimationFrame(() => {
+      setExpandedExpIds((prev) => {
+        const next = new Set(prev)
+        next.add(focusExpId)
+        return next
+      })
       expRefs.current[focusExpId]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       onFocusHandled?.()
     })
+    return () => cancelAnimationFrame(raf)
   }, [focusExpId, onFocusHandled])
 
   const scrollToSection = (sectionId: string) => {
@@ -59,7 +79,6 @@ export default function CVEditor({
   const expandAllExp = () => setExpandedExpIds(new Set(data.experiences.map((e) => e.id)))
   const collapseAllExp = () => setExpandedExpIds(new Set())
 
-  // Field updates
   const updateContact = (field: keyof CVData['contact'], value: string) => {
     onChange({
       ...data,
@@ -70,10 +89,9 @@ export default function CVEditor({
     })
   }
 
-  // Experience handlers
   const addExperience = () => {
     const newExp: CVExperience = {
-      id: 'exp-' + Date.now(),
+      id: `exp-${crypto.randomUUID()}`,
       period: 'Year - Present',
       role: 'Job Title',
       company: 'Company Name',
@@ -90,11 +108,11 @@ export default function CVEditor({
     const src = data.experiences[index]
     const copy: CVExperience = {
       ...src,
-      id: 'exp-' + Date.now(),
+      id: `exp-${crypto.randomUUID()}`,
       role: `${src.role} (Copy)`,
-      subProjects: src.subProjects?.map((sp, i) => ({
+      subProjects: src.subProjects?.map((sp) => ({
         ...sp,
-        id: `sp-${Date.now()}-${i}`,
+        id: `sp-${crypto.randomUUID()}`,
       })),
     }
     const next = [...data.experiences]
@@ -107,7 +125,7 @@ export default function CVEditor({
     const exp = data.experiences.find((e) => e.id === expId)
     if (!exp) return
     const newSub: CVSubProject = {
-      id: 'sp-' + Date.now(),
+      id: `sp-${crypto.randomUUID()}`,
       clientOrProject: 'Client / Project Name',
       role: 'Role',
       period: 'Period',
@@ -150,10 +168,9 @@ export default function CVEditor({
     onChange({ ...data, experiences: newArr })
   }
 
-  // Education handlers
   const addEducation = () => {
     const newEdu: CVEducation = {
-      id: 'edu-' + Date.now(),
+      id: `edu-${crypto.randomUUID()}`,
       period: '2020 - 2024',
       degree: 'Bachelor of Science',
       school: 'University Name',
@@ -180,31 +197,36 @@ export default function CVEditor({
     })
   }
 
+  const visibleExpCount = data.experiences.filter((e) => !e.hidden).length
+
   return (
-    <div className={styles.editorWrap}>
+    <div className="space-y-4">
       {/* Quick-Jump Section Bar */}
-      <nav className={styles.quickNav} aria-label="CV sections">
-        <button type="button" className={styles.quickNavBtn} onClick={() => scrollToSection('cv-sec-info')}>
+      <nav
+        aria-label="CV sections"
+        className="sticky top-3 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-neutral-950/80 p-2 backdrop-blur-md"
+      >
+        <GlassButton size="sm" material="clear" onClick={() => scrollToSection('cv-sec-info')}>
           Info
-        </button>
-        <button type="button" className={styles.quickNavBtn} onClick={() => scrollToSection('cv-sec-objective')}>
+        </GlassButton>
+        <GlassButton size="sm" material="clear" onClick={() => scrollToSection('cv-sec-objective')}>
           Objective
-        </button>
-        <button type="button" className={styles.quickNavBtn} onClick={() => scrollToSection('cv-sec-experience')}>
-          Experience ({data.experiences.filter((e) => !e.hidden).length}/{data.experiences.length})
-        </button>
-        <button type="button" className={styles.quickNavBtn} onClick={() => scrollToSection('cv-sec-education')}>
+        </GlassButton>
+        <GlassButton size="sm" material="clear" onClick={() => scrollToSection('cv-sec-experience')}>
+          Experience ({visibleExpCount}/{data.experiences.length})
+        </GlassButton>
+        <GlassButton size="sm" material="clear" onClick={() => scrollToSection('cv-sec-education')}>
           Education
-        </button>
-        <button type="button" className={styles.quickNavBtn} onClick={() => scrollToSection('cv-sec-skills')}>
+        </GlassButton>
+        <GlassButton size="sm" material="clear" onClick={() => scrollToSection('cv-sec-skills')}>
           Skills
-        </button>
-        <button type="button" className={styles.quickNavBtn} onClick={() => scrollToSection('cv-sec-certs')}>
+        </GlassButton>
+        <GlassButton size="sm" material="clear" onClick={() => scrollToSection('cv-sec-certs')}>
           Certs
-        </button>
+        </GlassButton>
       </nav>
 
-      {/* Document Settings */}
+      {/* Document Settings & Theme */}
       <CVThemePicker
         cvTitle={cvTitle}
         setCvTitle={setCvTitle}
@@ -213,478 +235,571 @@ export default function CVEditor({
       />
 
       {/* 1. Personal & Contact Info */}
-      <div className={styles.card}>
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Personal &amp; Contact Info</h2>
+      <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-4">
+        <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <h2 className="text-base font-semibold tracking-tight">Personal &amp; Contact Info</h2>
         </div>
 
-        <div className={styles.formGrid}>
-          <div className={styles.formGroup}>
-            <label className={styles.formLabel}>Full Name</label>
-            <input
-              type="text"
-              className={styles.formInput}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-white/60">Full Name</label>
+            <GlassInput
+              size="md"
+              material="clear"
+              className="w-full"
               value={data.fullName}
               onChange={(e) => onChange({ ...data, fullName: e.target.value })}
               placeholder="e.g. Tan Le"
+              aria-label="Full Name"
             />
           </div>
 
-          <div className={styles.formGroup}>
-            <label className={styles.formLabel}>Professional Title</label>
-            <input
-              type="text"
-              className={styles.formInput}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-white/60">Professional Title</label>
+            <GlassInput
+              size="md"
+              material="clear"
+              className="w-full"
               value={data.jobTitle}
               onChange={(e) => onChange({ ...data, jobTitle: e.target.value })}
               placeholder="e.g. Delivery Manager/Automation Lead/Senior QA"
+              aria-label="Professional Title"
             />
           </div>
 
-          <div className={styles.formGroup}>
-            <label className={styles.formLabel}>Email</label>
-            <input
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-white/60">Email</label>
+            <GlassInput
               type="email"
-              className={styles.formInput}
+              size="md"
+              material="clear"
+              className="w-full"
               value={data.contact.email}
               onChange={(e) => updateContact('email', e.target.value)}
               placeholder="e.g. mtan9x@gmail.com"
+              aria-label="Email"
             />
           </div>
 
-          <div className={styles.formGroup}>
-            <label className={styles.formLabel}>Phone Number</label>
-            <input
-              type="text"
-              className={styles.formInput}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-white/60">Phone Number</label>
+            <GlassInput
+              size="md"
+              material="clear"
+              className="w-full"
               value={data.contact.phone}
               onChange={(e) => updateContact('phone', e.target.value)}
               placeholder="e.g. 0385970622"
+              aria-label="Phone Number"
             />
           </div>
 
-          <div className={styles.formGroupFull}>
-            <label className={styles.formLabel}>Address / Location</label>
-            <input
-              type="text"
-              className={styles.formInput}
+          <div className="sm:col-span-2 space-y-1.5">
+            <label className="block text-xs font-medium text-white/60">Address / Location</label>
+            <GlassInput
+              size="md"
+              material="clear"
+              className="w-full"
               value={data.contact.address}
               onChange={(e) => updateContact('address', e.target.value)}
               placeholder="e.g. Da Nang, Vietnam"
+              aria-label="Address or Location"
             />
           </div>
 
-          <div className={styles.formGroup}>
-            <label className={styles.formLabel}>LinkedIn (Optional)</label>
-            <input
-              type="text"
-              className={styles.formInput}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-white/60">LinkedIn (Optional)</label>
+            <GlassInput
+              size="md"
+              material="clear"
+              className="w-full"
               value={data.contact.linkedin || ''}
               onChange={(e) => updateContact('linkedin', e.target.value)}
               placeholder="e.g. linkedin.com/in/username"
+              aria-label="LinkedIn"
             />
           </div>
 
-          <div className={styles.formGroup}>
-            <label className={styles.formLabel}>Website / GitHub (Optional)</label>
-            <input
-              type="text"
-              className={styles.formInput}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-white/60">
+              Website / GitHub (Optional)
+            </label>
+            <GlassInput
+              size="md"
+              material="clear"
+              className="w-full"
               value={data.contact.website || ''}
               onChange={(e) => updateContact('website', e.target.value)}
               placeholder="e.g. github.com/username"
+              aria-label="Website or GitHub"
             />
           </div>
         </div>
-      </div>
+      </section>
 
       {/* 2. Objective / Summary */}
-      <div className={styles.card} id="cv-sec-objective">
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Objective / Summary</h2>
+      <section
+        id="cv-sec-objective"
+        className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-4"
+      >
+        <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <h2 className="text-base font-semibold tracking-tight">Objective / Summary</h2>
         </div>
-        <div className={styles.formGroup}>
-          <label className={styles.formLabel}>Career Statement &amp; Background</label>
+
+        <div className="space-y-1.5">
+          <label className="block text-xs font-medium text-white/60">
+            Career Statement &amp; Background
+          </label>
           <textarea
-            className={styles.formTextarea}
+            className={textareaClass}
             rows={6}
             value={data.objective}
             onChange={(e) => onChange({ ...data, objective: e.target.value })}
             placeholder="Introduce your years of experience, core domains, mindset, and strengths..."
           />
-          <span className={styles.fieldHint}>
+          <p className="text-xs text-white/45">
             Paragraphs are preserved and aligned in the template.
-          </span>
+          </p>
         </div>
-      </div>
+      </section>
 
       {/* 3. Work Experience */}
-      <div className={styles.card} id="cv-sec-experience">
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>
-            Work Experience ({data.experiences.filter((e) => !e.hidden).length}/{data.experiences.length})
+      <section
+        id="cv-sec-experience"
+        className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+          <h2 className="text-base font-semibold tracking-tight">
+            Work Experience ({visibleExpCount}/{data.experiences.length})
           </h2>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={expandAllExp}
-              style={{ fontSize: '0.75rem', padding: '5px 8px' }}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <GlassButtonGroup
+              size="sm"
+              material="clear"
+              aria-label="Expand or collapse all experiences"
             >
-              Expand All
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={collapseAllExp}
-              style={{ fontSize: '0.75rem', padding: '5px 8px' }}
-            >
-              Collapse All
-            </button>
+              <GlassButtonGroupItem onClick={expandAllExp}>Expand All</GlassButtonGroupItem>
+              <GlassButtonGroupItem onClick={collapseAllExp}>Collapse All</GlassButtonGroupItem>
+            </GlassButtonGroup>
+
             <CVTimesheetImport
               onImport={(exp) => {
                 onChange({ ...data, experiences: [exp, ...data.experiences] })
                 setExpandedExpIds((prev) => new Set(prev).add(exp.id))
               }}
             />
-            <button
-              type="button"
-              className="btn btn-primary"
+
+            <GlassButton
+              size="sm"
+              material="tinted"
+              className="bg-indigo-600 !text-white"
+              icon={<PlusIcon />}
+              iconPosition="start"
               onClick={addExperience}
-              style={{ fontSize: '0.8rem', padding: '6px 12px' }}
             >
-              + Add Experience
-            </button>
+              Add Experience
+            </GlassButton>
           </div>
         </div>
 
-        {data.experiences.map((exp, index) => {
-          const isExpanded = expandedExpIds.has(exp.id)
-          return (
-          <div
-            key={exp.id}
-            ref={(el) => { expRefs.current[exp.id] = el }}
-            className={`${styles.itemCard} ${exp.hidden ? styles.itemCardHidden : ''}`}
-          >
-            <div
-              className={styles.itemCardCollapsedHeader}
-              style={{ marginBottom: isExpanded ? 'var(--space-3)' : 0 }}
-              onClick={() => toggleExpExpanded(exp.id)}
-            >
-              <div className={styles.itemCardSummary}>
-                <span style={{ fontSize: '0.8rem', color: 'var(--outline)', width: '14px' }}>
-                  {isExpanded ? '▾' : '▸'}
-                </span>
-                <span className={styles.itemCardTitle} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  #{index + 1}: {exp.role || 'Role'} @ {exp.company || 'Company'}
-                </span>
-                {exp.period && <span className={styles.itemCardMeta}>({exp.period})</span>}
-                {exp.hidden && <span className={styles.badgeHidden}>Hidden</span>}
-              </div>
-              <div className={styles.itemCardActions} onClick={(e) => e.stopPropagation()}>
-                <button
-                  type="button"
-                  title={exp.hidden ? 'Show in CV' : 'Hide from CV'}
-                  className={styles.btnIconSmall}
-                  onClick={() => updateExperience(exp.id, { hidden: !exp.hidden })}
+        <div className="space-y-3">
+          {data.experiences.map((exp, index) => {
+            const isExpanded = expandedExpIds.has(exp.id)
+            return (
+              <div
+                key={exp.id}
+                ref={(el) => {
+                  expRefs.current[exp.id] = el
+                }}
+                className={`rounded-xl border p-4 transition-colors ${
+                  exp.hidden
+                    ? 'border-dashed border-amber-400/40 bg-white/[0.015] opacity-75'
+                    : 'border-white/10 bg-white/[0.02]'
+                }`}
+              >
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 cursor-pointer select-none ${
+                    isExpanded ? 'mb-3.5 pb-2.5 border-b border-white/10' : ''
+                  }`}
+                  onClick={() => toggleExpExpanded(exp.id)}
                 >
-                  {exp.hidden ? '🙈' : '👁'}
-                </button>
-                <button
-                  type="button"
-                  title="Duplicate Experience"
-                  className={styles.btnIconSmall}
-                  onClick={() => duplicateExperience(index)}
-                >
-                  ⧉
-                </button>
-                <button
-                  type="button"
-                  title="Move Up"
-                  className={styles.btnIconSmall}
-                  disabled={index === 0}
-                  onClick={() => moveExperience(index, 'up')}
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  title="Move Down"
-                  className={styles.btnIconSmall}
-                  disabled={index === data.experiences.length - 1}
-                  onClick={() => moveExperience(index, 'down')}
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  title="Delete Item"
-                  className={`${styles.btnIconSmall} ${styles.btnDanger}`}
-                  onClick={() => deleteExperience(exp.id)}
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <ChevronIcon open={isExpanded} />
+                    <span className="truncate text-sm font-semibold">
+                      #{index + 1}: {exp.role || 'Role'} @ {exp.company || 'Company'}
+                    </span>
+                    {exp.period && (
+                      <span className="hidden sm:inline shrink-0 text-xs text-white/50">
+                        ({exp.period})
+                      </span>
+                    )}
+                    {exp.hidden && (
+                      <span className="shrink-0 rounded-full border border-amber-400/30 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                        Hidden
+                      </span>
+                    )}
+                  </div>
 
-            {isExpanded && (
-            <div className={styles.formGrid}>
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Date Period</label>
-                <input
-                  type="text"
-                  className={styles.formInput}
-                  value={exp.period}
-                  onChange={(e) => updateExperience(exp.id, { period: e.target.value })}
-                  placeholder="e.g. Aug 2024 - Present"
-                />
-              </div>
-
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Role / Job Title</label>
-                <input
-                  type="text"
-                  className={styles.formInput}
-                  value={exp.role}
-                  onChange={(e) => updateExperience(exp.id, { role: e.target.value })}
-                  placeholder="e.g. SDIT"
-                />
-              </div>
-
-              <div className={styles.formGroupFull}>
-                <label className={styles.formLabel}>Company Name</label>
-                <input
-                  type="text"
-                  className={styles.formInput}
-                  value={exp.company}
-                  onChange={(e) => updateExperience(exp.id, { company: e.target.value })}
-                  placeholder="e.g. Talent Edge"
-                />
-              </div>
-
-              <div className={styles.formGroupFull}>
-                <label className={styles.formLabel}>
-                  Responsibilities &amp; Achievements (1 bullet point per line)
-                </label>
-                <textarea
-                  className={styles.formTextarea}
-                  rows={4}
-                  value={exp.highlights.join('\n')}
-                  onChange={(e) =>
-                    updateExperience(exp.id, {
-                      highlights: e.target.value.split('\n'),
-                    })
-                  }
-                  onBlur={() =>
-                    updateExperience(exp.id, {
-                      highlights: exp.highlights.map((l) => l.trim()).filter(Boolean),
-                    })
-                  }
-                  placeholder="• Developed test automation framework...&#10;• Implemented CI/CD pipelines..."
-                />
-              </div>
-
-              <div className={styles.formGroupFull}>
-                <label className={styles.formLabel}>
-                  Project Details (Optional, 1 bullet point per line)
-                </label>
-                <textarea
-                  className={styles.formTextarea}
-                  rows={3}
-                  value={(exp.projectDetails || []).join('\n')}
-                  onChange={(e) =>
-                    updateExperience(exp.id, {
-                      projectDetails: e.target.value.split('\n'),
-                    })
-                  }
-                  onBlur={() =>
-                    updateExperience(exp.id, {
-                      projectDetails: (exp.projectDetails || []).map((l) => l.trim()).filter(Boolean),
-                    })
-                  }
-                  placeholder="• Implement automated test scripts for both UI and API..."
-                />
-              </div>
-
-              <div className={styles.formGroupFull}>
-                <label className={styles.formLabel}>Technical Environment (Optional)</label>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <input
-                    type="text"
-                    className={styles.formInput}
-                    value={exp.technicalTools || ''}
-                    onChange={(e) => updateExperience(exp.id, { technicalTools: e.target.value })}
-                    placeholder="Technical tools : VisualCode, Gitlab, Jenkins, Cypress..."
-                  />
-                  <input
-                    type="text"
-                    className={styles.formInput}
-                    value={exp.trackingTools || ''}
-                    onChange={(e) => updateExperience(exp.id, { trackingTools: e.target.value })}
-                    placeholder="Test case/Issue tracking tool : Jira, ADO..."
-                  />
-                  <input
-                    type="text"
-                    className={styles.formInput}
-                    value={exp.developmentProcess || ''}
-                    onChange={(e) => updateExperience(exp.id, { developmentProcess: e.target.value })}
-                    placeholder="Development process : Scrum, Kanban..."
-                  />
-                </div>
-              </div>
-
-              {/* Sub-projects / Client Accounts (e.g. LogiGear) */}
-              <div className={styles.formGroupFull} style={{ marginTop: '12px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                  <label className={styles.formLabel} style={{ color: 'var(--primary)', fontWeight: 700, margin: 0 }}>
-                    Sub-Projects / Client Accounts ({exp.subProjects?.length || 0})
-                  </label>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    style={{ fontSize: '0.75rem', padding: '4px 8px' }}
-                    onClick={() => addSubProject(exp.id)}
-                  >
-                    + Add Sub-Project
-                  </button>
-                </div>
-
-                {exp.subProjects && exp.subProjects.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    {exp.subProjects.map((sp, spIdx) => (
-                      <div
-                        key={sp.id}
-                        style={{
-                          background: 'rgba(255,255,255,0.03)',
-                          border: sp.hidden ? '1px dashed rgba(245,158,11,0.4)' : '1px solid rgba(255,255,255,0.08)',
-                          borderRadius: '8px',
-                          padding: '12px',
-                          opacity: sp.hidden ? 0.55 : 1,
-                        }}
+                  <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                    <GlassButtonGroup
+                      size="sm"
+                      material="clear"
+                      aria-label={`Actions for ${exp.role || 'experience'}`}
+                    >
+                      <GlassButtonGroupItem
+                        aria-label={exp.hidden ? 'Show in CV' : 'Hide from CV'}
+                        onClick={() => updateExperience(exp.id, { hidden: !exp.hidden })}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
-                          <strong style={{ fontSize: '0.85rem', color: 'var(--on-surface)' }}>
-                            #{spIdx + 1}: {sp.clientOrProject} {sp.role ? `(${sp.role})` : ''}
-                          </strong>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span style={{ fontSize: '0.75rem', color: 'var(--outline)' }}>{sp.period}</span>
-                            <button
-                              type="button"
-                              title={sp.hidden ? 'Show in CV' : 'Hide from CV'}
-                              className={styles.btnIconSmall}
-                              onClick={() => {
-                                const newSub = exp.subProjects!.map((s) =>
-                                  s.id === sp.id ? { ...s, hidden: !s.hidden } : s
-                                )
-                                updateExperience(exp.id, { subProjects: newSub })
-                              }}
-                            >
-                              {sp.hidden ? '🙈' : '👁'}
-                            </button>
-                            <button
-                              type="button"
-                              title="Delete Sub-Project"
-                              className={`${styles.btnIconSmall} ${styles.btnDanger}`}
-                              onClick={() => deleteSubProject(exp.id, sp.id)}
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </div>
+                        {exp.hidden ? <EyeOffIcon /> : <EyeIcon />}
+                      </GlassButtonGroupItem>
+                      <GlassButtonGroupItem
+                        aria-label="Duplicate Experience"
+                        onClick={() => duplicateExperience(index)}
+                      >
+                        <CopyIcon />
+                      </GlassButtonGroupItem>
+                      <GlassButtonGroupItem
+                        aria-label="Move Up"
+                        disabled={index === 0}
+                        onClick={() => moveExperience(index, 'up')}
+                      >
+                        <ArrowUpIcon />
+                      </GlassButtonGroupItem>
+                      <GlassButtonGroupItem
+                        aria-label="Move Down"
+                        disabled={index === data.experiences.length - 1}
+                        onClick={() => moveExperience(index, 'down')}
+                      >
+                        <ArrowDownIcon />
+                      </GlassButtonGroupItem>
+                      <GlassButtonGroupSeparator />
+                      <GlassButtonGroupItem
+                        aria-label="Delete Experience"
+                        className="text-rose-400"
+                        onClick={() => deleteExperience(exp.id)}
+                      >
+                        <TrashIcon />
+                      </GlassButtonGroupItem>
+                    </GlassButtonGroup>
+                  </div>
+                </div>
 
-                        <div className={styles.formGrid}>
-                          <div className={styles.formGroup}>
-                            <label className={styles.formLabel}>Client / Project Name</label>
-                            <input
-                              type="text"
-                              className={styles.formInput}
-                              value={sp.clientOrProject}
-                              onChange={(e) => {
-                                const newSub = exp.subProjects!.map((s) =>
-                                  s.id === sp.id ? { ...s, clientOrProject: e.target.value } : s
-                                )
-                                updateExperience(exp.id, { subProjects: newSub })
-                              }}
-                            />
-                          </div>
-                          <div className={styles.formGroup}>
-                            <label className={styles.formLabel}>Role in Project</label>
-                            <input
-                              type="text"
-                              className={styles.formInput}
-                              value={sp.role || ''}
-                              onChange={(e) => {
-                                const newSub = exp.subProjects!.map((s) =>
-                                  s.id === sp.id ? { ...s, role: e.target.value } : s
-                                )
-                                updateExperience(exp.id, { subProjects: newSub })
-                              }}
-                            />
-                          </div>
-                          <div className={styles.formGroup}>
-                            <label className={styles.formLabel}>Period</label>
-                            <input
-                              type="text"
-                              className={styles.formInput}
-                              value={sp.period || ''}
-                              onChange={(e) => {
-                                const newSub = exp.subProjects!.map((s) =>
-                                  s.id === sp.id ? { ...s, period: e.target.value } : s
-                                )
-                                updateExperience(exp.id, { subProjects: newSub })
-                              }}
-                            />
-                          </div>
-                          <div className={styles.formGroup}>
-                            <label className={styles.formLabel}>Technical Tools</label>
-                            <input
-                              type="text"
-                              className={styles.formInput}
-                              value={sp.technicalTools || ''}
-                              onChange={(e) => {
-                                const newSub = exp.subProjects!.map((s) =>
-                                  s.id === sp.id ? { ...s, technicalTools: e.target.value } : s
-                                )
-                                updateExperience(exp.id, { subProjects: newSub })
-                              }}
-                            />
-                          </div>
-                          <div className={styles.formGroupFull}>
-                            <label className={styles.formLabel}>Highlights (1 per line)</label>
-                            <textarea
-                              className={styles.formTextarea}
-                              rows={2}
-                              value={(sp.highlights || []).join('\n')}
-                              onChange={(e) => {
-                                const newSub = exp.subProjects!.map((s) =>
-                                  s.id === sp.id
-                                    ? { ...s, highlights: e.target.value.split('\n') }
-                                    : s
-                                )
-                                updateExperience(exp.id, { subProjects: newSub })
-                              }}
-                              onBlur={() => {
-                                const newSub = exp.subProjects!.map((s) =>
-                                  s.id === sp.id
-                                    ? { ...s, highlights: (s.highlights || []).map((l) => l.trim()).filter(Boolean) }
-                                    : s
-                                )
-                                updateExperience(exp.id, { subProjects: newSub })
-                              }}
-                            />
-                          </div>
-                        </div>
+                {isExpanded && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-medium text-white/60">Date Period</label>
+                      <GlassInput
+                        size="md"
+                        material="clear"
+                        className="w-full"
+                        value={exp.period}
+                        onChange={(e) => updateExperience(exp.id, { period: e.target.value })}
+                        placeholder="e.g. Aug 2024 - Present"
+                        aria-label="Date Period"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-medium text-white/60">
+                        Role / Job Title
+                      </label>
+                      <GlassInput
+                        size="md"
+                        material="clear"
+                        className="w-full"
+                        value={exp.role}
+                        onChange={(e) => updateExperience(exp.id, { role: e.target.value })}
+                        placeholder="e.g. SDIT"
+                        aria-label="Role or Job Title"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-1.5">
+                      <label className="block text-xs font-medium text-white/60">
+                        Company Name
+                      </label>
+                      <GlassInput
+                        size="md"
+                        material="clear"
+                        className="w-full"
+                        value={exp.company}
+                        onChange={(e) => updateExperience(exp.id, { company: e.target.value })}
+                        placeholder="e.g. Talent Edge"
+                        aria-label="Company Name"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-1.5">
+                      <label className="block text-xs font-medium text-white/60">
+                        Responsibilities &amp; Achievements (1 bullet point per line)
+                      </label>
+                      <textarea
+                        className={textareaClass}
+                        rows={4}
+                        value={exp.highlights.join('\n')}
+                        onChange={(e) =>
+                          updateExperience(exp.id, {
+                            highlights: e.target.value.split('\n'),
+                          })
+                        }
+                        onBlur={() =>
+                          updateExperience(exp.id, {
+                            highlights: exp.highlights.map((l) => l.trim()).filter(Boolean),
+                          })
+                        }
+                        placeholder="• Developed test automation framework...&#10;• Implemented CI/CD pipelines..."
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-1.5">
+                      <label className="block text-xs font-medium text-white/60">
+                        Project Details (Optional, 1 bullet point per line)
+                      </label>
+                      <textarea
+                        className={textareaClass}
+                        rows={3}
+                        value={(exp.projectDetails || []).join('\n')}
+                        onChange={(e) =>
+                          updateExperience(exp.id, {
+                            projectDetails: e.target.value.split('\n'),
+                          })
+                        }
+                        onBlur={() =>
+                          updateExperience(exp.id, {
+                            projectDetails: (exp.projectDetails || [])
+                              .map((l) => l.trim())
+                              .filter(Boolean),
+                          })
+                        }
+                        placeholder="• Implement automated test scripts for both UI and API..."
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-2">
+                      <label className="block text-xs font-medium text-white/60">
+                        Technical Environment (Optional)
+                      </label>
+                      <GlassInput
+                        size="md"
+                        material="clear"
+                        className="w-full"
+                        value={exp.technicalTools || ''}
+                        onChange={(e) =>
+                          updateExperience(exp.id, { technicalTools: e.target.value })
+                        }
+                        placeholder="Technical tools : VisualCode, Gitlab, Jenkins, Cypress..."
+                        aria-label="Technical tools"
+                      />
+                      <GlassInput
+                        size="md"
+                        material="clear"
+                        className="w-full"
+                        value={exp.trackingTools || ''}
+                        onChange={(e) =>
+                          updateExperience(exp.id, { trackingTools: e.target.value })
+                        }
+                        placeholder="Test case/Issue tracking tool : Jira, ADO..."
+                        aria-label="Tracking tools"
+                      />
+                      <GlassInput
+                        size="md"
+                        material="clear"
+                        className="w-full"
+                        value={exp.developmentProcess || ''}
+                        onChange={(e) =>
+                          updateExperience(exp.id, { developmentProcess: e.target.value })
+                        }
+                        placeholder="Development process : Scrum, Kanban..."
+                        aria-label="Development process"
+                      />
+                    </div>
+
+                    {/* Sub-projects / Client Accounts */}
+                    <div className="sm:col-span-2 mt-2 space-y-3 border-t border-white/10 pt-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-indigo-300">
+                          Sub-Projects / Client Accounts ({exp.subProjects?.length || 0})
+                        </span>
+                        <GlassButton
+                          size="sm"
+                          material="clear"
+                          icon={<PlusIcon />}
+                          iconPosition="start"
+                          onClick={() => addSubProject(exp.id)}
+                        >
+                          Add Sub-Project
+                        </GlassButton>
                       </div>
-                    ))}
+
+                      {exp.subProjects && exp.subProjects.length > 0 && (
+                        <div className="space-y-2.5">
+                          {exp.subProjects.map((sp, spIdx) => (
+                            <div
+                              key={sp.id}
+                              className={`rounded-xl border p-3 space-y-3 ${
+                                sp.hidden
+                                  ? 'border-dashed border-amber-400/40 bg-white/[0.02] opacity-60'
+                                  : 'border-white/10 bg-white/[0.03]'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <strong className="text-xs font-semibold">
+                                  #{spIdx + 1}: {sp.clientOrProject}{' '}
+                                  {sp.role ? `(${sp.role})` : ''}
+                                </strong>
+                                <div className="flex items-center gap-2">
+                                  {sp.period && (
+                                    <span className="text-xs text-white/50">{sp.period}</span>
+                                  )}
+                                  <GlassButtonGroup
+                                    size="sm"
+                                    material="clear"
+                                    aria-label={`Sub-project actions for ${sp.clientOrProject}`}
+                                  >
+                                    <GlassButtonGroupItem
+                                      aria-label={sp.hidden ? 'Show sub-project' : 'Hide sub-project'}
+                                      onClick={() => {
+                                        const newSub = exp.subProjects!.map((s) =>
+                                          s.id === sp.id ? { ...s, hidden: !s.hidden } : s
+                                        )
+                                        updateExperience(exp.id, { subProjects: newSub })
+                                      }}
+                                    >
+                                      {sp.hidden ? <EyeOffIcon /> : <EyeIcon />}
+                                    </GlassButtonGroupItem>
+                                    <GlassButtonGroupItem
+                                      aria-label="Delete sub-project"
+                                      className="text-rose-400"
+                                      onClick={() => deleteSubProject(exp.id, sp.id)}
+                                    >
+                                      <TrashIcon />
+                                    </GlassButtonGroupItem>
+                                  </GlassButtonGroup>
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                  <label className="block text-xs font-medium text-white/60">
+                                    Client / Project Name
+                                  </label>
+                                  <GlassInput
+                                    size="md"
+                                    material="clear"
+                                    className="w-full"
+                                    value={sp.clientOrProject}
+                                    onChange={(e) => {
+                                      const newSub = exp.subProjects!.map((s) =>
+                                        s.id === sp.id
+                                          ? { ...s, clientOrProject: e.target.value }
+                                          : s
+                                      )
+                                      updateExperience(exp.id, { subProjects: newSub })
+                                    }}
+                                    aria-label="Client or Project Name"
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="block text-xs font-medium text-white/60">
+                                    Role in Project
+                                  </label>
+                                  <GlassInput
+                                    size="md"
+                                    material="clear"
+                                    className="w-full"
+                                    value={sp.role || ''}
+                                    onChange={(e) => {
+                                      const newSub = exp.subProjects!.map((s) =>
+                                        s.id === sp.id ? { ...s, role: e.target.value } : s
+                                      )
+                                      updateExperience(exp.id, { subProjects: newSub })
+                                    }}
+                                    aria-label="Role in Project"
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="block text-xs font-medium text-white/60">
+                                    Period
+                                  </label>
+                                  <GlassInput
+                                    size="md"
+                                    material="clear"
+                                    className="w-full"
+                                    value={sp.period || ''}
+                                    onChange={(e) => {
+                                      const newSub = exp.subProjects!.map((s) =>
+                                        s.id === sp.id ? { ...s, period: e.target.value } : s
+                                      )
+                                      updateExperience(exp.id, { subProjects: newSub })
+                                    }}
+                                    aria-label="Sub-project Period"
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="block text-xs font-medium text-white/60">
+                                    Technical Tools
+                                  </label>
+                                  <GlassInput
+                                    size="md"
+                                    material="clear"
+                                    className="w-full"
+                                    value={sp.technicalTools || ''}
+                                    onChange={(e) => {
+                                      const newSub = exp.subProjects!.map((s) =>
+                                        s.id === sp.id
+                                          ? { ...s, technicalTools: e.target.value }
+                                          : s
+                                      )
+                                      updateExperience(exp.id, { subProjects: newSub })
+                                    }}
+                                    aria-label="Sub-project Technical Tools"
+                                  />
+                                </div>
+                                <div className="sm:col-span-2 space-y-1">
+                                  <label className="block text-xs font-medium text-white/60">
+                                    Highlights (1 per line)
+                                  </label>
+                                  <textarea
+                                    className={textareaClass}
+                                    rows={2}
+                                    value={(sp.highlights || []).join('\n')}
+                                    onChange={(e) => {
+                                      const newSub = exp.subProjects!.map((s) =>
+                                        s.id === sp.id
+                                          ? { ...s, highlights: e.target.value.split('\n') }
+                                          : s
+                                      )
+                                      updateExperience(exp.id, { subProjects: newSub })
+                                    }}
+                                    onBlur={() => {
+                                      const newSub = exp.subProjects!.map((s) =>
+                                        s.id === sp.id
+                                          ? {
+                                              ...s,
+                                              highlights: (s.highlights || [])
+                                                .map((l) => l.trim())
+                                                .filter(Boolean),
+                                            }
+                                          : s
+                                      )
+                                      updateExperience(exp.id, { subProjects: newSub })
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
-            </div>
-            )}
-          </div>
-          )
-        })}
-      </div>
+            )
+          })}
+        </div>
+      </section>
 
       <CVEducationSkillsSection
         data={data}

@@ -3,7 +3,25 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import ModalOverlay from '@/components/ModalOverlay'
+import {
+  GlassActionButton,
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassTabs,
+} from '@/components/liquid-glass'
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
+import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
+import { Switch } from '@/components/liquid-glass/controls/Switch'
 import {
   detectAffiliatePlatform,
   extractUrlsFromText,
@@ -18,7 +36,163 @@ import {
   getAffiliateDashboardData,
   saveAffiliateConfigAction,
 } from './actions'
-import styles from './Affiliate.module.css'
+
+function CopyIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </svg>
+  )
+}
+
+function CheckIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+  )
+}
+
+function ShareIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <line x1="8.59" x2="15.42" y1="13.51" y2="17.49" />
+      <line x1="15.41" x2="8.59" y1="6.51" y2="10.49" />
+    </svg>
+  )
+}
+
+function ExternalLinkIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M15 3h6v6" />
+      <path d="M10 14 21 3" />
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    </svg>
+  )
+}
+
+function TrashIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 6h18" />
+      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+    </svg>
+  )
+}
+
+function SettingsIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  )
+}
+
+function SearchIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="11" cy="11" r="8" />
+      <path d="m21 21-4.3-4.3" />
+    </svg>
+  )
+}
+
+function LinkIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+    </svg>
+  )
+}
+
+function ArrowLeftIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="m12 19-7-7 7-7" />
+      <path d="M19 12H5" />
+    </svg>
+  )
+}
 
 export default function AffiliateClient({
   isAdmin,
@@ -63,8 +237,14 @@ export default function AffiliateClient({
   const [searchQuery, setSearchQuery] = useState('')
   const [autoOnPaste, setAutoOnPaste] = useState(true)
   const [isPending, startTransition] = useTransition()
+  const [isConverting, setIsConverting] = useState(false)
+  const isBusy = isPending || isConverting
 
-  // Settings Modal
+  // Delete Confirmation Dialog
+  const [deleteTarget, setDeleteTarget] =
+    useState<ConvertedAffiliateItem | null>(null)
+
+  // Settings Dialog
   const [showSettings, setShowSettings] = useState(false)
   const shopeeCfg = configs.find((c) => c.platform === 'shopee')
   const lazadaCfg = configs.find((c) => c.platform === 'lazada')
@@ -124,15 +304,19 @@ export default function AffiliateClient({
     })
   }, [links, platformFilter, searchQuery])
 
-  const runConvert = (textToConvert: string, autoCopy: boolean) => {
-    startTransition(async () => {
+  const performConvert = async (
+    textToConvert: string,
+    autoCopy: boolean
+  ): Promise<boolean> => {
+    setIsConverting(true)
+    try {
       const res = await convertLinksAction({
         text: textToConvert,
         subId,
       })
       if (!res.ok) {
         toast.error(res.error)
-        return
+        return false
       }
       setLastResult({
         convertedText: res.convertedText,
@@ -179,6 +363,15 @@ export default function AffiliateClient({
         setCopiedRecently(false)
         toast.success(`Đã tạo ${res.items.length} link!`)
       }
+      return true
+    } finally {
+      setIsConverting(false)
+    }
+  }
+
+  const runConvert = (textToConvert: string, autoCopy: boolean) => {
+    startTransition(async () => {
+      await performConvert(textToConvert, autoCopy)
     })
   }
 
@@ -210,16 +403,21 @@ export default function AffiliateClient({
   }, [])
 
   const handlePasteAndConvert = async () => {
+    let clip = ''
     try {
-      const clip = await navigator.clipboard.readText()
-      if (!clip.trim()) {
-        toast.error('Clipboard is empty')
-        return
-      }
-      setInputText(clip)
-      runConvert(clip, true)
+      clip = await navigator.clipboard.readText()
     } catch {
       toast.error('Clipboard permission denied — paste manually into the box')
+      throw new Error('Clipboard permission denied')
+    }
+    if (!clip.trim()) {
+      toast.error('Clipboard is empty')
+      throw new Error('Clipboard is empty')
+    }
+    setInputText(clip)
+    const ok = await performConvert(clip, true)
+    if (!ok) {
+      throw new Error('Conversion failed')
     }
   }
 
@@ -248,6 +446,19 @@ export default function AffiliateClient({
       }
     }
     await handleCopy(shareUrl, 'link')
+  }
+
+  const handleDeleteLink = (id: string) => {
+    startTransition(async () => {
+      const res = await deleteAffiliateLinkAction(id)
+      if (!res.ok) {
+        toast.error(res.error)
+        return
+      }
+      setLinks((prev) => prev.filter((x) => x.id !== id))
+      setDeleteTarget(null)
+      toast.info('Removed')
+    })
   }
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -296,41 +507,35 @@ export default function AffiliateClient({
       firstItem?.platform === 'lazada' ? 'Lazada' : 'Shopee'
 
     return (
-      <div
-        className={styles.page}
-        style={{
-          maxWidth: '540px',
-          minHeight: '85vh',
-          justifyContent: 'center',
-        }}
-      >
-        <div className={styles.card} style={{ gap: '1rem', padding: '1.5rem' }}>
-          <div style={{ textAlign: 'center' }}>
-            <h1 className={styles.title} style={{ fontSize: '1.45rem' }}>
+      <div className="mx-auto flex min-h-[85dvh] max-w-[540px] flex-col justify-center gap-4 px-4 py-8">
+        <div className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+          <div className="text-center">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-50">
               Shopee &amp; Lazada Link
             </h1>
-            <p className={styles.subtitle} style={{ marginTop: '0.25rem' }}>
+            <p className="mt-1 text-sm text-slate-400">
               Dán link sản phẩm — tự động tạo &amp; copy link mua hàng
             </p>
           </div>
 
-          <button
-            type="button"
-            className={styles.btnPrimary}
-            style={{ width: '100%', padding: '0.88rem 1rem', fontSize: '0.96rem' }}
-            onClick={handlePasteAndConvert}
-            disabled={isPending}
+          <GlassActionButton
+            size="lg"
+            material="tinted"
+            className="w-full bg-emerald-600 text-white"
+            pendingLabel="Đang xử lý..."
+            successLabel="Đã tạo & Copy"
+            errorLabel="Thử lại"
+            resetAfter={2500}
+            disabled={isBusy}
+            onAction={handlePasteAndConvert}
           >
-            {isPending ? 'Đang xử lý link...' : '📋 Paste & Tạo Link ngay'}
-          </button>
+            Paste &amp; Tạo Link ngay
+          </GlassActionButton>
 
-          <div style={{ position: 'relative' }}>
+          <div className="relative">
             <textarea
-              className={styles.textarea}
-              style={{
-                minHeight: '64px',
-                paddingRight: inputText.trim() ? '2.2rem' : undefined,
-              }}
+              className="min-h-[68px] w-full resize-y rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-400 focus:border-white/25 focus:outline-none"
+              style={{ paddingRight: inputText.trim() ? '2.5rem' : undefined }}
               placeholder="Hoặc dán link Shopee / Lazada vào đây..."
               value={inputText}
               onChange={(e) => {
@@ -361,20 +566,7 @@ export default function AffiliateClient({
                   setInputDirty(false)
                   setLastResult(null)
                 }}
-                style={{
-                  position: 'absolute',
-                  top: '0.5rem',
-                  right: '0.5rem',
-                  width: '24px',
-                  height: '24px',
-                  borderRadius: '999px',
-                  border: '1px solid rgba(148,163,184,0.28)',
-                  background: 'rgba(15,23,42,0.85)',
-                  color: '#cbd5e1',
-                  cursor: 'pointer',
-                  fontSize: '0.85rem',
-                  lineHeight: 1,
-                }}
+                className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-full border border-white/15 bg-slate-900/80 text-xs text-slate-300 hover:bg-slate-800"
               >
                 ×
               </button>
@@ -382,99 +574,56 @@ export default function AffiliateClient({
           </div>
 
           {inputDirty && inputText.trim() && (
-            <button
+            <GlassButton
               type="button"
-              className={styles.btnIndigo}
-              style={{ width: '100%' }}
-              disabled={isPending}
+              size="md"
+              material="tinted"
+              className="w-full bg-indigo-600 text-white"
+              icon={<LinkIcon />}
+              disabled={isBusy}
               onClick={() => runConvert(inputText, true)}
             >
-              {isPending ? 'Đang xử lý...' : 'Tạo Link'}
-            </button>
+              {isBusy ? 'Đang xử lý...' : 'Tạo Link'}
+            </GlassButton>
           )}
 
           {lastResult && (
-            <div className={styles.resultBox} style={{ gap: '0.75rem' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '0.5rem',
-                  flexWrap: 'wrap',
-                }}
-              >
+            <div className="flex flex-col gap-3 rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 {firstItem && (
                   <span
-                    className={`${styles.badge} ${
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
                       firstItem.platform === 'lazada'
-                        ? styles.badgeLazada
-                        : styles.badgeShopee
+                        ? 'bg-purple-500/20 text-purple-300'
+                        : 'bg-orange-500/20 text-orange-300'
                     }`}
                   >
                     {platformLabel}
                   </span>
                 )}
                 {copiedRecently && (
-                  <span
-                    style={{
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#34d399',
-                    }}
-                  >
+                  <span className="text-xs font-semibold text-emerald-400">
                     ✓ Đã copy vào Clipboard
                   </span>
                 )}
               </div>
 
-              <div
-                style={{
-                  display: 'flex',
-                  gap: '0.75rem',
-                  alignItems: 'center',
-                }}
-              >
+              <div className="flex items-center gap-3">
                 {firstItem?.product_image && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={firstItem.product_image}
                     alt={firstItem.product_title || 'Product'}
-                    style={{
-                      width: '54px',
-                      height: '54px',
-                      borderRadius: '0.55rem',
-                      objectFit: 'cover',
-                      flexShrink: 0,
-                      border: '1px solid rgba(148,163,184,0.2)',
-                    }}
+                    className="size-[54px] shrink-0 rounded-lg border border-white/10 object-cover"
                   />
                 )}
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div
-                    style={{
-                      fontSize: '0.88rem',
-                      fontWeight: 600,
-                      color: '#f8fafc',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                    }}
-                  >
+                <div className="min-w-0 flex-1">
+                  <div className="line-clamp-2 text-sm font-semibold text-slate-50">
                     {firstItem?.product_title ||
                       `Link ${platformLabel} đã sẵn sàng`}
                   </div>
                   <div
-                    className={styles.urlText}
-                    style={{
-                      marginTop: '0.2rem',
-                      fontSize: '0.75rem',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
+                    className="mt-0.5 truncate font-mono text-xs text-emerald-300"
                     title={lastResult.convertedText}
                   >
                     {lastResult.convertedText}
@@ -482,79 +631,52 @@ export default function AffiliateClient({
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <div className="flex flex-wrap items-center gap-2">
                 {(firstItem?.short_url || firstItem?.affiliate_url) && (
-                  <a
-                    href={firstItem.short_url || firstItem.affiliate_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={styles.btnPrimary}
-                    style={{
-                      flex: 2,
-                      minWidth: '150px',
-                      padding: '0.6rem 0.85rem',
-                      fontSize: '0.88rem',
-                      textDecoration: 'none',
-                    }}
+                  <GlassButton
+                    asChild
+                    size="md"
+                    material="tinted"
+                    className="min-w-[150px] flex-[2] bg-emerald-600 text-white"
+                    icon={<ExternalLinkIcon />}
                   >
-                    🛒 Mở trên {platformLabel} ↗
-                  </a>
+                    <a
+                      href={firstItem.short_url || firstItem.affiliate_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Mở trên {platformLabel}
+                    </a>
+                  </GlassButton>
                 )}
-                <button
-                  type="button"
-                  className={styles.btnSecondary}
-                  style={{
-                    flex: 1,
-                    padding: '0.6rem 0.75rem',
-                    fontSize: '0.84rem',
-                  }}
-                  onClick={() => handleCopy(lastResult.convertedText, 'link')}
+                <GlassButtonGroup
+                  aria-label="Link actions"
+                  size="md"
+                  material="clear"
                 >
-                  {copiedRecently ? '✓ Đã Copy' : 'Copy'}
-                </button>
-                {firstItem && (
-                  <button
-                    type="button"
-                    className={styles.btnSecondary}
-                    style={{
-                      padding: '0.6rem 0.75rem',
-                      fontSize: '0.84rem',
-                    }}
-                    onClick={() => handleShare(firstItem)}
+                  <GlassButtonGroupItem
+                    aria-label="Copy link"
+                    onClick={() => handleCopy(lastResult.convertedText, 'link')}
                   >
-                    Chia sẻ
-                  </button>
-                )}
+                    {copiedRecently ? <CheckIcon /> : <CopyIcon />}
+                  </GlassButtonGroupItem>
+                  {firstItem && (
+                    <GlassButtonGroupItem
+                      aria-label="Chia sẻ link"
+                      onClick={() => handleShare(firstItem)}
+                    >
+                      <ShareIcon />
+                    </GlassButtonGroupItem>
+                  )}
+                </GlassButtonGroup>
               </div>
             </div>
           )}
 
           {recentPublicLinks.length > 0 && (
-            <div
-              style={{
-                borderTop: '1px solid rgba(148,163,184,0.14)',
-                paddingTop: '0.85rem',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.5rem',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    color: '#94a3b8',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.04em',
-                  }}
-                >
+            <div className="flex flex-col gap-2 border-t border-white/10 pt-3.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
                   Gần đây trên máy này
                 </span>
                 <button
@@ -567,13 +689,7 @@ export default function AffiliateClient({
                       // ignore
                     }
                   }}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#64748b',
-                    fontSize: '0.75rem',
-                    cursor: 'pointer',
-                  }}
+                  className="text-xs text-slate-400 hover:text-slate-200"
                 >
                   Xoá lịch sử
                 </button>
@@ -581,57 +697,40 @@ export default function AffiliateClient({
               {recentPublicLinks.map((item) => (
                 <div
                   key={`${item.id}-${item.affiliate_url}`}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '0.5rem',
-                    padding: '0.45rem 0.6rem',
-                    borderRadius: '0.55rem',
-                    background: 'rgba(15,23,42,0.55)',
-                    border: '1px solid rgba(148,163,184,0.12)',
-                  }}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2"
                 >
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div
-                      style={{
-                        fontSize: '0.8rem',
-                        color: '#e2e8f0',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
-                    >
-                      {item.product_title || item.clean_url}
-                    </div>
+                  <div className="min-w-0 flex-1 truncate text-xs text-slate-200">
+                    {item.product_title || item.clean_url}
                   </div>
-                  <div style={{ display: 'flex', gap: '0.35rem', flexShrink: 0 }}>
-                    <button
+                  <div className="flex shrink-0 items-center gap-2">
+                    <GlassButton
                       type="button"
-                      className={styles.btnSecondary}
-                      style={{ padding: '0.28rem 0.55rem', fontSize: '0.74rem' }}
+                      size="sm"
+                      material="clear"
+                      className="w-8 !px-0"
+                      aria-label="Copy link"
+                      icon={<CopyIcon />}
                       onClick={() =>
                         handleCopy(
                           item.short_url || item.affiliate_url,
                           'link'
                         )
                       }
+                    />
+                    <GlassButton
+                      asChild
+                      size="sm"
+                      material="tinted"
+                      className="w-8 !px-0 bg-indigo-600 !text-white"
+                      aria-label="Mở link"
+                      icon={<ExternalLinkIcon />}
                     >
-                      Copy
-                    </button>
-                    <a
-                      href={item.short_url || item.affiliate_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={styles.btnIndigo}
-                      style={{
-                        padding: '0.28rem 0.55rem',
-                        fontSize: '0.74rem',
-                        textDecoration: 'none',
-                      }}
-                    >
-                      Mở ↗
-                    </a>
+                      <a
+                        href={item.short_url || item.affiliate_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      />
+                    </GlassButton>
                   </div>
                 </div>
               ))}
@@ -639,11 +738,10 @@ export default function AffiliateClient({
           )}
         </div>
 
-        <div style={{ textAlign: 'center' }}>
+        <div className="text-center">
           <Link
             href={isLoggedIn ? '/' : '/login?next=/aff'}
-            className={styles.muted}
-            style={{ textDecoration: 'none', opacity: 0.6 }}
+            className="text-xs text-slate-400 hover:text-slate-200"
           >
             {isLoggedIn ? 'Quay lại MyDay' : 'Admin'}
           </Link>
@@ -653,80 +751,84 @@ export default function AffiliateClient({
   }
 
   return (
-    <div className={styles.page}>
-      <div className={styles.header}>
-        <div className={styles.titleGroup}>
-          <h1 className={styles.title}>Affiliate Link Studio</h1>
-          <p className={styles.subtitle}>
+    <div className="mx-auto flex max-w-[880px] flex-col gap-5 px-4 py-7 pb-16">
+      {/* Top Bar */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-50">
+            Affiliate Link Studio
+          </h1>
+          <p className="text-sm text-slate-400">
             Unshorten, clean &amp; convert Shopee / Lazada links in 1 tap
           </p>
         </div>
 
-        <div className={styles.headerActions}>
-          {isLoggedIn ? (
-            <Link
-              href="/"
-              className={styles.btnSecondary}
-              style={{ textDecoration: 'none' }}
-            >
-              MyDay
-            </Link>
-          ) : (
-            <Link
-              href="/login?next=/aff"
-              className={styles.btnSecondary}
-              style={{ textDecoration: 'none' }}
-            >
-              Admin Login
-            </Link>
-          )}
-          {isAdmin && (
-            <button
-              type="button"
-              className={styles.btnSecondary}
-              onClick={() => setShowSettings(true)}
-            >
-              Settings
-            </button>
-          )}
-          <button
-            type="button"
-            className={styles.btnPrimary}
-            onClick={handlePasteAndConvert}
-            disabled={isPending}
+        <div className="flex flex-wrap items-center gap-2">
+          <GlassButton
+            asChild
+            size="md"
+            material="clear"
+            icon={<ArrowLeftIcon />}
           >
-            {isPending ? 'Converting...' : 'Paste & Auto-Copy'}
-          </button>
-        </div>
-      </div>
+            <Link href={isLoggedIn ? '/' : '/login?next=/aff'}>
+              {isLoggedIn ? 'MyDay' : 'Admin Login'}
+            </Link>
+          </GlassButton>
 
-      {/* Converter Card */}
-      <div className={styles.card}>
-        <div className={styles.presetRow}>
-          <span className={styles.muted}>Sub-ID:</span>
-          {presets.map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              className={`${styles.chip} ${
-                subId === preset ? styles.chipActive : ''
-              }`}
-              onClick={() => setSubId(preset)}
-            >
-              {preset}
-            </button>
-          ))}
-          <input
-            type="text"
-            className={styles.subIdInput}
+          <GlassButton
+            type="button"
+            size="md"
+            material="clear"
+            icon={<SettingsIcon />}
+            onClick={() => setShowSettings(true)}
+          >
+            Settings
+          </GlassButton>
+
+          <GlassActionButton
+            size="md"
+            material="tinted"
+            className="bg-emerald-600 text-white"
+            pendingLabel="Converting..."
+            successLabel="Copied"
+            errorLabel="Failed"
+            resetAfter={2500}
+            disabled={isBusy}
+            onAction={handlePasteAndConvert}
+          >
+            Paste &amp; Auto-Copy
+          </GlassActionButton>
+        </div>
+      </header>
+
+      {/* Converter Panel */}
+      <section className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-slate-400">Sub-ID:</span>
+          <GlassTabs
+            aria-label="Sub-ID presets"
+            size="md"
+            value={presets.includes(subId) ? subId : null}
+            onValueChange={(value) => setSubId(value)}
+            options={presets.map((preset) => ({
+              value: preset,
+              label: preset,
+            }))}
+          />
+          <GlassInput
+            size="md"
+            material="clear"
+            className="w-36"
             placeholder="Custom sub_id"
+            aria-label="Custom Sub-ID"
+            clearLabel="Clear Sub-ID"
             value={subId}
-            onChange={(e) => setSubId(e.target.value)}
+            onValueChange={setSubId}
           />
         </div>
 
         <textarea
-          className={styles.textarea}
+          className="min-h-[96px] w-full resize-y rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-400 focus:border-white/25 focus:outline-none"
           placeholder="Paste a Shopee/Lazada link or a whole Facebook post with multiple links..."
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}
@@ -745,174 +847,170 @@ export default function AffiliateClient({
           }}
         />
 
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '0.6rem',
-          }}
-        >
-          <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {detectedStats.shopee > 0 && (
-              <span className={styles.badgeShopee}>
+              <span className="inline-flex items-center rounded-full bg-orange-500/20 px-2.5 py-0.5 text-xs font-bold text-orange-300">
                 Shopee ×{detectedStats.shopee}
               </span>
             )}
             {detectedStats.lazada > 0 && (
-              <span className={styles.badgeLazada}>
+              <span className="inline-flex items-center rounded-full bg-purple-500/20 px-2.5 py-0.5 text-xs font-bold text-purple-300">
                 Lazada ×{detectedStats.lazada}
               </span>
             )}
             {detectedStats.total === 0 && (
-              <span className={styles.muted}>
+              <span className="text-xs text-slate-400">
                 Supports s.shopee.vn, shp.ee, shopee.vn, s.lazada.vn, lazada.vn
               </span>
             )}
-            <label
-              className={styles.muted}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', cursor: 'pointer' }}
-            >
-              <input
-                type="checkbox"
-                checked={autoOnPaste}
-                onChange={(e) => setAutoOnPaste(e.target.checked)}
-              />
-              Auto-convert on paste
-            </label>
+            <Checkbox
+              size="md"
+              checked={autoOnPaste}
+              onChange={setAutoOnPaste}
+              label="Auto-convert on paste"
+            />
           </div>
 
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <div className="flex flex-wrap items-center gap-2">
             {inputText && (
-              <button
+              <GlassButton
                 type="button"
-                className={styles.btnSecondary}
+                size="md"
+                material="clear"
                 onClick={() => {
                   setInputText('')
                   setLastResult(null)
                 }}
               >
                 Clear
-              </button>
+              </GlassButton>
             )}
-            <button
+            <GlassButton
               type="button"
-              className={styles.btnPrimary}
-              disabled={isPending}
-              onClick={handlePasteAndConvert}
-            >
-              {isPending ? 'Converting...' : '📋 Paste & Auto-Copy'}
-            </button>
-            <button
-              type="button"
-              className={styles.btnIndigo}
-              disabled={isPending || !inputText.trim()}
+              size="md"
+              material="tinted"
+              className="bg-indigo-600 text-white"
+              icon={<LinkIcon />}
+              disabled={isBusy || !inputText.trim()}
               onClick={() => runConvert(inputText, true)}
             >
-              {isPending ? 'Converting...' : 'Generate & Copy'}
-            </button>
+              {isBusy ? 'Converting...' : 'Generate & Copy'}
+            </GlassButton>
           </div>
         </div>
 
         {lastResult && (
-          <div className={styles.resultBox}>
-            <div className={styles.historyTop}>
-              <strong style={{ color: '#bbf7d0', fontSize: '0.88rem' }}>
+          <div className="flex flex-col gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="text-sm text-emerald-200">
                 Converted Output ({lastResult.items.length} link
                 {lastResult.items.length > 1 ? 's' : ''})
               </strong>
-              <button
+              <GlassButton
                 type="button"
-                className={styles.btnPrimary}
-                style={{ padding: '0.32rem 0.75rem', fontSize: '0.78rem' }}
+                size="sm"
+                material="tinted"
+                className="bg-emerald-600 text-white"
+                icon={<CopyIcon />}
                 onClick={() =>
                   handleCopy(lastResult.convertedText, 'converted output')
                 }
               >
                 Copy Output
-              </button>
+              </GlassButton>
             </div>
-            <div className={styles.urlText} style={{ whiteSpace: 'pre-wrap' }}>
+            <div className="whitespace-pre-wrap break-all font-mono text-xs text-emerald-300">
               {lastResult.convertedText}
             </div>
             {lastResult.items[0]?.product_title && (
-              <div className={styles.muted}>
+              <div className="text-xs text-slate-400">
                 Product: {lastResult.items[0].product_title}
               </div>
             )}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* History Card */}
-      <div className={styles.card}>
-        <div className={styles.historyTop}>
-          <div className={styles.presetRow}>
-            {(['all', 'shopee', 'lazada'] as const).map((p) => (
-              <button
-                key={p}
-                type="button"
-                className={`${styles.chip} ${
-                  platformFilter === p ? styles.chipActive : ''
-                }`}
-                onClick={() => setPlatformFilter(p)}
-              >
-                {p === 'all' ? `All (${links.length})` : p.toUpperCase()}
-              </button>
-            ))}
-          </div>
-          <input
+      {/* History Panel */}
+      <section className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <GlassTabs
+            aria-label="Filter by platform"
+            size="md"
+            value={platformFilter}
+            onValueChange={setPlatformFilter}
+            options={[
+              { value: 'all', label: `All (${links.length})` },
+              { value: 'shopee', label: 'Shopee' },
+              { value: 'lazada', label: 'Lazada' },
+            ]}
+          />
+
+          <GlassInput
+            size="md"
+            material="clear"
             type="search"
-            className={styles.input}
-            style={{ maxWidth: '240px' }}
+            className="w-full sm:w-64"
+            start={<SearchIcon />}
             placeholder="Search history..."
+            aria-label="Search history"
+            clearLabel="Clear search"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onValueChange={setSearchQuery}
           />
         </div>
 
         {filteredLinks.length === 0 ? (
-          <div className={styles.muted} style={{ padding: '1.5rem 0', textAlign: 'center' }}>
+          <div className="py-8 text-center text-sm text-slate-400">
             No generated affiliate links yet.
           </div>
         ) : (
-          <div className={styles.historyList}>
+          <div className="flex flex-col gap-2.5">
             {filteredLinks.map((item) => (
-              <div key={item.id} className={styles.historyItem}>
-                <div className={styles.historyTop}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <div
+                key={item.id}
+                className="flex flex-col gap-1.5 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
                         item.platform === 'shopee'
-                          ? styles.badgeShopee
-                          : styles.badgeLazada
-                      }
+                          ? 'bg-orange-500/20 text-orange-300'
+                          : 'bg-purple-500/20 text-purple-300'
+                      }`}
                     >
                       {item.platform.toUpperCase()}
                     </span>
                     {item.sub_id && (
-                      <span className={styles.muted}>#{item.sub_id}</span>
+                      <span className="text-xs text-slate-400">
+                        #{item.sub_id}
+                      </span>
                     )}
                     <span
-                      className={styles.muted}
-                      style={{
-                        color:
-                          (item.click_count ?? 0) > 0 ? '#34d399' : undefined,
-                      }}
+                      className={`text-xs ${
+                        (item.click_count ?? 0) > 0
+                          ? 'text-emerald-400'
+                          : 'text-slate-400'
+                      }`}
                     >
                       · {item.click_count ?? 0} clicks
                     </span>
                     {item.product_title && (
-                      <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>
+                      <span className="text-sm font-semibold text-slate-100">
                         {item.product_title}
                       </span>
                     )}
                   </div>
-                  <div style={{ display: 'flex', gap: '0.4rem' }}>
-                    <button
-                      type="button"
-                      className={styles.chip}
+
+                  <GlassButtonGroup
+                    aria-label="Link actions"
+                    size="sm"
+                    material="clear"
+                  >
+                    <GlassButtonGroupItem
+                      aria-label="Copy affiliate link"
                       onClick={() =>
                         handleCopy(
                           item.short_url || item.affiliate_url,
@@ -920,195 +1018,227 @@ export default function AffiliateClient({
                         )
                       }
                     >
-                      Copy
-                    </button>
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        className={styles.chip}
-                        onClick={() =>
-                          startTransition(async () => {
-                            await deleteAffiliateLinkAction(item.id)
-                            setLinks((prev) =>
-                              prev.filter((x) => x.id !== item.id)
-                            )
-                            toast.info('Removed')
-                          })
-                        }
-                      >
-                        Del
-                      </button>
-                    )}
-                  </div>
+                      <CopyIcon />
+                    </GlassButtonGroupItem>
+                    <GlassButtonGroupItem
+                      aria-label="Delete affiliate link"
+                      onClick={() => setDeleteTarget(item)}
+                    >
+                      <TrashIcon />
+                    </GlassButtonGroupItem>
+                  </GlassButtonGroup>
                 </div>
-                <div className={styles.urlText}>
+
+                <div className="break-all font-mono text-xs text-emerald-300">
                   {item.short_url || item.affiliate_url}
                 </div>
                 {item.short_url && (
-                  <div className={styles.muted}>
+                  <div className="break-all text-xs text-slate-400">
                     Target: {item.affiliate_url}
                   </div>
                 )}
-                <div className={styles.muted}>Clean: {item.clean_url}</div>
+                <div className="break-all text-xs text-slate-400">
+                  Clean: {item.clean_url}
+                </div>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Settings Modal (Admin only) */}
-      {isAdmin && showSettings && (
-        <ModalOverlay onClose={() => setShowSettings(false)}>
-          <form className={styles.modalBox} onSubmit={handleSaveSettings}>
-            <div className={styles.historyTop}>
-              <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>
-                Affiliate Settings
-              </h2>
-              <button
-                type="button"
-                className={styles.chip}
-                onClick={() => setShowSettings(false)}
-              >
-                Close
-              </button>
-            </div>
-
-            <div>
-              <label className={styles.fieldLabel}>Default Sub-ID</label>
-              <input
-                className={styles.input}
-                value={defaultSubId}
-                onChange={(e) => setDefaultSubId(e.target.value)}
-                placeholder="myday"
-              />
-            </div>
-
-            <div>
-              <label className={styles.fieldLabel}>Shopee Mode</label>
-              <select
-                className={styles.input}
-                value={shopeeMode}
-                onChange={(e) =>
-                  setShopeeMode(
-                    e.target.value as 'direct' | 'template' | 'shopee_api'
-                  )
+      {/* Delete Confirmation Alert Dialog */}
+      <GlassDialog
+        alert
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
+      >
+        <GlassDialogContent>
+          <GlassDialogTitle>Delete Affiliate Link?</GlassDialogTitle>
+          <GlassDialogDescription>
+            This link and its click history will be permanently removed.
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+            <GlassDialogClose
+              variant="solid"
+              disabled={isPending}
+              onClick={() => {
+                if (deleteTarget) {
+                  handleDeleteLink(deleteTarget.id)
                 }
-              >
-                <option value="direct">
-                  Direct Shopee Link (an_redir + Affiliate ID)
-                </option>
-                <option value="shopee_api">
-                  Shopee Open API (Real s.shopee.vn Short Link)
-                </option>
-                <option value="template">
-                  Custom Template (Accesstrade / Ecomobi / Custom)
-                </option>
-              </select>
-            </div>
-
-            {shopeeMode === 'direct' && (
-              <div>
-                <label className={styles.fieldLabel}>Shopee Affiliate ID</label>
-                <input
-                  className={styles.input}
-                  value={shopeeAffId}
-                  onChange={(e) => setShopeeAffId(e.target.value)}
-                  placeholder="e.g. 17399999999"
-                />
-              </div>
-            )}
-
-            {shopeeMode === 'shopee_api' && (
-              <>
-                <div>
-                  <label className={styles.fieldLabel}>Shopee Open API App ID</label>
-                  <input
-                    className={styles.input}
-                    value={shopeeAppId}
-                    onChange={(e) => setShopeeAppId(e.target.value)}
-                    placeholder="App ID"
-                  />
-                </div>
-                <div>
-                  <label className={styles.fieldLabel}>
-                    Shopee Open API Secret{' '}
-                    {shopeeCfg?.has_api_secret ? '(saved — leave blank to keep)' : ''}
-                  </label>
-                  <input
-                    type="password"
-                    className={styles.input}
-                    value={shopeeSecret}
-                    onChange={(e) => setShopeeSecret(e.target.value)}
-                    placeholder="Secret"
-                  />
-                </div>
-              </>
-            )}
-
-            {shopeeMode === 'template' && (
-              <div>
-                <label className={styles.fieldLabel}>
-                  Shopee Template (use {'{{encoded_url}}'}, {'{{url}}'}, {'{{sub_id}}'})
-                </label>
-                <input
-                  className={styles.input}
-                  value={shopeeTemplate}
-                  onChange={(e) => setShopeeTemplate(e.target.value)}
-                  placeholder="https://go.isclix.com/deep_link/xxx?url={{encoded_url}}&utm_source={{sub_id}}"
-                />
-              </div>
-            )}
-
-            <div>
-              <label className={styles.fieldLabel}>
-                Lazada Template (c.lazada.vn / Accesstrade / Ecomobi)
-              </label>
-              <input
-                className={styles.input}
-                value={lazadaTemplate}
-                onChange={(e) => setLazadaTemplate(e.target.value)}
-                placeholder="https://c.lazada.vn/t/c.xxxx?url={{encoded_url}}&sub_id1={{sub_id}}"
-              />
-            </div>
-
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '0.6rem',
-                padding: '0.7rem 0.85rem',
-                borderRadius: '0.6rem',
-                background: 'rgba(15,23,42,0.65)',
-                border: '1px solid rgba(148,163,184,0.18)',
-                cursor: 'pointer',
               }}
             >
-              <input
-                type="checkbox"
-                checked={useShortLink}
-                onChange={(e) => setUseShortLink(e.target.checked)}
-                style={{ marginTop: '0.2rem' }}
-              />
-              <div>
-                <div style={{ fontSize: '0.86rem', fontWeight: 600, color: '#f8fafc' }}>
-                  Dùng link rút gọn riêng (myday.io.vn/s/...)
-                </div>
-                <div className={styles.muted} style={{ marginTop: '0.15rem' }}>
-                  Bật: tạo link ngắn riêng + đếm lượt click. Tắt: trả thẳng link Shopee / Lazada.
-                </div>
-              </div>
-            </label>
+              Delete
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
-            <button
-              type="submit"
-              className={styles.btnPrimary}
-              disabled={isPending}
-            >
-              {isPending ? 'Saving...' : 'Save Settings'}
-            </button>
+      {/* Settings Dialog */}
+      <GlassDialog open={showSettings} onOpenChange={setShowSettings}>
+        <GlassDialogContent>
+          <GlassDialogTitle>Affiliate Settings</GlassDialogTitle>
+          <GlassDialogDescription>
+            Configure default Sub-ID, platform modes, and short links.
+          </GlassDialogDescription>
+          <form onSubmit={handleSaveSettings} className="flex min-h-0 flex-col gap-3">
+            <div className="flex min-h-0 max-h-[58vh] flex-col gap-3 overflow-y-auto pr-1">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-semibold text-slate-300">
+                  Default Sub-ID
+                </label>
+                <GlassInput
+                  size="md"
+                  material="clear"
+                  className="w-full"
+                  value={defaultSubId}
+                  onValueChange={setDefaultSubId}
+                  placeholder="myday"
+                  clearLabel="Clear default Sub-ID"
+                />
+              </div>
+
+              <GlassSelect
+                label="Shopee Mode"
+                className="w-full"
+                value={shopeeMode}
+                onValueChange={(value) => {
+                  if (value) {
+                    setShopeeMode(
+                      value as 'direct' | 'template' | 'shopee_api'
+                    )
+                  }
+                }}
+                options={[
+                  {
+                    value: 'direct',
+                    label: 'Direct Shopee Link (an_redir + Affiliate ID)',
+                  },
+                  {
+                    value: 'shopee_api',
+                    label: 'Shopee Open API (Real s.shopee.vn Short Link)',
+                  },
+                  {
+                    value: 'template',
+                    label:
+                      'Custom Template (Accesstrade / Ecomobi / Custom)',
+                  },
+                ]}
+              />
+
+              {shopeeMode === 'direct' && (
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-semibold text-slate-300">
+                    Shopee Affiliate ID
+                  </label>
+                  <GlassInput
+                    size="md"
+                    material="clear"
+                    className="w-full"
+                    value={shopeeAffId}
+                    onValueChange={setShopeeAffId}
+                    placeholder="e.g. 17399999999"
+                    clearLabel="Clear Shopee Affiliate ID"
+                  />
+                </div>
+              )}
+
+              {shopeeMode === 'shopee_api' && (
+                <>
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-xs font-semibold text-slate-300">
+                      Shopee Open API App ID
+                    </label>
+                    <GlassInput
+                      size="md"
+                      material="clear"
+                      className="w-full"
+                      value={shopeeAppId}
+                      onValueChange={setShopeeAppId}
+                      placeholder="App ID"
+                      clearLabel="Clear App ID"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-xs font-semibold text-slate-300">
+                      Shopee Open API Secret{' '}
+                      {shopeeCfg?.has_api_secret
+                        ? '(saved — leave blank to keep)'
+                        : ''}
+                    </label>
+                    <GlassInput
+                      size="md"
+                      material="clear"
+                      type="password"
+                      className="w-full"
+                      value={shopeeSecret}
+                      onValueChange={setShopeeSecret}
+                      placeholder="Secret"
+                      clearLabel="Clear Secret"
+                    />
+                  </div>
+                </>
+              )}
+
+              {shopeeMode === 'template' && (
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-semibold text-slate-300">
+                    Shopee Template (use {'{{encoded_url}}'}, {'{{url}}'},{' '}
+                    {'{{sub_id}}'})
+                  </label>
+                  <GlassInput
+                    size="md"
+                    material="clear"
+                    className="w-full"
+                    value={shopeeTemplate}
+                    onValueChange={setShopeeTemplate}
+                    placeholder="https://go.isclix.com/deep_link/xxx?url={{encoded_url}}&utm_source={{sub_id}}"
+                    clearLabel="Clear Shopee Template"
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-semibold text-slate-300">
+                  Lazada Template (c.lazada.vn / Accesstrade / Ecomobi)
+                </label>
+                <GlassInput
+                  size="md"
+                  material="clear"
+                  className="w-full"
+                  value={lazadaTemplate}
+                  onValueChange={setLazadaTemplate}
+                  placeholder="https://c.lazada.vn/t/c.xxxx?url={{encoded_url}}&sub_id1={{sub_id}}"
+                  clearLabel="Clear Lazada Template"
+                />
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+                <Switch
+                  size="md"
+                  checked={useShortLink}
+                  onChange={setUseShortLink}
+                  label="Dùng link rút gọn riêng (myday.io.vn/s/...)"
+                  description="Bật: tạo link ngắn riêng + đếm lượt click. Tắt: trả thẳng link Shopee / Lazada."
+                />
+              </div>
+            </div>
+
+            <GlassDialogFooter>
+              <GlassDialogClose>Cancel</GlassDialogClose>
+              <GlassDialogClose
+                type="submit"
+                variant="solid"
+                disabled={isPending}
+              >
+                {isPending ? 'Saving...' : 'Save Settings'}
+              </GlassDialogClose>
+            </GlassDialogFooter>
           </form>
-        </ModalOverlay>
-      )}
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   )
 }

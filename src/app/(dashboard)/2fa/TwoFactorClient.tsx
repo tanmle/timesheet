@@ -2,8 +2,26 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import styles from './page.module.css'
-import ModalOverlay from '@/components/ModalOverlay'
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassTabs,
+} from '@/components/liquid-glass'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
+import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+  createConfirm,
+} from '@/components/liquid-glass/glass-dialog'
+import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
+import { Switch } from '@/components/liquid-glass/controls/Switch'
 import VaultShareModal, { type ShareTarget } from '@/components/VaultShareModal'
 import VaultChangePassphraseModal from '@/components/VaultChangePassphraseModal'
 import {
@@ -22,7 +40,6 @@ import { decodeQrFromBlob } from '@/utils/decodeQrImage'
 import { getIssuerLogoUrl } from '@/utils/issuerLogo'
 import {
   decryptVaultText,
-  deriveEcdhSharedKey,
   deriveVaultKey,
   encryptVaultText,
   generateIdentityKeyPair,
@@ -53,6 +70,103 @@ import {
   type VaultShareRecord,
 } from '../credentials/actions'
 
+// Inline SVG icons (stroke-current, sized by liquid-glass controls)
+function SearchIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="11" cy="11" r="8" />
+      <path d="m21 21-4.3-4.3" />
+    </svg>
+  )
+}
+
+function PlusIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M5 12h14" />
+      <path d="M12 5v14" />
+    </svg>
+  )
+}
+
+function KeyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4" />
+      <path d="m21 2-9.6 9.6" />
+      <circle cx="7.5" cy="15.5" r="5.5" />
+    </svg>
+  )
+}
+
+function LockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </svg>
+  )
+}
+
+function DownloadIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" x2="12" y1="15" y2="3" />
+    </svg>
+  )
+}
+
+function ShareIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <line x1="8.59" x2="15.42" y1="13.51" y2="17.49" />
+      <line x1="15.41" x2="8.59" y1="6.51" y2="10.49" />
+    </svg>
+  )
+}
+
+function PinIcon({ filled }: { filled?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 17v5" />
+      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+    </svg>
+  )
+}
+
+function EditIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 20h9" />
+      <path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z" />
+    </svg>
+  )
+}
+
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3 6h18" />
+      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+    </svg>
+  )
+}
+
+function CloseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </svg>
+  )
+}
+
 function issuerColor(issuer: string): string {
   const colors = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6']
   let hash = 0
@@ -72,7 +186,10 @@ function IssuerAvatar({ issuer }: { issuer: string }) {
 
   if (!logoUrl || failed) {
     return (
-      <div className={styles.issuerBadge} style={{ background: issuerColor(issuer) }}>
+      <div
+        className="flex size-9 shrink-0 items-center justify-center rounded-[10px] text-xs font-extrabold text-white"
+        style={{ background: issuerColor(issuer) }}
+      >
         {issuer.slice(0, 2).toUpperCase()}
       </div>
     )
@@ -80,8 +197,8 @@ function IssuerAvatar({ issuer }: { issuer: string }) {
 
   return (
     <div
-      className={styles.issuerBadge}
-      style={{ background: 'rgba(255,255,255,0.92)', padding: 5, overflow: 'hidden' }}
+      className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] p-1.5"
+      style={{ background: 'rgba(255,255,255,0.92)' }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
@@ -94,7 +211,7 @@ function IssuerAvatar({ issuer }: { issuer: string }) {
           if (e.currentTarget.naturalWidth <= 16) setFailed(true)
         }}
         onError={() => setFailed(true)}
-        style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: 6 }}
+        className="size-full rounded-md object-contain"
       />
     </div>
   )
@@ -152,16 +269,22 @@ export default function TwoFactorClient({
   const [showAddModal, setShowAddModal] = useState(false)
   const [editingEntry, setEditingEntry] = useState<UnlockedTotpEntry | null>(null)
 
-  // Add form state
+  // Add/edit form state
   const [uriInput, setUriInput] = useState('')
   const [titleInput, setTitleInput] = useState('')
   const [issuer, setIssuer] = useState('')
   const [accountLabel, setAccountLabel] = useState('')
   const [secretInput, setSecretInput] = useState('')
   const [entryCategory, setEntryCategory] = useState<string>(initialProjects[0]?.name || 'General')
+  const [creatingInlineProject, setCreatingInlineProject] = useState(false)
+  const [inlineProjectName, setInlineProjectName] = useState('')
   const [digits, setDigits] = useState<6 | 8>(6)
   const [period, setPeriod] = useState<15 | 30 | 60>(30)
   const [algorithm, setAlgorithm] = useState<TotpAlgorithm>('SHA1')
+
+  // Alert confirm dialog state
+  const [confirmPrompt, setConfirmPrompt] = useState<{ title: string; description: string } | null>(null)
+  const confirm = useMemo(() => createConfirm(), [])
 
   // Live codes + smooth countdown
   const [snapshots, setSnapshots] = useState<Record<string, TotpSnapshot>>({})
@@ -455,6 +578,14 @@ export default function TwoFactorClient({
     return () => window.removeEventListener('paste', onPaste)
   }, [showAddModal, handleQrBlob])
 
+  const projectNames = useMemo(() => {
+    const names = new Set<string>(projects.map((p) => p.name))
+    for (const e of entries) {
+      if (e.category) names.add(e.category)
+    }
+    return Array.from(names).sort((a, b) => a.localeCompare(b))
+  }, [projects, entries])
+
   const openAddModal = () => {
     setEditingEntry(null)
     setUriInput('')
@@ -462,7 +593,9 @@ export default function TwoFactorClient({
     setIssuer('')
     setAccountLabel('')
     setSecretInput('')
-    setEntryCategory(category !== 'All' ? category : projectNames[0] || 'General')
+    setEntryCategory(category !== 'All' && category !== 'Shared' ? category : projectNames[0] || 'General')
+    setCreatingInlineProject(false)
+    setInlineProjectName('')
     setDigits(6)
     setPeriod(30)
     setAlgorithm('SHA1')
@@ -479,6 +612,8 @@ export default function TwoFactorClient({
     setAccountLabel(entry.accountLabel)
     setSecretInput('')
     setEntryCategory(entry.category || 'General')
+    setCreatingInlineProject(false)
+    setInlineProjectName('')
     setDigits(entry.digits)
     setPeriod(entry.period)
     setAlgorithm(entry.algorithm)
@@ -622,7 +757,11 @@ export default function TwoFactorClient({
   const handleDelete = async (e: React.MouseEvent, entry: UnlockedTotpEntry) => {
     e.stopPropagation()
     touchActivity()
-    if (!window.confirm(`Delete 2FA for ${entry.title || entry.issuer}?`)) return
+    setConfirmPrompt({
+      title: `Delete ${entry.title || entry.issuer}?`,
+      description: 'This 2FA account will be permanently removed from your vault.',
+    })
+    if (!(await confirm())) return
     setEntries((prev) => prev.filter((item) => item.id !== entry.id))
     try {
       await deleteTotpEntry(entry.id)
@@ -631,14 +770,6 @@ export default function TwoFactorClient({
       toast.error('Failed to delete')
     }
   }
-
-  const projectNames = useMemo(() => {
-    const names = new Set<string>(projects.map((p) => p.name))
-    for (const e of entries) {
-      if (e.category) names.add(e.category)
-    }
-    return Array.from(names).sort((a, b) => a.localeCompare(b))
-  }, [projects, entries])
 
   const handleCreateProject = async (nameRaw?: string) => {
     const name = (nameRaw ?? newProjectName).trim()
@@ -650,6 +781,8 @@ export default function TwoFactorClient({
       setCategory(created.name)
       setNewProjectName('')
       setCreatingProject(false)
+      setInlineProjectName('')
+      setCreatingInlineProject(false)
       toast.success(`Project "${created.name}" created`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to create project')
@@ -658,7 +791,11 @@ export default function TwoFactorClient({
 
   const handleDeleteProject = async (e: React.MouseEvent, proj: TotpProjectRecord) => {
     e.stopPropagation()
-    if (!window.confirm(`Delete project "${proj.name}"? (Existing 2FA cards will remain.)`)) return
+    setConfirmPrompt({
+      title: `Delete "${proj.name}"?`,
+      description: 'Existing 2FA cards will remain in your vault.',
+    })
+    if (!(await confirm())) return
     try {
       await deleteTotpProject(proj.id)
       setProjects((prev) => prev.filter((p) => p.id !== proj.id))
@@ -683,34 +820,78 @@ export default function TwoFactorClient({
     })
   }, [entries, sharedEntries, search, category])
 
+  const tabOptions = useMemo(() => {
+    const opts: { value: string; label: string }[] = [{ value: 'All', label: 'All' }]
+    if (sharedEntries.length > 0) {
+      opts.push({ value: 'Shared', label: `Shared (${sharedEntries.length})` })
+    }
+    for (const name of projectNames) {
+      opts.push({ value: name, label: name })
+    }
+    return opts
+  }, [sharedEntries.length, projectNames])
+
+  const activeDeletableProject = useMemo(
+    () => projects.find((p) => p.name === category) ?? null,
+    [projects, category]
+  )
+
+  const categoryOptions = useMemo(() => {
+    const base = (projectNames.length > 0 ? projectNames : ['General']).map((name) => ({
+      value: name,
+      label: name,
+    }))
+    return [...base, { value: '__new__', label: '+ Create new project…' }]
+  }, [projectNames])
+
+  const digitOptions = useMemo(
+    () => [
+      { value: '6', label: '6 digits' },
+      { value: '8', label: '8 digits' },
+    ],
+    []
+  )
+
   // 1. First-time setup
   if (!meta) {
     return (
-      <div className={`glass-card animate-fade-in-up ${styles.vaultBox}`}>
-        <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>Create Your 2FA Vault</h2>
-        <p className="text-muted" style={{ margin: 0, fontSize: '0.85rem' }}>
-          Zero-knowledge AES-256-GCM encryption. Your secrets are encrypted in your browser before touching the database.
-        </p>
-        <form onSubmit={handleSetupVault} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <input
+      <div className="mx-auto mt-[4vh] flex max-w-md flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+        <div>
+          <h2 className="m-0 text-xl font-extrabold">Create Your 2FA Vault</h2>
+          <p className="mt-1 mb-0 text-sm text-[var(--on-surface-variant)]">
+            Zero-knowledge AES-256-GCM encryption. Your secrets are encrypted in your browser before touching the database.
+          </p>
+        </div>
+        <form onSubmit={handleSetupVault} className="flex flex-col gap-3">
+          <GlassInput
             type="password"
-            className={styles.searchInput}
+            size="lg"
+            material="clear"
+            className="w-full"
             placeholder="Master passphrase (min 8 chars)"
             value={passphrase}
             onChange={(e) => setPassphrase(e.target.value)}
             required
           />
-          <input
+          <GlassInput
             type="password"
-            className={styles.searchInput}
+            size="lg"
+            material="clear"
+            className="w-full"
             placeholder="Confirm passphrase"
             value={confirmPassphrase}
             onChange={(e) => setConfirmPassphrase(e.target.value)}
             required
           />
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? 'Creating Vault...' : 'Create Encrypted Vault'}
-          </button>
+          <GlassButton
+            type="submit"
+            size="lg"
+            material="tinted"
+            className="w-full bg-indigo-600 !text-white"
+            disabled={busy}
+          >
+            {busy ? 'Creating Vault…' : 'Create Encrypted Vault'}
+          </GlassButton>
         </form>
       </div>
     )
@@ -720,83 +901,112 @@ export default function TwoFactorClient({
   if (!isUnlocked) {
     const hasRecovery = Boolean(meta.recovery_salt && meta.recovery_ciphertext && meta.recovery_iv)
     return (
-      <div className={`glass-card animate-fade-in-up ${styles.vaultBox}`}>
-        <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>
-          {useRecoveryMode ? 'Recover 2FA Vault' : 'Unlock 2FA Vault'}
-        </h2>
-        <p className="text-muted" style={{ margin: 0, fontSize: '0.85rem' }}>
-          {useRecoveryMode
-            ? 'Enter your 24-character recovery key to unlock and set a new passphrase.'
-            : `Enter your vault passphrase to decrypt your ${initialEncryptedEntries.length} authenticator(s) locally.`}
-        </p>
+      <div className="mx-auto mt-[4vh] flex max-w-md flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+        <div>
+          <h2 className="m-0 text-xl font-extrabold">
+            {useRecoveryMode ? 'Recover 2FA Vault' : 'Unlock 2FA Vault'}
+          </h2>
+          <p className="mt-1 mb-0 text-sm text-[var(--on-surface-variant)]">
+            {useRecoveryMode
+              ? 'Enter your 24-character recovery key to unlock and set a new passphrase.'
+              : `Enter your vault passphrase to decrypt your ${initialEncryptedEntries.length} authenticator(s) locally.`}
+          </p>
+        </div>
+
         {useRecoveryMode ? (
-          <form onSubmit={handleRecoveryUnlock} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <input
+          <form onSubmit={handleRecoveryUnlock} className="flex flex-col gap-3">
+            <GlassInput
               type="text"
-              className={styles.searchInput}
+              size="lg"
+              material="clear"
+              className="w-full"
+              inputClassName="font-mono tracking-wider"
               placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
               value={recoveryInput}
               onChange={(e) => setRecoveryInput(e.target.value)}
               autoFocus
               required
-              style={{ fontFamily: 'monospace', letterSpacing: '0.05em' }}
             />
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? 'Recovering...' : 'Unlock with Recovery Key'}
-            </button>
-            <button
+            <GlassButton
+              type="submit"
+              size="lg"
+              material="tinted"
+              className="w-full bg-indigo-600 !text-white"
+              disabled={busy}
+            >
+              {busy ? 'Recovering…' : 'Unlock with Recovery Key'}
+            </GlassButton>
+            <GlassButton
               type="button"
-              className="btn btn-ghost"
+              size="md"
+              material="clear"
+              className="w-full"
               onClick={() => setUseRecoveryMode(false)}
               disabled={busy}
             >
               Back to Passphrase
-            </button>
+            </GlassButton>
           </form>
         ) : (
-          <form onSubmit={handleUnlock} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <input
+          <form onSubmit={handleUnlock} className="flex flex-col gap-3">
+            <GlassInput
               type="password"
-              className={styles.searchInput}
+              size="lg"
+              material="clear"
+              className="w-full"
               placeholder="Vault passphrase"
               value={passphrase}
               onChange={(e) => setPassphrase(e.target.value)}
               autoFocus
               required
             />
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', color: 'var(--on-surface-variant)', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
+            <div className="py-1">
+              <Checkbox
                 checked={rememberToday}
-                onChange={(e) => setRememberToday(e.target.checked)}
+                onChange={setRememberToday}
+                size="sm"
+                label="Don't ask again today (auto-locks at midnight)"
               />
-              Don&apos;t ask again today (auto-locks at midnight)
-            </label>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? 'Decrypting...' : 'Unlock Vault'}
-            </button>
+            </div>
+            <GlassButton
+              type="submit"
+              size="lg"
+              material="tinted"
+              className="w-full bg-indigo-600 !text-white"
+              disabled={busy}
+            >
+              {busy ? 'Decrypting…' : 'Unlock Vault'}
+            </GlassButton>
             {hasRecovery && (
-              <button
+              <GlassButton
                 type="button"
-                className="btn btn-ghost"
-                style={{ fontSize: '0.8rem' }}
+                size="md"
+                material="clear"
+                className="w-full"
                 onClick={() => setUseRecoveryMode(true)}
               >
                 Forgot passphrase? Use Recovery Key
-              </button>
+              </GlassButton>
             )}
           </form>
         )}
-        <div style={{ borderTop: '1px solid var(--outline-variant)', paddingTop: 10, textAlign: 'center' }}>
-          <a
-            href="https://github.com/tanmle/timesheet/releases/latest"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-muted"
-            style={{ fontSize: '0.8rem', textDecoration: 'none' }}
+
+        <div className="border-t border-white/10 pt-3 flex justify-center">
+          <GlassButton
+            asChild
+            size="md"
+            material="clear"
+            icon={<DownloadIcon />}
+            iconPosition="start"
           >
-            ⬇ Download MyDay Vault for Windows
-          </a>
+            <a
+              href="https://github.com/tanmle/timesheet/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Download MyDay Vault for Windows
+            </a>
+          </GlassButton>
         </div>
       </div>
     )
@@ -804,67 +1014,85 @@ export default function TwoFactorClient({
 
   // 3. Unlocked Vault
   return (
-    <div className={styles.wrap}>
+    <div className="flex flex-col gap-5 pb-24">
       {generatedRecovery && (
-        <div className="glass-card" style={{ padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong style={{ color: 'var(--warning)' }}>Save your Recovery Key (shown once)</strong>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              style={{ fontSize: '0.75rem', padding: '4px 8px' }}
-              onClick={() => setGeneratedRecovery(null)}
-            >
+        <div className="flex flex-col gap-3 rounded-2xl border border-amber-400/25 bg-amber-500/[0.06] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <strong className="text-sm text-[var(--warning)]">Save your Recovery Key (shown once)</strong>
+            <GlassButton size="md" material="clear" onClick={() => setGeneratedRecovery(null)}>
               I saved it
-            </button>
+            </GlassButton>
           </div>
-          <div className={styles.recoveryBox}>{generatedRecovery}</div>
+          <div className="break-all rounded-xl border border-amber-400/25 bg-amber-400/10 p-3 text-center font-mono text-sm tracking-wider text-[var(--warning)]">
+            {generatedRecovery}
+          </div>
         </div>
       )}
 
-      <header className={styles.headerRow}>
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>2FA Authenticator</h2>
-          <p className="text-muted" style={{ fontSize: '0.82rem', margin: '4px 0 0' }}>
+          <h2 className="m-0 text-xl font-bold">2FA Authenticator</h2>
+          <p className="mt-1 mb-0 text-[13px] text-[var(--on-surface-variant)]">
             Click any card to copy · Press <kbd>Ctrl+K</kbd> anywhere to quick-copy
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            style={{ fontSize: '0.78rem' }}
-            onClick={() => setAutoClearClipboard((v) => !v)}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="flex h-10 items-center px-2"
             title="Clear clipboard 30s after copying a code"
           >
-            {autoClearClipboard ? '🛡 Auto-clear: ON' : 'Auto-clear: OFF'}
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={() => setShowChangePassModal(true)}>
-            🔑 Passphrase
-          </button>
-          <a
-            href="https://github.com/tanmle/timesheet/releases/latest"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-ghost"
-            style={{ fontSize: '0.78rem', textDecoration: 'none' }}
-            title="Download MyDay Vault for Windows"
+            <Switch
+              checked={autoClearClipboard}
+              onChange={setAutoClearClipboard}
+              size="sm"
+              label="Auto-clear"
+            />
+          </div>
+
+          <GlassButtonGroup aria-label="Vault controls" size="md" material="clear">
+            <GlassButtonGroupItem onClick={() => setShowChangePassModal(true)}>
+              <KeyIcon />
+              Passphrase
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem asChild>
+              <a
+                href="https://github.com/tanmle/timesheet/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Download MyDay Vault for Windows"
+              >
+                <DownloadIcon />
+                Windows App
+              </a>
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem onClick={lockVault} aria-label="Lock vault">
+              <LockIcon />
+              Lock
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
+
+          <GlassButton
+            size="md"
+            material="tinted"
+            className="bg-indigo-600 !text-white"
+            icon={<PlusIcon />}
+            iconPosition="start"
+            onClick={openAddModal}
           >
-            ⬇ Windows App
-          </a>
-          <button type="button" className="btn btn-ghost" onClick={lockVault}>
-            🔒 Lock
-          </button>
-          <button type="button" className="btn btn-primary" onClick={openAddModal}>
-            + Add 2FA
-          </button>
+            Add 2FA
+          </GlassButton>
         </div>
       </header>
 
-      <div className={styles.toolbar}>
-        <input
-          type="text"
-          className={styles.searchInput}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <GlassInput
+          size="md"
+          material="clear"
+          className="min-w-[220px] flex-1"
+          start={<SearchIcon />}
           placeholder="Search issuer or account..."
           value={search}
           onChange={(e) => {
@@ -872,104 +1100,90 @@ export default function TwoFactorClient({
             setSearch(e.target.value)
           }}
         />
-        <div className={styles.pills}>
-          <button
-            type="button"
-            onClick={() => setCategory('All')}
-            className={category === 'All' ? 'btn btn-primary' : 'btn btn-ghost'}
-            style={{ fontSize: '0.75rem', padding: '6px 12px', borderRadius: '999px', minHeight: 'auto' }}
-          >
-            All
-          </button>
-          {sharedEntries.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setCategory('Shared')}
-              className={category === 'Shared' ? 'btn btn-primary' : 'btn btn-ghost'}
-              style={{ fontSize: '0.75rem', padding: '6px 12px', borderRadius: '999px', minHeight: 'auto' }}
-            >
-              Shared with me ({sharedEntries.length})
-            </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <GlassTabs
+            aria-label="Filter by project"
+            size="md"
+            value={category}
+            onValueChange={setCategory}
+            options={tabOptions}
+          />
+
+          {activeDeletableProject && (
+            <GlassButton
+              size="md"
+              material="clear"
+              className="w-10 !px-0"
+              aria-label={`Delete project ${activeDeletableProject.name}`}
+              title={`Delete project ${activeDeletableProject.name}`}
+              icon={<TrashIcon />}
+              onClick={(e) => handleDeleteProject(e, activeDeletableProject)}
+            />
           )}
-          {projectNames.map((name) => {
-            const projObj = projects.find((p) => p.name === name)
-            return (
-              <div key={name} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                <button
-                  type="button"
-                  onClick={() => setCategory(name)}
-                  className={category === name ? 'btn btn-primary' : 'btn btn-ghost'}
-                  style={{ fontSize: '0.75rem', padding: '6px 12px', borderRadius: '999px', minHeight: 'auto' }}
-                >
-                  {name}
-                </button>
-                {projObj && (
-                  <button
-                    type="button"
-                    onClick={(e) => handleDeleteProject(e, projObj)}
-                    className={styles.iconBtn}
-                    title={`Delete project ${name}`}
-                    style={{ fontSize: '0.7rem', padding: '2px 4px' }}
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-            )
-          })}
+
           {creatingProject ? (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
                 handleCreateProject()
               }}
-              style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}
+              className="flex items-center gap-2"
             >
-              <input
-                type="text"
-                className={styles.searchInput}
-                style={{ width: 140, minWidth: 120, padding: '5px 10px', fontSize: '0.78rem' }}
+              <GlassInput
+                size="md"
+                material="clear"
+                className="w-40"
                 placeholder="Project name..."
                 value={newProjectName}
                 onChange={(e) => setNewProjectName(e.target.value)}
                 autoFocus
               />
-              <button type="submit" className="btn btn-primary" style={{ fontSize: '0.72rem', padding: '5px 10px', minHeight: 'auto' }}>
+              <GlassButton
+                type="submit"
+                size="md"
+                material="tinted"
+                className="bg-indigo-600 !text-white"
+              >
                 Add
-              </button>
-              <button
+              </GlassButton>
+              <GlassButton
                 type="button"
-                className="btn btn-ghost"
-                style={{ fontSize: '0.72rem', padding: '5px 8px', minHeight: 'auto' }}
+                size="md"
+                material="clear"
+                className="w-10 !px-0"
+                aria-label="Cancel new project"
+                icon={<CloseIcon />}
                 onClick={() => {
                   setCreatingProject(false)
                   setNewProjectName('')
                 }}
-              >
-                ✕
-              </button>
+              />
             </form>
           ) : (
-            <button
-              type="button"
-              className="btn btn-ghost"
-              style={{ fontSize: '0.75rem', padding: '6px 12px', borderRadius: '999px', minHeight: 'auto', border: '1px dashed rgba(148,163,184,0.3)' }}
+            <GlassButton
+              size="md"
+              material="clear"
+              icon={<PlusIcon />}
+              iconPosition="start"
               onClick={() => setCreatingProject(true)}
             >
-              + New Project
-            </button>
+              New Project
+            </GlassButton>
           )}
         </div>
       </div>
 
       {filteredEntries.length === 0 ? (
-        <div className="glass-card" style={{ padding: 'var(--space-6)', textAlign: 'center' }}>
-          <p className="text-muted" style={{ margin: 0 }}>
-            {entries.length === 0 ? 'No 2FA accounts yet. Click "+ Add 2FA" to add your first one.' : 'No matching accounts.'}
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-8 text-center">
+          <p className="m-0 text-sm text-[var(--on-surface-variant)]">
+            {entries.length === 0
+              ? 'No 2FA accounts yet. Click "Add 2FA" to add your first one.'
+              : 'No matching accounts.'}
           </p>
         </div>
       ) : (
-        <div className={styles.grid}>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-4">
           {filteredEntries.map((entry) => {
             const snap = snapshots[entry.id]
             const periodMs = entry.period * 1000
@@ -989,33 +1203,42 @@ export default function TwoFactorClient({
             return (
               <div
                 key={entry.id}
-                className={`glass-card ${styles.card} ${entry.isPinned ? styles.cardPinned : ''}`}
                 onClick={() => snap && handleCopyCode(entry, snap.code)}
+                className={`relative flex cursor-pointer flex-col gap-3 rounded-2xl border p-4 transition duration-150 hover:-translate-y-0.5 hover:border-indigo-400/40 ${
+                  entry.isPinned
+                    ? 'border-indigo-400/35 bg-indigo-500/[0.06]'
+                    : 'border-white/10 bg-white/[0.03]'
+                }`}
               >
-                <div className={styles.cardTop}>
+                <div className="flex items-start justify-between gap-2.5">
                   <IssuerAvatar issuer={entry.issuer} />
-                  <div className={styles.issuerMeta}>
-                    <div className={styles.issuerName}>{entry.title || entry.issuer}</div>
-                    <div className={styles.accountLabel}>{entry.accountLabel || entry.category}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[15px] font-bold">{entry.title || entry.issuer}</div>
+                    <div className="truncate text-xs text-[var(--on-surface-variant)]">
+                      {entry.accountLabel || entry.category}
+                    </div>
                   </div>
-                  <span className="badge badge-info" style={{ fontSize: '0.68rem' }}>
+                  <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-[var(--on-surface-variant)]">
                     {entry.category}
                   </span>
                 </div>
 
-                <div className={styles.codeRow}>
+                <div className="flex items-center justify-between gap-3">
                   <div>
-                    <span className={styles.codeValue}>
+                    <span className="text-[1.85rem] font-extrabold tracking-[0.12em] tabular-nums text-[var(--on-surface)]">
                       {snap ? formatCode(snap.code) : '••• •••'}
                     </span>
                     {snap && remainingSec <= 5 && (
-                      <span className={styles.nextCode} title="Next code">
+                      <span
+                        className="ml-2 text-xs font-bold tabular-nums text-[var(--warning)]"
+                        title="Next code"
+                      >
                         → {formatCode(snap.nextCode)}
                       </span>
                     )}
                   </div>
 
-                  <div className={styles.ringWrap}>
+                  <div className="relative flex size-9 shrink-0 items-center justify-center">
                     <svg width="36" height="36" viewBox="0 0 36 36">
                       <circle
                         cx="18"
@@ -1038,51 +1261,57 @@ export default function TwoFactorClient({
                         transform="rotate(-90 18 18)"
                       />
                     </svg>
-                    <span className={styles.ringText} style={{ color: ringColor }}>
+                    <span
+                      className="absolute text-[11px] font-bold tabular-nums"
+                      style={{ color: ringColor }}
+                    >
                       {remainingSec}
                     </span>
                   </div>
                 </div>
 
-                <div className={styles.cardFooter}>
+                <div className="flex items-center justify-between gap-2 text-xs text-[var(--on-surface-variant)]">
                   <span>{entry.sharedBy ? `Shared by ${entry.sharedBy}` : 'Click to copy'}</span>
                   {!entry.sharedBy && (
-                    <div>
-                      <button
-                        type="button"
-                        className={styles.iconBtn}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setShareTarget({ type: 'totp', totp: entry })
-                        }}
-                        title="Share with teammate"
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <GlassButtonGroup
+                        aria-label={`Actions for ${entry.title || entry.issuer}`}
+                        size="sm"
+                        material="clear"
                       >
-                        Share
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.iconBtn}
-                        onClick={(e) => handleTogglePin(e, entry)}
-                        title={entry.isPinned ? 'Unpin' : 'Pin to top'}
-                      >
-                        {entry.isPinned ? '★ Pinned' : '☆ Pin'}
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.iconBtn}
-                        onClick={(e) => openEditModal(e, entry)}
-                        title="Edit"
-                      >
-                        ✎
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.iconBtn}
-                        onClick={(e) => handleDelete(e, entry)}
-                        title="Delete"
-                      >
-                        🗑
-                      </button>
+                        <GlassButtonGroupItem
+                          aria-label="Share with teammate"
+                          title="Share with teammate"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setShareTarget({ type: 'totp', totp: entry })
+                          }}
+                        >
+                          <ShareIcon />
+                        </GlassButtonGroupItem>
+                        <GlassButtonGroupItem
+                          aria-label={entry.isPinned ? 'Unpin' : 'Pin to top'}
+                          title={entry.isPinned ? 'Unpin' : 'Pin to top'}
+                          onClick={(e) => handleTogglePin(e, entry)}
+                        >
+                          <PinIcon filled={entry.isPinned} />
+                        </GlassButtonGroupItem>
+                        <GlassButtonGroupItem
+                          aria-label="Edit account"
+                          title="Edit"
+                          onClick={(e) => openEditModal(e, entry)}
+                        >
+                          <EditIcon />
+                        </GlassButtonGroupItem>
+                        <GlassButtonGroupSeparator />
+                        <GlassButtonGroupItem
+                          aria-label="Delete account"
+                          title="Delete"
+                          onClick={(e) => handleDelete(e, entry)}
+                        >
+                          <TrashIcon />
+                        </GlassButtonGroupItem>
+                      </GlassButtonGroup>
                     </div>
                   )}
                 </div>
@@ -1092,15 +1321,14 @@ export default function TwoFactorClient({
         </div>
       )}
 
-      {showAddModal && (
-        <ModalOverlay onClose={() => setShowAddModal(false)}>
-          <div
-            className="glass-card"
-            style={{ width: '100%', maxWidth: 440, padding: 'var(--space-5)', background: 'var(--surface-container)' }}
-          >
-            <h3 style={{ margin: '0 0 12px', fontSize: '1.1rem', fontWeight: 700 }}>
-              {editingEntry ? `Edit ${editingEntry.title || editingEntry.issuer}` : 'Add 2FA Account'}
-            </h3>
+      {/* Add / Edit 2FA Dialog */}
+      <GlassDialog open={showAddModal} onOpenChange={setShowAddModal}>
+        <GlassDialogContent>
+          <GlassDialogTitle>
+            {editingEntry ? `Edit ${editingEntry.title || editingEntry.issuer}` : 'Add 2FA Account'}
+          </GlassDialogTitle>
+
+          <div className="min-h-0 flex-1 overflow-y-auto flex flex-col gap-3 pr-0.5">
             <div
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
@@ -1108,82 +1336,71 @@ export default function TwoFactorClient({
                 const f = e.dataTransfer.files?.[0]
                 if (f) handleQrBlob(f)
               }}
-              style={{
-                border: '1px dashed rgba(129, 140, 248, 0.35)',
-                borderRadius: 12,
-                padding: '10px 12px',
-                marginBottom: 10,
-                background: 'rgba(129, 140, 248, 0.05)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                flexWrap: 'wrap',
-              }}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-indigo-400/35 bg-indigo-500/[0.05] px-3 py-2.5"
             >
-              <span style={{ fontSize: '0.78rem', color: 'var(--on-surface-variant)' }}>
+              <span className="text-xs text-[var(--on-surface-variant)]">
                 Drop QR image or press <kbd>Ctrl+V</kbd>
               </span>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  style={{ fontSize: '0.72rem', padding: '4px 8px', minHeight: 'auto' }}
-                  onClick={handlePasteFromClipboard}
-                >
+              <div className="flex items-center gap-2">
+                <GlassButton size="sm" material="clear" onClick={handlePasteFromClipboard}>
                   Paste QR
-                </button>
-                <label
-                  className="btn btn-ghost"
-                  style={{ fontSize: '0.72rem', padding: '4px 8px', minHeight: 'auto', cursor: 'pointer' }}
-                >
-                  Upload QR
-                  <input
-                    type="file"
-                    accept="image/*"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0]
-                      if (f) handleQrBlob(f)
-                      e.target.value = ''
-                    }}
-                  />
-                </label>
+                </GlassButton>
+                <GlassButton asChild size="sm" material="clear">
+                  <label className="cursor-pointer">
+                    Upload QR
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0]
+                        if (f) handleQrBlob(f)
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                </GlassButton>
               </div>
             </div>
-            <form onSubmit={handleSaveEntry} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <input
-                type="text"
-                className={styles.searchInput}
+
+            <form id="totp-entry-form" onSubmit={handleSaveEntry} className="flex flex-col gap-2.5">
+              <GlassInput
+                size="md"
+                material="clear"
+                className="w-full"
                 placeholder="Paste otpauth://totp/... URI (optional)"
                 value={uriInput}
                 onChange={(e) => handleUriPaste(e.target.value)}
               />
-              <input
-                type="text"
-                className={styles.searchInput}
+              <GlassInput
+                size="md"
+                material="clear"
+                className="w-full"
                 placeholder="Title (optional — defaults to Issuer)"
                 value={titleInput}
                 onChange={(e) => setTitleInput(e.target.value)}
               />
-              <input
-                type="text"
-                className={styles.searchInput}
+              <GlassInput
+                size="md"
+                material="clear"
+                className="w-full"
                 placeholder="Issuer (for icon/logo, e.g. GitHub, AWS)"
                 value={issuer}
                 onChange={(e) => setIssuer(e.target.value)}
                 required
               />
-              <input
-                type="text"
-                className={styles.searchInput}
+              <GlassInput
+                size="md"
+                material="clear"
+                className="w-full"
                 placeholder="Account / Email (optional)"
                 value={accountLabel}
                 onChange={(e) => setAccountLabel(e.target.value)}
               />
-              <input
-                type="text"
-                className={styles.searchInput}
+              <GlassInput
+                size="md"
+                material="clear"
+                className="w-full"
                 placeholder={
                   editingEntry
                     ? 'New Base32 Secret (leave blank to keep current)'
@@ -1193,47 +1410,100 @@ export default function TwoFactorClient({
                 onChange={(e) => setSecretInput(e.target.value)}
                 required={!editingEntry}
               />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <select
-                  className={styles.searchInput}
-                  style={{ colorScheme: 'dark' }}
+
+              <div className="grid grid-cols-2 gap-2">
+                <GlassSelect
+                  label="Project"
+                  className="w-full"
+                  options={categoryOptions}
                   value={entryCategory}
-                  onChange={(e) => {
-                    if (e.target.value === '__new__') {
-                      const name = window.prompt('New project name:')?.trim()
-                      if (name) handleCreateProject(name)
-                      return
+                  onValueChange={(val) => {
+                    if (val === '__new__') {
+                      setCreatingInlineProject(true)
+                    } else if (val) {
+                      setEntryCategory(val)
                     }
-                    setEntryCategory(e.target.value)
                   }}
-                >
-                  {(projectNames.length > 0 ? projectNames : ['General']).map((name) => (
-                    <option key={name} value={name}>{name}</option>
-                  ))}
-                  <option value="__new__">+ Create new project...</option>
-                </select>
-                <select
-                  className={styles.searchInput}
-                  style={{ colorScheme: 'dark' }}
-                  value={digits}
-                  onChange={(e) => setDigits(Number(e.target.value) as 6 | 8)}
-                >
-                  <option value={6}>6 digits</option>
-                  <option value={8}>8 digits</option>
-                </select>
+                />
+                <GlassSelect
+                  label="Digits"
+                  className="w-full"
+                  options={digitOptions}
+                  value={String(digits)}
+                  onValueChange={(val) => {
+                    if (val === '6' || val === '8') setDigits(Number(val) as 6 | 8)
+                  }}
+                />
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
-                <button type="button" className="btn btn-ghost" onClick={() => setShowAddModal(false)}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={busy}>
-                  {busy ? 'Encrypting...' : 'Encrypt & Save'}
-                </button>
-              </div>
+
+              {creatingInlineProject && (
+                <div className="flex items-center gap-2 pt-1">
+                  <GlassInput
+                    size="md"
+                    material="clear"
+                    className="flex-1"
+                    placeholder="New project name..."
+                    value={inlineProjectName}
+                    onChange={(e) => setInlineProjectName(e.target.value)}
+                    autoFocus
+                  />
+                  <GlassButton
+                    type="button"
+                    size="md"
+                    material="tinted"
+                    className="bg-indigo-600 !text-white"
+                    onClick={() => handleCreateProject(inlineProjectName)}
+                  >
+                    Create
+                  </GlassButton>
+                  <GlassButton
+                    type="button"
+                    size="md"
+                    material="clear"
+                    className="w-10 !px-0"
+                    aria-label="Cancel new project"
+                    icon={<CloseIcon />}
+                    onClick={() => {
+                      setCreatingInlineProject(false)
+                      setInlineProjectName('')
+                    }}
+                  />
+                </div>
+              )}
             </form>
           </div>
-        </ModalOverlay>
-      )}
+
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+            <GlassButton
+              type="submit"
+              form="totp-entry-form"
+              size="lg"
+              material="tinted"
+              className="bg-indigo-600 !text-white"
+              disabled={busy}
+            >
+              {busy ? 'Encrypting…' : 'Encrypt & Save'}
+            </GlassButton>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Alert Confirm Dialog */}
+      <GlassDialog alert controller={confirm.controller}>
+        <GlassDialogContent>
+          <GlassDialogTitle>{confirmPrompt?.title ?? 'Confirm Delete'}</GlassDialogTitle>
+          {confirmPrompt?.description && (
+            <GlassDialogDescription>{confirmPrompt.description}</GlassDialogDescription>
+          )}
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+            <GlassDialogClose variant="solid" value="confirm">
+              Delete
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
       {shareTarget && (
         <VaultShareModal

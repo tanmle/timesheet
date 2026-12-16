@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { GlassButton } from '@/components/liquid-glass'
 import { getPayrollPayslipData } from './actions'
 import { generatePayslipPdf } from '@/utils/generatePayslipPdf'
 
@@ -14,7 +15,23 @@ export default function DownloadPayslipButton({ runId }: { runId: string }) {
 
     try {
       const { run, entries } = await getPayrollPayslipData(runId)
-      const firstProfile = (entries[0] as any)?.profiles
+      type PayslipEntry = {
+        date: string
+        duration_minutes: number | null
+        task_description: string | null
+        projects: { name?: string | null } | null
+        profiles: {
+          full_name?: string | null
+          hourly_rate?: number | null
+          exchange_rate?: number | null
+          pricing_type?: string | null
+          fixed_salary?: number | null
+          bank_name?: string | null
+          bank_number?: string | null
+        } | null
+      }
+      const typedEntries = entries as unknown as PayslipEntry[]
+      const firstProfile = typedEntries[0]?.profiles
       const employeeName =
         firstProfile?.full_name || run.month_name.split(' - ')[0] || 'Employee'
 
@@ -35,10 +52,10 @@ export default function DownloadPayslipButton({ runId }: { runId: string }) {
         bankNumber: firstProfile?.bank_number,
         totalHours: Number(run.total_hours) || 0,
         totalAmountVND: Number(run.total_amount) || 0,
-        entries: entries.map((e: any) => ({
+        entries: typedEntries.map((e) => ({
           date: e.date,
           projectName: e.projects?.name || '-',
-          taskDescription: e.task_description,
+          taskDescription: e.task_description || '',
           hours: (e.duration_minutes || 0) / 60,
         })),
       })
@@ -55,15 +72,30 @@ export default function DownloadPayslipButton({ runId }: { runId: string }) {
   }
 
   return (
-    <button
-      type="button"
+    <GlassButton
+      size="md"
+      material="clear"
       onClick={handleDownload}
       disabled={loading}
-      title="Download Payslip PDF"
-      className="btn btn-ghost"
-      style={{ padding: '6px 10px', fontSize: '0.75rem' }}
+      aria-label="Download Payslip PDF"
+      iconPosition="start"
+      icon={
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+      }
     >
-      {loading ? '...' : 'Payslip'}
-    </button>
+      {loading ? 'Generating…' : 'Payslip'}
+    </GlassButton>
   )
 }

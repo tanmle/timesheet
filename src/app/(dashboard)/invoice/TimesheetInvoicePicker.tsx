@@ -2,7 +2,9 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
-import styles from './page.module.css'
+import { GlassButton } from '@/components/liquid-glass'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
+import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { getTimesheetSummaryForInvoice, type TimesheetInvoiceProject } from './actions'
 
 interface TimesheetInvoicePickerProps {
@@ -23,12 +25,19 @@ function defaultRange() {
   return { start: `${y}-${m}-01`, end: `${y}-${m}-${lastDay}` }
 }
 
+const ALL_MEMBERS_VALUE = '__all__'
+
 export default function TimesheetInvoicePicker({ members, onLoaded }: TimesheetInvoicePickerProps) {
   const initial = defaultRange()
   const [startDate, setStartDate] = useState(initial.start)
   const [endDate, setEndDate] = useState(initial.end)
   const [userId, setUserId] = useState('')
   const [loading, setLoading] = useState(false)
+
+  const memberOptions = [
+    { value: ALL_MEMBERS_VALUE, label: 'All Team Members' },
+    ...members.map((m) => ({ value: m.id, label: m.full_name })),
+  ]
 
   const handleLoad = async () => {
     setLoading(true)
@@ -55,63 +64,61 @@ export default function TimesheetInvoicePicker({ members, onLoaded }: TimesheetI
   }
 
   return (
-    <div className={`glass-card ${styles.parsedCard}`} style={{ marginTop: 'var(--space-4)' }}>
-      <div className={styles.parsedHeader}>
-        <div>
-          <h3 className={styles.parsedTitle}>Or Generate Directly from Timesheet</h3>
-          <p className="text-muted" style={{ fontSize: '0.8rem', marginTop: 4 }}>
-            Pull logged hours straight from your database — no Excel export needed.
-          </p>
-        </div>
+    <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+      <div className="mb-4">
+        <h3 className="text-base font-bold text-slate-100">Or Generate Directly from Timesheet</h3>
+        <p className="mt-1 text-xs text-slate-400">
+          Pull logged hours straight from your database — no Excel export needed.
+        </p>
       </div>
-      <div className={styles.formGrid} style={{ alignItems: 'end' }}>
-        <div className={styles.formGroup}>
-          <label className={styles.formLabel}>From</label>
-          <input
+
+      {/* 48px row: GlassSelect is always 48px, so inputs and button use size="lg" */}
+      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr_auto]">
+        <label className="flex flex-col gap-2">
+          <span className="text-sm font-medium text-neutral-900 dark:text-white">From</span>
+          <GlassInput
+            size="lg"
             type="date"
-            className={styles.formInput}
-            style={{ colorScheme: 'dark' }}
+            clearable={false}
+            material="clear"
+            className="w-full"
+            inputClassName="[color-scheme:dark]"
             value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
+            onValueChange={setStartDate}
           />
-        </div>
-        <div className={styles.formGroup}>
-          <label className={styles.formLabel}>To</label>
-          <input
+        </label>
+
+        <label className="flex flex-col gap-2">
+          <span className="text-sm font-medium text-neutral-900 dark:text-white">To</span>
+          <GlassInput
+            size="lg"
             type="date"
-            className={styles.formInput}
-            style={{ colorScheme: 'dark' }}
+            clearable={false}
+            material="clear"
+            className="w-full"
+            inputClassName="[color-scheme:dark]"
             value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
+            onValueChange={setEndDate}
           />
-        </div>
-        <div className={styles.formGroup}>
-          <label className={styles.formLabel}>Team Member</label>
-          <select
-            className={styles.formInput}
-            style={{ colorScheme: 'dark' }}
-            value={userId}
-            onChange={(e) => setUserId(e.target.value)}
-          >
-            <option value="" style={{ background: '#0f172a', color: '#f1f5f9' }}>All Team Members</option>
-            {members.map((m) => (
-              <option key={m.id} value={m.id} style={{ background: '#0f172a', color: '#f1f5f9' }}>
-                {m.full_name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className={styles.formGroup}>
-          <button
-            type="button"
-            className="btn btn-primary"
-            style={{ height: '42px', width: '100%' }}
-            onClick={handleLoad}
-            disabled={loading}
-          >
-            {loading ? 'Loading...' : 'Load from Timesheet'}
-          </button>
-        </div>
+        </label>
+
+        <GlassSelect
+          label="Team Member"
+          className="w-full"
+          value={userId || ALL_MEMBERS_VALUE}
+          onValueChange={(val) => setUserId(!val || val === ALL_MEMBERS_VALUE ? '' : val)}
+          options={memberOptions}
+        />
+
+        <GlassButton
+          size="lg"
+          material="tinted"
+          className="w-full bg-indigo-500 text-white lg:w-auto"
+          onClick={handleLoad}
+          disabled={loading}
+        >
+          {loading ? 'Loading...' : 'Load from Timesheet'}
+        </GlassButton>
       </div>
     </div>
   )

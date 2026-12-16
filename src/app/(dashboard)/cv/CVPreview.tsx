@@ -1,6 +1,8 @@
 'use client'
 
 import React, { useEffect, useRef, useState } from 'react'
+import { GlassTabs } from '@/components/liquid-glass'
+import { Switch } from '@/components/liquid-glass/controls/Switch'
 import styles from './CVPreview.module.css'
 import { CVData } from './types'
 
@@ -129,38 +131,33 @@ export default function CVPreview({
   return (
     <div className={styles.previewOuter}>
       {showToolbar && (
-        <div className={`${styles.previewToolbar} no-print`}>
-          <div className={styles.toolbarGroup}>
-            <span>Est. {estimatedPages} A4 {estimatedPages === 1 ? 'page' : 'pages'}</span>
-            <button
-              type="button"
-              className={`${styles.zoomBtn} ${showPageGuides ? styles.zoomBtnActive : ''}`}
-              onClick={() => setShowPageGuides((v) => !v)}
-              title="Toggle A4 page break guides"
-            >
-              Page Guides
-            </button>
+        <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="text-xs font-medium text-white/70">
+              Est. {estimatedPages} A4 {estimatedPages === 1 ? 'page' : 'pages'}
+            </span>
+            <Switch
+              size="sm"
+              checked={showPageGuides}
+              onChange={setShowPageGuides}
+              label="Page Guides"
+            />
           </div>
-          <div className={styles.toolbarGroup}>
-            <span>Zoom:</span>
-            <button
-              type="button"
-              className={`${styles.zoomBtn} ${zoomMode === 'fit' ? styles.zoomBtnActive : ''}`}
-              onClick={() => setZoomMode('fit')}
-            >
-              Fit ({Math.round(fitScale * 100)}%)
-            </button>
-            {([0.75, 0.85, 1] as const).map((z) => (
-              <button
-                key={z}
-                type="button"
-                className={`${styles.zoomBtn} ${zoomMode === z ? styles.zoomBtnActive : ''}`}
-                onClick={() => setZoomMode(z)}
-              >
-                {Math.round(z * 100)}%
-              </button>
-            ))}
-          </div>
+
+          <GlassTabs<'fit' | '0.75' | '0.85' | '1'>
+            aria-label="Preview zoom"
+            size="sm"
+            value={String(zoomMode) as 'fit' | '0.75' | '0.85' | '1'}
+            onValueChange={(v) =>
+              setZoomMode(v === 'fit' ? 'fit' : (Number(v) as 0.75 | 0.85 | 1))
+            }
+            options={[
+              { value: 'fit', label: `Fit (${Math.round(fitScale * 100)}%)` },
+              { value: '0.75', label: '75%' },
+              { value: '0.85', label: '85%' },
+              { value: '1', label: '100%' },
+            ]}
+          />
         </div>
       )}
 

@@ -1,18 +1,64 @@
-import { createClient } from '@/utils/supabase/server'
-import { createAdminClient } from '@/utils/supabase/admin'
-import { getAuthUser } from '@/utils/getAuthUser'
-import styles from './page.module.css'
-import { seedDemoData, signOut } from './actions'
-import DeleteEntryButton from './components/DeleteEntryButton'
-import { redirect } from 'next/navigation'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+} from '@/components/liquid-glass'
+import { getAuthUser } from '@/utils/getAuthUser'
+import { createAdminClient } from '@/utils/supabase/admin'
+import { createClient } from '@/utils/supabase/server'
+import { seedDemoData } from './actions'
+import DeleteEntryButton from './components/DeleteEntryButton'
 
-function StatusBadge({ status }: { status: 'completed' | 'in-progress' }) {
+function StatusPill({ status }: { status: 'completed' | 'in-progress' }) {
   const isCompleted = status === 'completed'
   return (
-    <span className={`badge ${isCompleted ? 'badge-success' : 'badge-info'}`}>
+    <span
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ${
+        isCompleted
+          ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+          : 'border-indigo-400/30 bg-indigo-500/15 text-indigo-300'
+      }`}
+    >
       {isCompleted ? 'Paid' : 'Unpaid'}
     </span>
+  )
+}
+
+function ArrowRightIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 12h14M12 5l7 7-7 7" />
+    </svg>
+  )
+}
+
+function ClockIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="10" />
+      <polyline points="12 6 12 12 16 14" />
+    </svg>
   )
 }
 
@@ -22,6 +68,14 @@ function formatDuration(minutes: number) {
   if (hrs > 0 && mins === 0) return `${hrs}h`
   if (hrs === 0) return `${mins}m`
   return `${hrs}h ${mins}m`
+}
+
+interface RecentEntryRelation {
+  name?: string | null
+}
+
+interface RecentProfileRelation {
+  full_name?: string | null
 }
 
 export default async function DashboardPage() {
@@ -34,7 +88,6 @@ export default async function DashboardPage() {
 
   const supabase = await createClient()
 
-  // Parallelize all data fetches since we already have user profile
   const projectsPromise = supabase
     .from('projects')
     .select('*')
@@ -55,12 +108,17 @@ export default async function DashboardPage() {
   }
 
   const now = new Date()
-  const startOfThisMonthStr = formatYMD(new Date(now.getFullYear(), now.getMonth(), 1))
-  const startOfLastMonthStr = formatYMD(new Date(now.getFullYear(), now.getMonth() - 1, 1))
-  const endOfLastMonthStr = formatYMD(new Date(now.getFullYear(), now.getMonth(), 0))
+  const startOfThisMonthStr = formatYMD(
+    new Date(now.getFullYear(), now.getMonth(), 1)
+  )
+  const startOfLastMonthStr = formatYMD(
+    new Date(now.getFullYear(), now.getMonth() - 1, 1)
+  )
+  const endOfLastMonthStr = formatYMD(
+    new Date(now.getFullYear(), now.getMonth(), 0)
+  )
   const todayStr = formatYMD(now)
 
-  // Aggregate dashboard stats in Postgres (single-row RPC instead of fetching all rows)
   const dashboardHoursRpcPromise = supabase.rpc('get_dashboard_hours_summary', {
     p_today: todayStr,
     p_this_month_start: startOfThisMonthStr,
@@ -68,7 +126,6 @@ export default async function DashboardPage() {
     p_last_month_end: endOfLastMonthStr,
   })
 
-  // Fetch aggregated project hours via Postgres RPC (avoids loading every time_entry row)
   const projectHoursRpcPromise = supabase.rpc('get_project_hours_summary')
 
   const admin = createAdminClient()
@@ -147,7 +204,9 @@ export default async function DashboardPage() {
   let hoursThisMonth = 0
   let hoursLastMonth = 0
 
-  const summaryRow = Array.isArray(dashboardHoursRpcRes.data) ? dashboardHoursRpcRes.data[0] : dashboardHoursRpcRes.data
+  const summaryRow = Array.isArray(dashboardHoursRpcRes.data)
+    ? dashboardHoursRpcRes.data[0]
+    : dashboardHoursRpcRes.data
   if (!dashboardHoursRpcRes.error && summaryRow) {
     hoursToday = Number(summaryRow.hours_today) || 0
     hoursThisMonth = Number(summaryRow.hours_this_month) || 0
@@ -162,14 +221,18 @@ export default async function DashboardPage() {
       const h = e.duration_minutes / 60
       if (e.date === todayStr) hoursToday += h
       if (e.date >= startOfThisMonthStr) hoursThisMonth += h
-      if (e.date >= startOfLastMonthStr && e.date <= endOfLastMonthStr) hoursLastMonth += h
+      if (e.date >= startOfLastMonthStr && e.date <= endOfLastMonthStr) {
+        hoursLastMonth += h
+      }
     }
   }
 
-  // Aggregate all-time hours per project (fallback to direct query only if RPC is not yet deployed)
   const projectHours: Record<string, number> = {}
   if (!projectHoursRpcRes.error && Array.isArray(projectHoursRpcRes.data)) {
-    for (const row of projectHoursRpcRes.data as { project_id: string; total_hours: number }[]) {
+    for (const row of projectHoursRpcRes.data as {
+      project_id: string
+      total_hours: number
+    }[]) {
       projectHours[row.project_id] = Number(row.total_hours) || 0
     }
   } else {
@@ -178,147 +241,239 @@ export default async function DashboardPage() {
       .select('project_id, duration_minutes')
 
     for (const e of allProjectEntries || []) {
-      projectHours[e.project_id] = (projectHours[e.project_id] || 0) + e.duration_minutes / 60
+      projectHours[e.project_id] =
+        (projectHours[e.project_id] || 0) + e.duration_minutes / 60
     }
   }
 
-  // Dynamic stats calculation
   const QUICK_STATS = [
-    { label: 'Hours Today', value: hoursToday.toFixed(1), unit: 'hrs', trend: '' },
-    { label: 'This Month', value: hoursThisMonth.toFixed(1), unit: 'hrs', trend: '' },
-    { label: 'Last Month', value: hoursLastMonth.toFixed(1), unit: 'hrs', trend: '' },
+    { label: 'Hours Today', value: hoursToday.toFixed(1), unit: 'hrs' },
+    { label: 'This Month', value: hoursThisMonth.toFixed(1), unit: 'hrs' },
+    { label: 'Last Month', value: hoursLastMonth.toFixed(1), unit: 'hrs' },
   ]
 
-  const projectColors = ['var(--primary)', 'var(--secondary)', 'var(--tertiary)']
+  const projectColors = [
+    'bg-indigo-400',
+    'bg-violet-400',
+    'bg-emerald-400',
+  ]
+
+  const netMonth = monthInflow - monthOutflow
 
   return (
-    <div className="container">
+    <div className="flex flex-col gap-6 pb-24">
       {(!projects || projects.length === 0) && (
-        <div className="glass-card animate-fade-in-up delay-1" style={{ marginBottom: 'var(--space-6)', padding: 'var(--space-6)', textAlign: 'center' }}>
-          <p style={{ marginBottom: 'var(--space-4)', color: 'var(--on-surface-variant)' }}>
-            Your dashboard is empty. Let's add some sample data to see how everything looks!
+        <div className="flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-center">
+          <p className="text-sm text-slate-300">
+            Your dashboard is empty. Let&apos;s add some sample data to see how
+            everything looks!
           </p>
           <form action={seedDemoData}>
-            <button className="btn btn-primary">Seed Demo Data</button>
+            <GlassButton
+              type="submit"
+              size="md"
+              material="tinted"
+              className="bg-indigo-600 text-white"
+            >
+              Seed Demo Data
+            </GlassButton>
           </form>
         </div>
       )}
 
       {/* Quick Stats */}
-      <section className={`${styles.statsGrid} animate-fade-in-up delay-1`} aria-label="Quick statistics">
+      <section
+        className="grid grid-cols-3 gap-3"
+        aria-label="Quick statistics"
+      >
         {QUICK_STATS.map((stat) => (
-          <div key={stat.label} className={`glass-card ${styles.statCard}`}>
-            <p className="stat-label">{stat.label}</p>
-            <p className="stat-value accent">{stat.value}</p>
-            <p className={styles.statUnit}>{stat.unit}</p>
+          <div
+            key={stat.label}
+            className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-4 text-center"
+          >
+            <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+              {stat.label}
+            </span>
+            <span className="text-2xl font-bold tabular-nums text-indigo-300 sm:text-3xl">
+              {stat.value}
+            </span>
+            <span className="text-[10px] font-semibold tracking-widest text-slate-500 uppercase">
+              {stat.unit}
+            </span>
           </div>
         ))}
       </section>
 
       {/* Financial Pulse & Action Required */}
-      <section className="animate-fade-in-up delay-2" aria-label="Financial pulse" style={{ marginBottom: 'var(--space-6)' }}>
-        <div className={styles.sectionHeader}>
-          <h3>Financial Pulse</h3>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <Link href="/transactions" className="btn btn-ghost">Bank</Link>
-            <Link href="/bills" className="btn btn-ghost">Bills</Link>
-          </div>
+      <section className="flex flex-col gap-3" aria-label="Financial pulse">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-bold tracking-tight text-slate-100">
+            Financial Pulse
+          </h2>
+          <GlassButtonGroup
+            size="sm"
+            material="clear"
+            aria-label="Finance shortcuts"
+          >
+            <GlassButtonGroupItem asChild>
+              <Link href="/transactions">Bank</Link>
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem asChild>
+              <Link href="/bills">Bills</Link>
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem asChild>
+              <Link href="/invoice">Invoice</Link>
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
         </div>
-        <div className={styles.financeGrid} style={{ marginBottom: 'var(--space-4)' }}>
-          <Link href="/transactions" className={`glass-card ${styles.statCard}`} style={{ textDecoration: 'none' }}>
-            <p className="stat-label">VCB Balance</p>
-            <p className="stat-value" style={{ fontSize: 'clamp(1.05rem, 4vw, 1.35rem)', color: 'var(--on-surface)' }}>
-              {latestVcbBalance !== null ? formatVndCompact(latestVcbBalance) : '—'}
-            </p>
-            <p className={styles.statUnit}>{latestBalanceRes.data?.account_number || 'Vietcombank'}</p>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Link
+            href="/transactions"
+            className="col-span-2 flex flex-col items-center justify-center gap-1 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-4 text-center transition-colors hover:border-white/20 hover:bg-white/[0.05] sm:col-span-1"
+          >
+            <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+              VCB Balance
+            </span>
+            <span className="text-lg font-bold tabular-nums text-slate-100 sm:text-xl">
+              {latestVcbBalance !== null
+                ? formatVndCompact(latestVcbBalance)
+                : '—'}
+            </span>
+            <span className="text-[11px] text-slate-400">
+              {latestBalanceRes.data?.account_number || 'Vietcombank'}
+            </span>
           </Link>
-          <Link href="/transactions" className={`glass-card ${styles.statCard}`} style={{ textDecoration: 'none' }}>
-            <p className="stat-label">Month Inflow</p>
-            <p className="stat-value" style={{ fontSize: 'clamp(0.95rem, 3.8vw, 1.35rem)', color: 'var(--tertiary)' }}>
+
+          <Link
+            href="/transactions"
+            className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-4 text-center transition-colors hover:border-white/20 hover:bg-white/[0.05]"
+          >
+            <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+              Month Inflow
+            </span>
+            <span className="text-base font-bold tabular-nums text-emerald-400 sm:text-xl">
               +{formatVndCompact(monthInflow)}
-            </p>
-            <p className={styles.statUnit}>Net {monthInflow - monthOutflow >= 0 ? '+' : '-'}{formatVndCompact(Math.abs(monthInflow - monthOutflow))}</p>
+            </span>
+            <span className="text-[11px] tabular-nums text-slate-400">
+              Net {netMonth >= 0 ? '+' : '-'}
+              {formatVndCompact(Math.abs(netMonth))}
+            </span>
           </Link>
-          <Link href="/transactions" className={`glass-card ${styles.statCard}`} style={{ textDecoration: 'none' }}>
-            <p className="stat-label">Month Outflow</p>
-            <p className="stat-value" style={{ fontSize: 'clamp(0.95rem, 3.8vw, 1.35rem)', color: 'var(--error)' }}>
+
+          <Link
+            href="/transactions"
+            className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-4 text-center transition-colors hover:border-white/20 hover:bg-white/[0.05]"
+          >
+            <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+              Month Outflow
+            </span>
+            <span className="text-base font-bold tabular-nums text-rose-400 sm:text-xl">
               -{formatVndCompact(monthOutflow)}
-            </p>
-            <p className={styles.statUnit}>This month</p>
+            </span>
+            <span className="text-[11px] text-slate-400">This month</span>
           </Link>
         </div>
 
-        {(unpaidBillsCount > 0 || uncategorizedTxCount > 0 || unpaidInvoicesCount > 0) && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+        {(unpaidBillsCount > 0 ||
+          uncategorizedTxCount > 0 ||
+          unpaidInvoicesCount > 0) && (
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
             {unpaidBillsCount > 0 && (
-              <Link
-                href="/bills"
-                className="badge"
-                style={{
-                  textDecoration: 'none',
-                  padding: '6px 12px',
-                  background: overdueBillsCount > 0 ? 'rgba(248, 113, 113, 0.16)' : 'rgba(251, 191, 36, 0.15)',
-                  color: overdueBillsCount > 0 ? 'var(--error)' : 'var(--warning)',
-                }}
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className={
+                  overdueBillsCount > 0
+                    ? 'bg-rose-600 !text-white'
+                    : 'bg-amber-500 !text-slate-950'
+                }
+                asChild
               >
-                {unpaidBillsCount} Unpaid Bill{unpaidBillsCount > 1 ? 's' : ''} ({formatVndCompact(unpaidBillsTotal)})
-                {overdueBillsCount > 0 ? ` · ${overdueBillsCount} Overdue` : ''}
-              </Link>
+                <Link href="/bills">
+                  {unpaidBillsCount} Unpaid Bill{unpaidBillsCount > 1 ? 's' : ''}{' '}
+                  ({formatVndCompact(unpaidBillsTotal)})
+                  {overdueBillsCount > 0
+                    ? ` · ${overdueBillsCount} Overdue`
+                    : ''}
+                </Link>
+              </GlassButton>
             )}
+
             {uncategorizedTxCount > 0 && (
-              <Link
-                href="/transactions"
-                className="badge"
-                style={{
-                  textDecoration: 'none',
-                  padding: '6px 12px',
-                  background: 'rgba(129, 140, 248, 0.16)',
-                  color: '#c7d2fe',
-                }}
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className="bg-indigo-600 !text-white"
+                asChild
               >
-                {uncategorizedTxCount} Uncategorized Tx
-              </Link>
+                <Link href="/transactions">
+                  {uncategorizedTxCount} Uncategorized Tx
+                </Link>
+              </GlassButton>
             )}
+
             {unpaidInvoicesCount > 0 && (
-              <Link
-                href="/invoice"
-                className="badge"
-                style={{
-                  textDecoration: 'none',
-                  padding: '6px 12px',
-                  background: 'rgba(34, 197, 94, 0.14)',
-                  color: 'var(--tertiary)',
-                }}
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className="bg-emerald-600 !text-white"
+                asChild
               >
-                {unpaidInvoicesCount} Unpaid Invoice{unpaidInvoicesCount > 1 ? 's' : ''}
-              </Link>
+                <Link href="/invoice">
+                  {unpaidInvoicesCount} Unpaid Invoice
+                  {unpaidInvoicesCount > 1 ? 's' : ''}
+                </Link>
+              </GlassButton>
             )}
           </div>
         )}
       </section>
 
       {/* Active Projects */}
-      <section className={`animate-fade-in-up delay-3`} aria-label="projects">
-        <div className={styles.sectionHeader}>
-          <h3>Projects</h3>
-          <Link href="/projects" className="btn btn-ghost" id="view-all-projects">View All</Link>
+      <section className="flex flex-col gap-3" aria-label="Projects">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-bold tracking-tight text-slate-100">
+            Projects
+          </h2>
+          <GlassButton
+            size="sm"
+            material="clear"
+            icon={<ArrowRightIcon />}
+            iconPosition="end"
+            asChild
+          >
+            <Link href="/projects" id="view-all-projects">
+              View All
+            </Link>
+          </GlassButton>
         </div>
-        <div className={styles.projectsList}>
-          {projects?.map((project, index) => {
+
+        <div className="flex flex-col gap-2.5">
+          {projects.map((project, index) => {
             const userHours = projectHours[project.id] || 0
-            const color = projectColors[index % projectColors.length]
+            const dotClass = projectColors[index % projectColors.length]
             return (
-              <div key={project.id} className={`glass-card ${styles.projectCard}`}>
-                <div className={styles.projectInfo}>
-                  <div className={styles.projectDot} style={{ background: color }} />
-                  <div style={{ flex: 1 }}>
-                    <span className={styles.projectName} style={{ display: 'block' }}>{project.name}</span>
-                    <span style={{ fontSize: '0.85rem', color: 'var(--outline)' }}>{profile?.role === 'admin' ? 'Total logged' : 'Total logged by you'}</span>
+              <div
+                key={project.id}
+                className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3.5"
+              >
+                <span className={`size-2.5 shrink-0 rounded-full ${dotClass}`} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold text-slate-100">
+                    {project.name}
                   </div>
-                  <span className={styles.projectPercent} style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--on-surface)' }}>
-                    {userHours.toFixed(1)}h
-                  </span>
+                  <div className="text-xs text-slate-400">
+                    {profile.role === 'admin'
+                      ? 'Total logged'
+                      : 'Total logged by you'}
+                  </div>
                 </div>
+                <span className="text-lg font-bold tabular-nums text-slate-100">
+                  {userHours.toFixed(1)}h
+                </span>
               </div>
             )
           })}
@@ -326,45 +481,69 @@ export default async function DashboardPage() {
       </section>
 
       {/* Recent Entries */}
-      <section className={`animate-fade-in-up delay-4`} aria-label="Recent time entries">
-        <div className={styles.sectionHeader}>
-          <h3>Recent Entries</h3>
-          <Link href="/reports" className="btn btn-ghost" id="view-all-entries">View All</Link>
+      <section className="flex flex-col gap-3" aria-label="Recent time entries">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-bold tracking-tight text-slate-100">
+            Recent Entries
+          </h2>
+          <GlassButton
+            size="sm"
+            material="clear"
+            icon={<ArrowRightIcon />}
+            iconPosition="end"
+            asChild
+          >
+            <Link href="/reports" id="view-all-entries">
+              View All
+            </Link>
+          </GlassButton>
         </div>
-        <div className={styles.entriesList}>
-          {recentEntries?.map((entry) => (
-            <div key={entry.id} className={`glass-card ${styles.entryCard}`}>
-              <div className={styles.entryTop}>
-                <div>
-                  <p className={styles.entryProject}>{(entry.projects as any)?.name || 'Unknown Project'}</p>
-                  <p className={styles.entryTask}>
-                    {profile?.role === 'admin' && (entry.profiles as any)?.full_name
-                      ? <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{(entry.profiles as any).full_name.split(' ')[0]}: </span>
-                      : null
-                    }
-                    {entry.task_description}
-                  </p>
+
+        <div className="flex flex-col gap-2.5">
+          {recentEntries.map((entry) => {
+            const projectRel = entry.projects as RecentEntryRelation | null
+            const profileRel = entry.profiles as RecentProfileRelation | null
+            const [y, m, d] = entry.date.split('-').map(Number)
+            return (
+              <div
+                key={entry.id}
+                className="flex flex-col gap-2.5 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3.5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-slate-100">
+                      {projectRel?.name || 'Unknown Project'}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      {profile.role === 'admin' && profileRel?.full_name ? (
+                        <span className="font-semibold text-indigo-300">
+                          {profileRel.full_name.split(' ')[0]}:{' '}
+                        </span>
+                      ) : null}
+                      {entry.task_description}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <StatusPill
+                      status={entry.is_paid ? 'completed' : 'in-progress'}
+                    />
+                    {!entry.is_paid && <DeleteEntryButton entryId={entry.id} />}
+                  </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <StatusBadge status={entry.is_paid ? 'completed' : 'in-progress'} />
-                  {!entry.is_paid && <DeleteEntryButton entryId={entry.id} />}
+
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 text-slate-400">
+                    <ClockIcon />
+                    {new Date(y, m - 1, d).toLocaleDateString()}
+                  </span>
+                  <span className="text-sm font-bold tabular-nums text-indigo-300">
+                    {formatDuration(entry.duration_minutes)}
+                  </span>
                 </div>
               </div>
-              <div className={styles.entryBottom}>
-                <span className={styles.entryTime}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" />
-                    <polyline points="12 6 12 12 16 14" />
-                  </svg>
-                  {(() => {
-                    const [y, m, d] = entry.date.split('-').map(Number)
-                    return new Date(y, m - 1, d).toLocaleDateString()
-                  })()}
-                </span>
-                <span className={styles.entryHours}>{formatDuration(entry.duration_minutes)}</span>
-              </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       </section>
     </div>

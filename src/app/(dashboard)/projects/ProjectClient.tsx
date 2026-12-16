@@ -1,58 +1,161 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import styles from './page.module.css'
-import { createProject, updateProject, deleteProject, toggleProjectStatus } from './actions'
-import ModalOverlay from '@/components/ModalOverlay'
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassTabs,
+} from '@/components/liquid-glass'
+import {
+  createConfirm,
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
+import {
+  GlassDropdownMenu,
+  GlassDropdownMenuContent,
+  GlassDropdownMenuItem,
+  GlassDropdownMenuTrigger,
+} from '@/components/liquid-glass/glass-dropdown-menu'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
+import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import {
+  createProject,
+  deleteProject,
+  toggleProjectStatus,
+  updateProject,
+} from './actions'
 
-type Project = { 
-  id: string, 
-  name: string, 
-  description: string, 
-  pricing_type: string,
-  rate: number, 
-  fixed_price: number,
-  exchange_rate: number,
-  status: string, 
-  actualHours: number,
-  totalRevenue: number,
-  totalPaid: number,
+type Project = {
+  id: string
+  name: string
+  description: string
+  pricing_type: string
+  rate: number
+  fixed_price: number
+  exchange_rate: number
+  status: string
+  actualHours: number
+  totalRevenue: number
+  totalPaid: number
   totalProfit: number
 }
 
 type GlobalStats = {
-  totalRevenue: number,
-  totalPaid: number,
-  totalProfit: number,
+  totalRevenue: number
+  totalPaid: number
+  totalProfit: number
   totalHours: number
 }
 
-export default function ProjectClient({ projects, globalStats }: { projects: Project[], globalStats: GlobalStats }) {
+type StatusFilter = 'all' | 'active' | 'completed'
+
+function PlusIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  )
+}
+
+function SearchIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="8" />
+      <path d="m21 21-4.3-4.3" />
+    </svg>
+  )
+}
+
+function MoreHorizontalIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+      <circle cx="5" cy="12" r="1" />
+    </svg>
+  )
+}
+
+function formatVnd(amount: number): string {
+  return `₫${Math.round(amount).toLocaleString('vi-VN')}`
+}
+
+export default function ProjectClient({
+  projects,
+  globalStats,
+}: {
+  projects: Project[]
+  globalStats: GlobalStats
+}) {
   const [modalMode, setModalMode] = useState<'add' | 'edit' | null>(null)
   const [activeProject, setActiveProject] = useState<Project | null>(null)
   const [pricingType, setPricingType] = useState<'hourly' | 'fixed'>('hourly')
+  const [statusValue, setStatusValue] = useState<'active' | 'completed'>('active')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
+  const [confirmDelete] = useState(createConfirm)
+  const [pendingDeleteProject, setPendingDeleteProject] = useState<Project | null>(null)
 
-  const activeProjects = projects.filter(p => p.status === 'active')
-  const completedProjects = projects.filter(p => p.status === 'completed')
+  const activeProjects = useMemo(
+    () => projects.filter((p) => p.status === 'active'),
+    [projects]
+  )
+  const completedProjects = useMemo(
+    () => projects.filter((p) => p.status === 'completed'),
+    [projects]
+  )
 
-  const closeForm = () => {
-    setModalMode(null)
+  const filteredProjects = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return projects.filter((p) => {
+      if (statusFilter !== 'all' && p.status !== statusFilter) return false
+      if (!q) return true
+      return (
+        p.name.toLowerCase().includes(q) ||
+        (p.description || '').toLowerCase().includes(q)
+      )
+    })
+  }, [projects, statusFilter, searchQuery])
+
+  const openAdd = () => {
     setActiveProject(null)
     setPricingType('hourly')
+    setStatusValue('active')
+    setModalMode('add')
   }
 
   const openEdit = (project: Project) => {
     setActiveProject(project)
     setPricingType((project.pricing_type as 'hourly' | 'fixed') || 'hourly')
+    setStatusValue(project.status === 'completed' ? 'completed' : 'active')
     setModalMode('edit')
+  }
+
+  const closeForm = () => {
+    setModalMode(null)
+    setActiveProject(null)
+    setPricingType('hourly')
+    setStatusValue('active')
   }
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (isSaving) return
     const formData = new FormData(e.currentTarget)
-    const toastId = toast.loading(modalMode === 'add' ? 'Creating project...' : 'Updating project...')
-    
+    const toastId = toast.loading(
+      modalMode === 'add' ? 'Creating project...' : 'Updating project...'
+    )
+    setIsSaving(true)
+
     try {
       if (modalMode === 'add') {
         await createProject(formData)
@@ -62,239 +165,549 @@ export default function ProjectClient({ projects, globalStats }: { projects: Pro
         toast.success('Project updated successfully', { id: toastId })
       }
       closeForm()
-    } catch (error) {
+    } catch {
       toast.error('Failed to save project', { id: toastId })
+    } finally {
+      setIsSaving(false)
     }
   }
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', paddingBottom: '100px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-6)' }} className="animate-fade-in-up">
-        <div>
-          <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>Projects</h2>
-          <p className="text-muted" style={{ fontSize: '0.875rem', margin: '2px 0 0 0' }}>Track progress and profitability across client work.</p>
-        </div>
-        <button onClick={() => setModalMode('add')} className="btn btn-primary" style={{ display: 'flex', gap: '8px', minHeight: '40px', padding: '0 16px' }}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-          New Project
-        </button>
-      </div>
+  const handleDeleteProject = async (project: Project) => {
+    setPendingDeleteProject(project)
+    const confirmed = await confirmDelete()
+    setPendingDeleteProject(null)
+    if (!confirmed) return
 
-      {/* Stats Row */}
-      <div className={`${styles.statsRow} animate-fade-in-up delay-1`} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 'var(--space-4)' }}>
-        <div className="glass-card" style={{ padding: 'var(--space-4)', borderRadius: '16px' }}>
-          <p className="text-muted" style={{ fontSize: '0.85rem', fontWeight: 600, marginBottom: '4px' }}>Active Projects</p>
-          <p style={{ fontSize: '1.75rem', fontWeight: 800, color: '#3B82F6', margin: 0 }}>{activeProjects.length}</p>
-        </div>
-        <div className="glass-card" style={{ padding: 'var(--space-4)', borderRadius: '16px' }}>
-          <p className="text-muted" style={{ fontSize: '0.85rem', fontWeight: 600, marginBottom: '4px' }}>Total Revenue</p>
-          <p style={{ fontSize: '1.75rem', fontWeight: 800, color: '#10B981', margin: 0 }}>
-             ₫{(globalStats?.totalRevenue || 0).toLocaleString('vi-VN', { maximumFractionDigits: 0 })}
-          </p>
-        </div>
-        <div className="glass-card" style={{ padding: 'var(--space-4)', borderRadius: '16px' }}>
-          <p className="text-muted" style={{ fontSize: '0.85rem', fontWeight: 600, marginBottom: '4px' }}>Total Paid</p>
-          <p style={{ fontSize: '1.75rem', fontWeight: 800, color: '#F59E0B', margin: 0 }}>
-             ₫{(globalStats?.totalPaid || 0).toLocaleString('vi-VN', { maximumFractionDigits: 0 })}
-          </p>
-        </div>
-        <div className="glass-card" style={{ padding: 'var(--space-4)', borderRadius: '16px' }}>
-          <p className="text-muted" style={{ fontSize: '0.85rem', fontWeight: 600, marginBottom: '4px' }}>Net Profit</p>
-          <p style={{ fontSize: '1.75rem', fontWeight: 800, color: '#8B5CF6', margin: 0 }}>
-             ₫{(globalStats?.totalProfit || 0).toLocaleString('vi-VN', { maximumFractionDigits: 0 })}
-          </p>
-        </div>
-      </div>
-
-      <div className={`${styles.projectsGrid} animate-fade-in-up delay-2`}>
-        {projects.length === 0 ? (
-          <div className="glass-card" style={{ padding: 'var(--space-8)', textAlign: 'center', gridColumn: '1 / -1' }}>
-            <p className="text-muted" style={{ marginBottom: 'var(--space-4)' }}>No projects created yet.</p>
-            <button onClick={() => setModalMode('add')} className="btn btn-primary">Create First Project</button>
-          </div>
-        ) : (
-          projects.map((project) => (
-            <ProjectCard key={project.id} project={project} onEdit={openEdit} />
-          ))
-        )}
-      </div>
-
-      {/* Editor Modal */}
-      {modalMode && (
-        <ModalOverlay onClose={closeForm}>
-          <div style={{
-            background: '#0F172A',
-            width: '100%',
-            maxWidth: '480px',
-            borderRadius: '24px',
-            padding: 'var(--space-6)',
-            boxShadow: '0 20px 60px rgba(0,0,0,0.6)',
-            maxHeight: '85vh',
-            overflowY: 'auto',
-          }} className="animate-fade-in-up">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-5)' }}>
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 700 }}>{modalMode === 'add' ? 'Add New Project' : 'Edit Project'}</h3>
-              <button type="button" onClick={closeForm} className="btn-icon">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-              <div>
-                <label className="input-label" style={{ marginBottom: '8px', display: 'block' }}>PROJECT NAME</label>
-                <input type="text" name="name" defaultValue={activeProject?.name || ''} className="input-field" placeholder="e.g. Website Redesign" required style={{ width: '100%', background: 'rgba(255,255,255,0.05)', padding: '12px 16px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' }} />
-              </div>
-              <div>
-                <label className="input-label" style={{ marginBottom: '8px', display: 'block' }}>DESCRIPTION</label>
-                <input type="text" name="description" defaultValue={activeProject?.description || ''} className="input-field" placeholder="Short description..." style={{ width: '100%', background: 'rgba(255,255,255,0.05)', padding: '12px 16px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' }} />
-              </div>
-              {/* Pricing Type Toggle */}
-              <div>
-                <label className="input-label" style={{ marginBottom: '8px', display: 'block' }}>PRICING TYPE</label>
-                <input type="hidden" name="pricing_type" value={pricingType} />
-                <div style={{ display: 'flex', gap: '4px', background: 'rgba(255,255,255,0.05)', borderRadius: '12px', padding: '4px' }}>
-                  <button type="button" onClick={() => setPricingType('hourly')} style={{ flex: 1, padding: '8px 16px', borderRadius: '10px', border: 'none', background: pricingType === 'hourly' ? 'var(--primary-container)' : 'transparent', color: '#fff', fontWeight: 600, fontSize: '0.9rem', cursor: 'pointer', transition: 'all 0.2s' }}>Hourly</button>
-                  <button type="button" onClick={() => setPricingType('fixed')} style={{ flex: 1, padding: '8px 16px', borderRadius: '10px', border: 'none', background: pricingType === 'fixed' ? 'var(--primary-container)' : 'transparent', color: '#fff', fontWeight: 600, fontSize: '0.9rem', cursor: 'pointer', transition: 'all 0.2s' }}>Fixed Price</button>
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
-                {pricingType === 'hourly' ? (
-                  <div style={{ flex: '1 1 140px' }}>
-                    <label className="input-label" style={{ marginBottom: '8px', display: 'block' }}>HOURLY RATE ($ / h)</label>
-                    <input type="number" name="rate" defaultValue={activeProject?.rate || ''} className="input-field" placeholder="50" min="0" step="1" required style={{ width: '100%', background: 'rgba(255,255,255,0.05)', padding: '12px 16px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' }} />
-                  </div>
-                ) : (
-                  <div style={{ flex: '1 1 140px' }}>
-                    <label className="input-label" style={{ marginBottom: '8px', display: 'block' }}>FIXED PRICE (VND)</label>
-                    <CurrencyInput key={activeProject?.id || 'new'} name="fixed_price" defaultValue={activeProject?.fixed_price || ''} placeholder="5,000,000" />
-                  </div>
-                )}
-                {pricingType === 'hourly' && (
-                  <div style={{ flex: '1 1 140px' }}>
-                    <label className="input-label" style={{ marginBottom: '8px', display: 'block' }}>X-RATE (VND)</label>
-                    <input type="number" name="exchange_rate" defaultValue={activeProject?.exchange_rate || '25000'} className="input-field" placeholder="25000" min="0" step="1" required style={{ width: '100%', background: 'rgba(255,255,255,0.05)', padding: '12px 16px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' }} />
-                  </div>
-                )}
-                <div style={{ flex: '1 1 100%' }}>
-                  <label className="input-label" style={{ marginBottom: '8px', display: 'block' }}>STATUS</label>
-                  <select name="status" defaultValue={activeProject?.status || 'active'} className="input-field">
-                    <option value="active">Active</option>
-                    <option value="completed">Completed</option>
-                  </select>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: 'var(--space-3)', marginTop: 'var(--space-2)' }}>
-                <button type="button" onClick={closeForm} className="btn btn-secondary" style={{ flex: 1 }}>Cancel</button>
-                <button type="submit" className="btn btn-primary" style={{ flex: 2 }}>Save Project</button>
-              </div>
-            </form>
-          </div>
-        </ModalOverlay>
-      )}
-    </div>
-  )
-}
-
-function ProjectCard({ project, onEdit }: { project: Project, onEdit: (p: Project) => void }) {
-  const handleDelete = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    if (!confirm(`Delete "${project.name}"?`)) return
-    
-    const formData = new FormData(e.currentTarget)
+    const formData = new FormData()
+    formData.set('id', project.id)
     const toastId = toast.loading('Deleting project...')
-    
+
     try {
       await deleteProject(formData)
       toast.success('Project deleted successfully', { id: toastId })
-    } catch (error) {
+    } catch {
       toast.error('Failed to delete project', { id: toastId })
     }
   }
 
-  const handleToggleStatus = async () => {
+  const handleToggleStatus = async (project: Project) => {
     const toastId = toast.loading('Updating status...')
     try {
       await toggleProjectStatus(project.id, project.status)
-      toast.success(`Project marked as ${project.status === 'active' ? 'Done' : 'Active'}`, { id: toastId })
-    } catch (error) {
+      toast.success(
+        `Project marked as ${project.status === 'active' ? 'Done' : 'Active'}`,
+        { id: toastId }
+      )
+    } catch {
       toast.error('Failed to update status', { id: toastId })
     }
   }
 
   return (
-    <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', padding: 'var(--space-5)', borderRadius: '20px', gap: 'var(--space-4)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <div style={{ flex: 1 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-            <h3 style={{ fontSize: '1.15rem', fontWeight: 700, margin: 0 }}>{project.name}</h3>
-            <button 
-              onClick={handleToggleStatus}
-              className={`badge ${project.status === 'active' ? 'badge-info' : 'badge-success'}`}
-              style={{ border: 'none', cursor: 'pointer', transition: 'all 0.2s' }}
-              title={project.status === 'active' ? 'Mark as Done' : 'Set as Active'}
-            >
-              {project.status === 'completed' ? '✓ Done' : '● Active'}
-            </button>
-            {project.pricing_type === 'fixed' && (
-              <span style={{ fontSize: '0.65rem', padding: '2px 8px', borderRadius: '100px', background: 'rgba(168, 85, 247, 0.15)', color: '#C084FC', fontWeight: 700, letterSpacing: '0.05em' }}>FIXED: ₫{(project.fixed_price || 0).toLocaleString('vi-VN')}</span>
-            )}
-          </div>
-          <p className="text-muted" style={{ fontSize: '0.9rem', margin: 0 }}>{project.description || 'No description'}</p>
+    <div className="flex flex-col gap-6 pb-24">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-white">Projects</h1>
+          <p className="mt-1 text-sm text-white/60">
+            Track progress and profitability across client work.
+          </p>
+        </div>
+        <GlassButton
+          type="button"
+          material="tinted"
+          size="md"
+          className="bg-emerald-600 !text-white"
+          icon={<PlusIcon />}
+          onClick={openAdd}
+        >
+          New Project
+        </GlassButton>
+      </div>
+
+      {/* Stats Row */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-white/55">
+            Active Projects
+          </p>
+          <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-sky-400">
+            {activeProjects.length}
+          </p>
+          <p className="mt-0.5 text-xs text-white/45">
+            {completedProjects.length} completed
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-white/55">
+            Total Revenue
+          </p>
+          <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-emerald-400">
+            {formatVnd(globalStats?.totalRevenue || 0)}
+          </p>
+          <p className="mt-0.5 text-xs text-white/45">
+            {(globalStats?.totalHours || 0).toFixed(1)}h logged
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-white/55">
+            Total Paid
+          </p>
+          <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-amber-400">
+            {formatVnd(globalStats?.totalPaid || 0)}
+          </p>
+          <p className="mt-0.5 text-xs text-white/45">Team payouts</p>
+        </div>
+
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-white/55">
+            Net Profit
+          </p>
+          <p
+            className={`mt-1.5 text-2xl font-extrabold tabular-nums ${
+              (globalStats?.totalProfit || 0) >= 0
+                ? 'text-violet-400'
+                : 'text-rose-400'
+            }`}
+          >
+            {formatVnd(globalStats?.totalProfit || 0)}
+          </p>
+          <p className="mt-0.5 text-xs text-white/45">Revenue minus paid</p>
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 'var(--space-2)', padding: 'var(--space-3)', background: 'var(--surface-variant)', borderRadius: '12px' }}>
-        <div>
-          <p className="text-muted" style={{ fontSize: '0.7rem', margin: '0 0 2px 0', fontWeight: 700, letterSpacing: '0.05em' }}>HOURS</p>
-          <p style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>{(project.actualHours || 0).toFixed(1)}h</p>
+      {/* Filter & Search Bar (40px md row) */}
+      {projects.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <GlassTabs
+            aria-label="Filter projects by status"
+            size="md"
+            value={statusFilter}
+            onValueChange={(v) => setStatusFilter(v as StatusFilter)}
+            options={[
+              { value: 'all', label: `All (${projects.length})` },
+              { value: 'active', label: `Active (${activeProjects.length})` },
+              { value: 'completed', label: `Done (${completedProjects.length})` },
+            ]}
+          />
+          <GlassInput
+            size="md"
+            value={searchQuery}
+            onValueChange={setSearchQuery}
+            placeholder="Search projects..."
+            aria-label="Search projects"
+            clearLabel="Clear search"
+            start={<SearchIcon />}
+            className="w-full sm:w-64"
+          />
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <p className="text-muted" style={{ fontSize: '0.7rem', margin: '0 0 2px 0', fontWeight: 700, letterSpacing: '0.05em' }}>REVENUE</p>
-          <p style={{ fontSize: '1.15rem', fontWeight: 800, color: '#10B981', margin: 0 }}>₫{project.totalRevenue.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</p>
-        </div>
-        <div>
-          <p className="text-muted" style={{ fontSize: '0.7rem', margin: '0 0 2px 0', fontWeight: 700, letterSpacing: '0.05em' }}>PAID</p>
-          <p style={{ fontSize: '1.15rem', fontWeight: 800, color: '#F59E0B', margin: 0 }}>₫{project.totalPaid.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</p>
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <p className="text-muted" style={{ fontSize: '0.7rem', margin: '0 0 2px 0', fontWeight: 700, letterSpacing: '0.05em' }}>PROFIT</p>
-          <p style={{ fontSize: '1.15rem', fontWeight: 800, color: '#8B5CF6', margin: 0 }}>₫{project.totalProfit.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</p>
-        </div>
-      </div>
+      )}
 
-      <div style={{ display: 'flex', gap: '8px', marginTop: 'auto' }}>
-        <button onClick={() => onEdit(project)} className="btn btn-secondary" style={{ flex: 1, minHeight: '36px' }}>Edit</button>
-        <form onSubmit={handleDelete} style={{ flex: 1 }}>
-          <input type="hidden" name="id" value={project.id} />
-          <button type="submit" className="btn btn-ghost" style={{ width: '100%', minHeight: '36px', background: 'rgba(239, 68, 68, 0.1)', color: '#EF4444' }}>
-            Delete
-          </button>
-        </form>
-      </div>
+      {/* Projects Grid */}
+      {projects.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-10 text-center">
+          <p className="text-sm text-white/60">No projects created yet.</p>
+          <GlassButton
+            type="button"
+            material="tinted"
+            size="md"
+            className="bg-indigo-600 !text-white"
+            icon={<PlusIcon />}
+            onClick={openAdd}
+          >
+            Create First Project
+          </GlassButton>
+        </div>
+      ) : filteredProjects.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-8 text-center">
+          <p className="text-sm text-white/60">
+            No projects match your current filter.
+          </p>
+          <GlassButton
+            type="button"
+            material="clear"
+            size="md"
+            onClick={() => {
+              setStatusFilter('all')
+              setSearchQuery('')
+            }}
+          >
+            Reset Filters
+          </GlassButton>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {filteredProjects.map((project) => (
+            <ProjectCard
+              key={project.id}
+              project={project}
+              onEdit={openEdit}
+              onToggleStatus={handleToggleStatus}
+              onDelete={handleDeleteProject}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Add / Edit Project Dialog */}
+      <GlassDialog
+        open={modalMode !== null}
+        onOpenChange={(open) => {
+          if (!open) closeForm()
+        }}
+      >
+        <GlassDialogContent>
+          <GlassDialogTitle>
+            {modalMode === 'add' ? 'New Project' : 'Edit Project'}
+          </GlassDialogTitle>
+          <GlassDialogDescription>
+            {modalMode === 'add'
+              ? 'Set up billing rate and currency for client work.'
+              : 'Update project details, pricing, and status.'}
+          </GlassDialogDescription>
+
+          <form
+            key={activeProject?.id || modalMode || 'form'}
+            onSubmit={handleSubmit}
+            className="flex min-h-0 flex-col gap-3.5"
+          >
+            <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-0.5 py-0.5">
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="project-name"
+                  className="text-xs font-medium text-white/70"
+                >
+                  Project Name
+                </label>
+                <GlassInput
+                  id="project-name"
+                  name="name"
+                  size="md"
+                  defaultValue={activeProject?.name || ''}
+                  placeholder="e.g. Website Redesign"
+                  required
+                  className="w-full"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="project-description"
+                  className="text-xs font-medium text-white/70"
+                >
+                  Description
+                </label>
+                <GlassInput
+                  id="project-description"
+                  name="description"
+                  size="md"
+                  defaultValue={activeProject?.description || ''}
+                  placeholder="Short description..."
+                  className="w-full"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-white/70">
+                  Pricing Type
+                </span>
+                <input type="hidden" name="pricing_type" value={pricingType} />
+                <GlassTabs
+                  aria-label="Pricing type"
+                  size="md"
+                  value={pricingType}
+                  onValueChange={(v) =>
+                    setPricingType(v as 'hourly' | 'fixed')
+                  }
+                  options={[
+                    { value: 'hourly', label: 'Hourly' },
+                    { value: 'fixed', label: 'Fixed Price' },
+                  ]}
+                  className="w-full"
+                />
+              </div>
+
+              {pricingType === 'hourly' ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="project-rate"
+                      className="text-xs font-medium text-white/70"
+                    >
+                      Hourly Rate
+                    </label>
+                    <GlassInput
+                      id="project-rate"
+                      type="number"
+                      name="rate"
+                      size="md"
+                      defaultValue={
+                        activeProject?.rate !== undefined
+                          ? String(activeProject.rate)
+                          : ''
+                      }
+                      placeholder="50"
+                      min="0"
+                      step="1"
+                      required
+                      start="$"
+                      end="/h"
+                      clearable={false}
+                      className="w-full"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="project-xrate"
+                      className="text-xs font-medium text-white/70"
+                    >
+                      Exchange Rate
+                    </label>
+                    <GlassInput
+                      id="project-xrate"
+                      type="number"
+                      name="exchange_rate"
+                      size="md"
+                      defaultValue={String(
+                        activeProject?.exchange_rate || 25000
+                      )}
+                      placeholder="25000"
+                      min="1"
+                      step="1"
+                      required
+                      end="₫"
+                      clearable={false}
+                      className="w-full"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="project-fixed-price"
+                    className="text-xs font-medium text-white/70"
+                  >
+                    Fixed Price (VND)
+                  </label>
+                  <CurrencyInput
+                    id="project-fixed-price"
+                    name="fixed_price"
+                    defaultValue={activeProject?.fixed_price || ''}
+                    placeholder="5,000,000"
+                  />
+                </div>
+              )}
+
+              <GlassSelect
+                label="Status"
+                name="status"
+                value={statusValue}
+                onValueChange={(v) =>
+                  setStatusValue((v as 'active' | 'completed') || 'active')
+                }
+                options={[
+                  { value: 'active', label: 'Active' },
+                  { value: 'completed', label: 'Completed' },
+                ]}
+                className="w-full"
+              />
+            </div>
+
+            <GlassDialogFooter>
+              <GlassDialogClose onClick={closeForm}>Cancel</GlassDialogClose>
+              <GlassDialogClose
+                type="submit"
+                variant="solid"
+                disabled={isSaving}
+              >
+                {isSaving ? 'Saving…' : 'Save Project'}
+              </GlassDialogClose>
+            </GlassDialogFooter>
+          </form>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Delete Confirmation Alert Dialog */}
+      <GlassDialog alert controller={confirmDelete.controller}>
+        <GlassDialogContent>
+          <GlassDialogTitle>
+            Delete “{pendingDeleteProject?.name || 'Project'}”?
+          </GlassDialogTitle>
+          <GlassDialogDescription>
+            This project will be permanently removed. Existing time entries will
+            remain.
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+            <GlassDialogClose variant="solid" value="confirm">
+              Delete
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   )
 }
 
-function CurrencyInput({ name, defaultValue, placeholder }: { name: string, defaultValue: string | number, placeholder: string }) {
-  const [val, setVal] = useState(defaultValue ? Number(defaultValue).toLocaleString('vi-VN') : '')
-  
+function ProjectCard({
+  project,
+  onEdit,
+  onToggleStatus,
+  onDelete,
+}: {
+  project: Project
+  onEdit: (p: Project) => void
+  onToggleStatus: (p: Project) => void
+  onDelete: (p: Project) => void
+}) {
+  const isCompleted = project.status === 'completed'
+
+  return (
+    <article className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5 transition-colors hover:border-white/15 hover:bg-white/[0.04]">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="truncate text-lg font-bold text-white">
+              {project.name}
+            </h2>
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                isCompleted
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : 'bg-sky-500/15 text-sky-300'
+              }`}
+            >
+              {isCompleted ? 'Done' : 'Active'}
+            </span>
+            {project.pricing_type === 'fixed' ? (
+              <span className="inline-flex items-center rounded-full bg-violet-500/15 px-2.5 py-0.5 text-xs font-semibold text-violet-300">
+                Fixed · {formatVnd(project.fixed_price || 0)}
+              </span>
+            ) : (
+              <span className="inline-flex items-center rounded-full bg-white/[0.06] px-2.5 py-0.5 text-xs font-medium text-white/70">
+                ${project.rate || 0}/h
+              </span>
+            )}
+          </div>
+          <p className="mt-1 line-clamp-2 text-sm text-white/60">
+            {project.description || 'No description'}
+          </p>
+        </div>
+      </div>
+
+      {/* Metrics Grid */}
+      <div className="grid grid-cols-2 gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+            Hours
+          </p>
+          <p className="mt-0.5 text-base font-bold tabular-nums text-white">
+            {(project.actualHours || 0).toFixed(1)}h
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+            Revenue
+          </p>
+          <p className="mt-0.5 text-base font-bold tabular-nums text-emerald-400">
+            {formatVnd(project.totalRevenue)}
+          </p>
+        </div>
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+            Paid
+          </p>
+          <p className="mt-0.5 text-base font-bold tabular-nums text-amber-400">
+            {formatVnd(project.totalPaid)}
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+            Profit
+          </p>
+          <p
+            className={`mt-0.5 text-base font-bold tabular-nums ${
+              project.totalProfit >= 0 ? 'text-violet-400' : 'text-rose-400'
+            }`}
+          >
+            {formatVnd(project.totalProfit)}
+          </p>
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className="mt-auto flex items-center justify-end pt-1">
+        <GlassDropdownMenu>
+          <GlassButtonGroup
+            aria-label={`Actions for ${project.name}`}
+            material="clear"
+            size="md"
+          >
+            <GlassButtonGroupItem onClick={() => onEdit(project)}>
+              Edit
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem onClick={() => onToggleStatus(project)}>
+              {isCompleted ? 'Reopen' : 'Mark Done'}
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassDropdownMenuTrigger asChild>
+              <GlassButtonGroupItem aria-label={`More actions for ${project.name}`}>
+                <MoreHorizontalIcon />
+              </GlassButtonGroupItem>
+            </GlassDropdownMenuTrigger>
+          </GlassButtonGroup>
+
+          <GlassDropdownMenuContent align="end">
+            <GlassDropdownMenuItem
+              destructive
+              onSelect={() => onDelete(project)}
+            >
+              Delete Project
+            </GlassDropdownMenuItem>
+          </GlassDropdownMenuContent>
+        </GlassDropdownMenu>
+      </div>
+    </article>
+  )
+}
+
+function CurrencyInput({
+  id,
+  name,
+  defaultValue,
+  placeholder,
+}: {
+  id?: string
+  name: string
+  defaultValue: string | number
+  placeholder: string
+}) {
+  const [val, setVal] = useState(
+    defaultValue ? Number(defaultValue).toLocaleString('vi-VN') : ''
+  )
+
   return (
     <>
-      <input 
-        type="text" 
-        value={val} 
-        onChange={(e) => {
-          const raw = e.target.value.replace(/\D/g, '')
+      <GlassInput
+        id={id}
+        type="text"
+        inputMode="numeric"
+        size="md"
+        value={val}
+        onValueChange={(next) => {
+          const raw = next.replace(/\D/g, '')
           setVal(raw ? Number(raw).toLocaleString('vi-VN') : '')
-        }} 
-        className="input-field" 
-        placeholder={placeholder} 
-        required 
-        style={{ width: '100%', background: 'rgba(255,255,255,0.05)', padding: '12px 16px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' }} 
+        }}
+        placeholder={placeholder}
+        required
+        end="₫"
+        clearable={false}
+        className="w-full"
       />
       <input type="hidden" name={name} value={val.replace(/\D/g, '')} />
     </>
   )
 }
-

@@ -1,6 +1,5 @@
 import { createClient } from '@/utils/supabase/server'
 import { getAuthUser } from '@/utils/getAuthUser'
-import styles from './page.module.css'
 import MonthlyTimesheetForm from './MonthlyTimesheetForm'
 
 export default async function AddPage() {
@@ -39,9 +38,9 @@ export default async function AddPage() {
 
   return (
     <>
-      <div style={{ marginBottom: 'var(--space-6)' }} className="animate-fade-in-up">
-        <h2 style={{ fontSize: '1.25rem', fontWeight: 700 }}>Timesheet</h2>
-        <p className="text-muted" style={{ fontSize: '0.875rem' }}>Log your time across active projects.</p>
+      <div className="mb-6 animate-fade-in-up">
+        <h1 className="text-xl font-bold tracking-tight text-white">Timesheet</h1>
+        <p className="mt-1 text-sm text-white/60">Log your time across active projects.</p>
       </div>
       
       <MonthlyTimesheetForm 

@@ -2,13 +2,42 @@
 
 import React, { useState, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
-import styles from './page.module.css'
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassTabs,
+} from '@/components/liquid-glass'
+import {
+  createConfirm,
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
+import {
+  GlassDropdownMenu,
+  GlassDropdownMenuContent,
+  GlassDropdownMenuItem,
+  GlassDropdownMenuSeparator,
+  GlassDropdownMenuTrigger,
+} from '@/components/liquid-glass/glass-dropdown-menu'
 import { CVData, CVRecord } from './types'
 import { TAN_LE_SAMPLE_CV } from './sampleData'
 import CVEditor from './CVEditor'
 import CVPreview from './CVPreview'
 import { saveCV, deleteCV } from './actions'
 import { downloadCVPdf } from '@/utils/generateCVPdf'
+import {
+  DownloadIcon,
+  EllipsisIcon,
+  PrinterIcon,
+  SaveIcon,
+  TrashIcon,
+} from './icons'
 
 interface CVClientProps {
   initialCVs: CVRecord[]
@@ -31,10 +60,14 @@ export default function CVClient({ initialCVs }: CVClientProps) {
   const [isSaving, setIsSaving] = useState(false)
   const [isExportingPdf, setIsExportingPdf] = useState(false)
   const [isDirty, setIsDirty] = useState(false)
-  const [showMoreMenu, setShowMoreMenu] = useState(false)
   const [focusExpId, setFocusExpId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const moreMenuRef = useRef<HTMLDivElement>(null)
+
+  const [discardConfirm] = useState(() => createConfirm())
+  const [deleteConfirm] = useState(() => createConfirm())
+  const [cvPendingDelete, setCvPendingDelete] = useState<{ id: string; title: string } | null>(
+    null
+  )
 
   const updateTitle = (val: string) => {
     setCvTitle(val)
@@ -45,17 +78,6 @@ export default function CVClient({ initialCVs }: CVClientProps) {
     setCvData(next)
     setIsDirty(true)
   }
-
-  // Close More menu on outside click
-  useEffect(() => {
-    const onDocClick = (e: MouseEvent) => {
-      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
-        setShowMoreMenu(false)
-      }
-    }
-    document.addEventListener('mousedown', onDocClick)
-    return () => document.removeEventListener('mousedown', onDocClick)
-  }, [])
 
   // Sync with localStorage on client
   useEffect(() => {
@@ -77,19 +99,23 @@ export default function CVClient({ initialCVs }: CVClientProps) {
     }
   }, [initialCVs])
 
-  const confirmDiscardIfDirty = () => {
+  const confirmDiscardIfDirty = async () => {
     if (!isDirty) return true
-    return confirm('You have unsaved changes. Continue and discard them?')
+    return await discardConfirm()
   }
 
-  const handleSelectCV = (record: CVRecord) => {
-    if (record.id === activeId) return
-    if (!confirmDiscardIfDirty()) return
+  const applySelectCV = (record: CVRecord) => {
     setActiveId(record.id)
     setCvTitle(record.title)
     setCvData(record.data)
     setIsDirty(false)
     toast.success(`Loaded "${record.title}"`)
+  }
+
+  const handleSelectCV = async (record: CVRecord) => {
+    if (record.id === activeId) return
+    if (!(await confirmDiscardIfDirty())) return
+    applySelectCV(record)
   }
 
   const handleDuplicateCV = (record?: CVRecord, e?: React.MouseEvent) => {
@@ -100,12 +126,10 @@ export default function CVClient({ initialCVs }: CVClientProps) {
     setCvTitle(`${sourceTitle} (Copy)`)
     setCvData(JSON.parse(JSON.stringify(sourceData)))
     setIsDirty(true)
-    setShowMoreMenu(false)
     toast.info('Duplicated CV — click Save CV to store the new copy')
   }
 
-  const handleNewCV = () => {
-    if (!confirmDiscardIfDirty()) return
+  const applyNewCV = () => {
     setActiveId(null)
     setCvTitle('New Resume')
     setCvData({
@@ -119,18 +143,21 @@ export default function CVClient({ initialCVs }: CVClientProps) {
       certifications: [],
     })
     setIsDirty(false)
-    setShowMoreMenu(false)
     setViewMode('edit')
     toast.info('Created a new blank CV')
   }
 
-  const handleLoadSample = () => {
-    if (!confirmDiscardIfDirty()) return
+  const handleNewCV = async () => {
+    if (!(await confirmDiscardIfDirty())) return
+    applyNewCV()
+  }
+
+  const handleLoadSample = async () => {
+    if (!(await confirmDiscardIfDirty())) return
     setActiveId(null)
     setCvTitle('Tan Le - Senior QA (Full Template)')
     setCvData(TAN_LE_SAMPLE_CV)
     setIsDirty(true)
-    setShowMoreMenu(false)
     toast.success('Loaded full Tan Le template (16 experiences from 2012 to Present)')
   }
 
@@ -152,7 +179,6 @@ export default function CVClient({ initialCVs }: CVClientProps) {
         updated_at: new Date().toISOString(),
       }
 
-      // Update state
       const updatedList = [
         newRecord,
         ...cvList.filter((c) => c.id !== recordId && c.id !== activeId),
@@ -160,7 +186,6 @@ export default function CVClient({ initialCVs }: CVClientProps) {
       setCvList(updatedList)
       setActiveId(recordId)
 
-      // Cache to local storage
       try {
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updatedList))
       } catch (err) {
@@ -171,12 +196,10 @@ export default function CVClient({ initialCVs }: CVClientProps) {
       if (res.success) {
         toast.success('CV saved to database successfully!')
       } else {
-        toast.info(
-          'Saved to local storage. (Run the migration to sync with Supabase!)'
-        )
+        toast.info('Saved to local storage. (Run the migration to sync with Supabase!)')
       }
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to save CV')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save CV')
     } finally {
       setIsSaving(false)
     }
@@ -184,7 +207,9 @@ export default function CVClient({ initialCVs }: CVClientProps) {
 
   const handleDelete = async (id: string, title: string, e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!confirm(`Are you sure you want to delete "${title}"?`)) return
+    setCvPendingDelete({ id, title })
+    const confirmed = await deleteConfirm()
+    if (!confirmed) return
 
     try {
       await deleteCV(id)
@@ -192,18 +217,20 @@ export default function CVClient({ initialCVs }: CVClientProps) {
       setCvList(updatedList)
       try {
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updatedList))
-      } catch (err) {}
+      } catch {
+        // ignore storage quota errors
+      }
 
       if (activeId === id) {
         if (updatedList.length > 0) {
-          handleSelectCV(updatedList[0])
+          applySelectCV(updatedList[0])
         } else {
-          handleNewCV()
+          applyNewCV()
         }
       }
       toast.success(`Deleted "${title}"`)
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to delete')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete')
     }
   }
 
@@ -219,20 +246,18 @@ export default function CVClient({ initialCVs }: CVClientProps) {
     return () => window.removeEventListener('keydown', onKeyDown)
   })
 
-  // 1. Separate Print function
   const handlePrint = () => {
     window.print()
   }
 
-  // 2. Separate PDF Export function: Tải file PDF trực tiếp về máy
   const handleDownloadPDF = async () => {
     try {
       setIsExportingPdf(true)
       await downloadCVPdf(cvData, cvTitle)
       toast.success('CV PDF downloaded successfully!')
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('PDF generation error:', err)
-      toast.error(err?.message || 'Failed to export PDF')
+      toast.error(err instanceof Error ? err.message : 'Failed to export PDF')
     } finally {
       setIsExportingPdf(false)
     }
@@ -263,15 +288,17 @@ export default function CVClient({ initialCVs }: CVClientProps) {
           setCvTitle(parsed.title)
           setCvData(parsed.data)
           setActiveId(null)
+          setIsDirty(true)
           toast.success(`Imported "${parsed.title}" successfully!`)
         } else if (parsed.fullName) {
           setCvData(parsed)
           setActiveId(null)
+          setIsDirty(true)
           toast.success('Imported CV data successfully!')
         } else {
           toast.error('Invalid CV JSON format')
         }
-      } catch (err) {
+      } catch {
         toast.error('Failed to parse JSON file')
       }
     }
@@ -280,203 +307,177 @@ export default function CVClient({ initialCVs }: CVClientProps) {
   }
 
   return (
-    <div className={styles.container}>
+    <div className="mx-auto w-full max-w-[1600px] space-y-4 px-4 pb-10 sm:px-6">
       {/* Top Header - Always hidden when printing */}
-      <header className={`${styles.header} ${styles.noPrint} no-print animate-fade-in-up`}>
-        <div className={styles.headerTop}>
-          <div>
-            <h1 className={styles.title}>CV Builder &amp; Manager</h1>
-            <p className={styles.subtitle}>
-              Create, customize, and export professional CVs using the Tan Le template.
-            </p>
+      <header className="no-print flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+              CV Builder &amp; Manager
+            </h1>
+            {isDirty && (
+              <span className="rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-300">
+                Unsaved changes
+              </span>
+            )}
           </div>
+          <p className="text-xs text-white/60 sm:text-sm">
+            Create, customize, and export professional CVs.
+          </p>
+        </div>
 
-          <div className={`${styles.headerActions} no-print`}>
-            {isDirty && <span className={styles.unsavedBadge}>Unsaved changes</span>}
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <GlassButton
+            size="md"
+            material="tinted"
+            className="bg-indigo-600 !text-white"
+            icon={<SaveIcon />}
+            iconPosition="start"
+            onClick={handleSave}
+            disabled={isSaving}
+            title="Save CV (Ctrl+S)"
+          >
+            {isSaving ? 'Saving…' : 'Save CV'}
+          </GlassButton>
 
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleSave}
-              disabled={isSaving}
-              title="Save CV (Ctrl+S)"
+          <GlassDropdownMenu>
+            <GlassButtonGroup
+              size="md"
+              material="clear"
+              aria-label="Export and CV actions"
             >
-              {isSaving ? 'Saving...' : '💾 Save CV'}
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleDownloadPDF}
-              disabled={isExportingPdf}
-              style={{
-                background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
-                color: '#fff',
-              }}
-              title="Download PDF file"
-            >
-              {isExportingPdf ? 'Exporting...' : '📥 Download PDF'}
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handlePrint}
-              style={{
-                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                color: '#fff',
-              }}
-              title="Print CV"
-            >
-              🖨️ Print
-            </button>
-
-            <div className={styles.moreMenuWrap} ref={moreMenuRef}>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setShowMoreMenu((v) => !v)}
-                aria-expanded={showMoreMenu}
-                title="More actions"
+              <GlassButtonGroupItem
+                onClick={handleDownloadPDF}
+                disabled={isExportingPdf}
+                title="Download PDF file"
               >
-                ⋯ More
-              </button>
-              {showMoreMenu && (
-                <div className={styles.moreMenu}>
-                  <button type="button" className={styles.moreMenuItem} onClick={handleNewCV}>
-                    + Blank CV
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.moreMenuItem}
-                    onClick={() => handleDuplicateCV()}
-                  >
-                    ⧉ Duplicate Current
-                  </button>
-                  <button type="button" className={styles.moreMenuItem} onClick={handleLoadSample}>
-                    📄 Load Sample
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.moreMenuItem}
-                    onClick={() => {
-                      setShowMoreMenu(false)
-                      handleExportJSON()
-                    }}
-                  >
-                    ⬇ Export JSON
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.moreMenuItem}
-                    onClick={() => {
-                      setShowMoreMenu(false)
-                      fileInputRef.current?.click()
-                    }}
-                  >
-                    ⬆ Import JSON
-                  </button>
-                </div>
-              )}
-            </div>
+                <DownloadIcon />
+                <span>{isExportingPdf ? 'Exporting…' : 'Download PDF'}</span>
+              </GlassButtonGroupItem>
+              <GlassButtonGroupItem onClick={handlePrint} title="Print CV">
+                <PrinterIcon />
+                <span>Print</span>
+              </GlassButtonGroupItem>
+              <GlassButtonGroupSeparator />
+              <GlassDropdownMenuTrigger asChild>
+                <GlassButtonGroupItem aria-label="More CV actions">
+                  <EllipsisIcon />
+                </GlassButtonGroupItem>
+              </GlassDropdownMenuTrigger>
+            </GlassButtonGroup>
 
-            <input
-              type="file"
-              ref={fileInputRef}
-              style={{ display: 'none' }}
-              accept=".json"
-              onChange={handleImportJSON}
-            />
-          </div>
+            <GlassDropdownMenuContent>
+              <GlassDropdownMenuItem onSelect={handleNewCV}>
+                New Blank CV
+              </GlassDropdownMenuItem>
+              <GlassDropdownMenuItem onSelect={() => handleDuplicateCV()}>
+                Duplicate Current
+              </GlassDropdownMenuItem>
+              <GlassDropdownMenuItem onSelect={handleLoadSample}>
+                Load Sample Template
+              </GlassDropdownMenuItem>
+              <GlassDropdownMenuSeparator />
+              <GlassDropdownMenuItem onSelect={handleExportJSON}>
+                Export JSON
+              </GlassDropdownMenuItem>
+              <GlassDropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
+                Import JSON
+              </GlassDropdownMenuItem>
+            </GlassDropdownMenuContent>
+          </GlassDropdownMenu>
+
+          <input
+            type="file"
+            ref={fileInputRef}
+            className="hidden"
+            accept=".json"
+            onChange={handleImportJSON}
+          />
         </div>
       </header>
 
-      {/* Saved CVs Bar (if any saved) */}
+      {/* Saved CVs Bar */}
       {cvList.length > 0 && (
-        <section className={`${styles.cvListSection} ${styles.noPrint} no-print`}>
-          <div className={styles.cardHeader}>
-            <h3 className={styles.cardTitle}>Your Saved CVs ({cvList.length})</h3>
+        <section className="no-print rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold tracking-tight">
+              Your Saved CVs ({cvList.length})
+            </h2>
           </div>
-          <div className={styles.cvGrid}>
-            {cvList.map((item) => (
-              <div
-                key={item.id}
-                className={`${styles.cvCard} ${activeId === item.id ? styles.cvCardActive : ''}`}
-                onClick={() => handleSelectCV(item)}
-                style={{ cursor: 'pointer' }}
-              >
-                <div>
-                  <div className={styles.cvCardTitle}>{item.title}</div>
-                  <div className={styles.cvCardMeta}>
-                    {item.data?.fullName || 'Untitled'} • {item.data?.jobTitle || 'No title'}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            {cvList.map((item) => {
+              const isActive = activeId === item.id
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => handleSelectCV(item)}
+                  className={`flex flex-col justify-between rounded-xl border p-3.5 transition-colors cursor-pointer ${
+                    isActive
+                      ? 'border-indigo-400/70 bg-indigo-500/15'
+                      : 'border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]'
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    <div className="truncate text-sm font-semibold">{item.title}</div>
+                    <div className="truncate text-xs text-white/55">
+                      {item.data?.fullName || 'Untitled'} • {item.data?.jobTitle || 'No title'}
+                    </div>
+                  </div>
+
+                  <div
+                    className="mt-3 flex items-center gap-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <GlassButton
+                      size="sm"
+                      material="clear"
+                      onClick={() => handleSelectCV(item)}
+                    >
+                      Edit
+                    </GlassButton>
+                    <GlassButton
+                      size="sm"
+                      material="clear"
+                      onClick={(e) => handleDuplicateCV(item, e)}
+                    >
+                      Duplicate
+                    </GlassButton>
+                    <GlassButton
+                      size="sm"
+                      material="clear"
+                      className="ml-auto w-8 !px-0 text-rose-400"
+                      aria-label={`Delete ${item.title}`}
+                      icon={<TrashIcon />}
+                      onClick={(e) => handleDelete(item.id, item.title, e)}
+                    />
                   </div>
                 </div>
-                <div className={styles.cvCardActions}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    style={{ fontSize: '0.75rem', padding: '4px 8px' }}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      handleSelectCV(item)
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    style={{ fontSize: '0.75rem', padding: '4px 8px' }}
-                    onClick={(e) => handleDuplicateCV(item, e)}
-                    title="Duplicate CV"
-                  >
-                    Duplicate
-                  </button>
-                  <button
-                    type="button"
-                    className={`${styles.btnIconSmall} ${styles.btnDanger}`}
-                    style={{ marginLeft: 'auto' }}
-                    onClick={(e) => handleDelete(item.id, item.title, e)}
-                    title="Delete CV"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </section>
       )}
 
-      {/* View Mode Tabs (Split / Edit / Preview) */}
-      <div className={`${styles.viewTabs} ${styles.noPrint} no-print`}>
-        <button
-          type="button"
-          className={`${styles.viewTab} ${viewMode === 'split' ? styles.active : ''}`}
-          onClick={() => setViewMode('split')}
-        >
-          ◫ Side-by-Side (Split)
-        </button>
-        <button
-          type="button"
-          className={`${styles.viewTab} ${viewMode === 'edit' ? styles.active : ''}`}
-          onClick={() => setViewMode('edit')}
-        >
-          ✏️ Edit Only
-        </button>
-        <button
-          type="button"
-          className={`${styles.viewTab} ${viewMode === 'preview' ? styles.active : ''}`}
-          onClick={() => setViewMode('preview')}
-        >
-          👁️ Template Preview Only
-        </button>
+      {/* View Mode Tabs */}
+      <div className="no-print flex items-center justify-between">
+        <GlassTabs<'split' | 'edit' | 'preview'>
+          aria-label="View mode"
+          size="md"
+          value={viewMode}
+          onValueChange={setViewMode}
+          options={[
+            { value: 'split', label: 'Side-by-Side' },
+            { value: 'edit', label: 'Edit Only' },
+            { value: 'preview', label: 'Preview Only' },
+          ]}
+        />
       </div>
 
       {/* Main Content Area */}
       {viewMode === 'split' && (
-        <div className={styles.splitLayout}>
-          <div className={`${styles.noPrint} no-print`}>
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(440px,1fr)_minmax(500px,1.15fr)] gap-4 items-start">
+          <div className="no-print min-w-0">
             <CVEditor
               cvTitle={cvTitle}
               setCvTitle={updateTitle}
@@ -486,7 +487,7 @@ export default function CVClient({ initialCVs }: CVClientProps) {
               onFocusHandled={() => setFocusExpId(null)}
             />
           </div>
-          <div className={styles.previewWrapper}>
+          <div className="min-w-0">
             <CVPreview
               data={cvData}
               onSelectExperience={(id) => setFocusExpId(id)}
@@ -497,7 +498,7 @@ export default function CVClient({ initialCVs }: CVClientProps) {
 
       {viewMode === 'edit' && (
         <>
-          <div className={`${styles.singleLayout} ${styles.noPrint} no-print`}>
+          <div className="no-print mx-auto max-w-4xl">
             <CVEditor
               cvTitle={cvTitle}
               setCvTitle={updateTitle}
@@ -508,25 +509,57 @@ export default function CVClient({ initialCVs }: CVClientProps) {
             />
           </div>
           {/* Always have printable CV in DOM for window.print() even in Edit mode */}
-          <div className={styles.printableOnly}>
+          <div className="hidden print:block">
             <CVPreview data={cvData} showToolbar={false} />
           </div>
         </>
       )}
 
       {viewMode === 'preview' && (
-        <div className={styles.singleLayout}>
-          <div className={styles.previewWrapper}>
-            <CVPreview
-              data={cvData}
-              onSelectExperience={(id) => {
-                setViewMode('split')
-                setFocusExpId(id)
-              }}
-            />
-          </div>
+        <div className="mx-auto max-w-5xl">
+          <CVPreview
+            data={cvData}
+            onSelectExperience={(id) => {
+              setViewMode('split')
+              setFocusExpId(id)
+            }}
+          />
         </div>
       )}
+
+      {/* Unsaved Changes Confirmation */}
+      <GlassDialog alert controller={discardConfirm.controller}>
+        <GlassDialogContent>
+          <GlassDialogTitle>Discard unsaved changes?</GlassDialogTitle>
+          <GlassDialogDescription>
+            Your current edits have not been saved and will be lost.
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+            <GlassDialogClose variant="destructive" value="confirm">
+              Discard Changes
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Delete CV Confirmation */}
+      <GlassDialog alert controller={deleteConfirm.controller}>
+        <GlassDialogContent>
+          <GlassDialogTitle>
+            Delete “{cvPendingDelete?.title ?? 'CV'}”?
+          </GlassDialogTitle>
+          <GlassDialogDescription>
+            This CV will be permanently removed from your saved list.
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+            <GlassDialogClose variant="solid" value="confirm">
+              Delete CV
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   )
 }

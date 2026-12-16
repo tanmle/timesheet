@@ -1,7 +1,17 @@
 'use client'
 
-import { useState } from 'react'
+import React, { useState } from 'react'
 import { toast } from 'sonner'
+import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { useVault } from './VaultContext'
 import { getFullVaultData } from '@/app/(dashboard)/credentials/actions'
 import { rekeyVault } from '@/app/(dashboard)/2fa/actions'
@@ -31,8 +41,6 @@ export default function VaultChangePassphraseModal({ open, forced, onClose, onMe
   const [busy, setBusy] = useState(false)
   const [newRecoveryKey, setNewRecoveryKey] = useState<string | null>(null)
   const [savedChecked, setSavedChecked] = useState(false)
-
-  if (!open) return null
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -144,140 +152,113 @@ export default function VaultChangePassphraseModal({ open, forced, onClose, onMe
   }
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(10, 12, 18, 0.68)',
-        backdropFilter: 'blur(6px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 80,
-        padding: 16,
-      }}
-      onClick={() => {
-        if (!forced && !newRecoveryKey) onClose()
+    <GlassDialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !forced && !newRecoveryKey) onClose()
       }}
     >
-      <div
-        className="glass-card"
-        style={{ width: '100%', maxWidth: 440, padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}
-        onClick={(e) => e.stopPropagation()}
-      >
+      <GlassDialogContent>
         {newRecoveryKey ? (
           <>
-            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: 'var(--warning)' }}>
-              Save Your New Recovery Key
-            </h3>
-            <p className="text-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
+            <GlassDialogTitle className="text-amber-400">Save Your New Recovery Key</GlassDialogTitle>
+            <GlassDialogDescription>
               Your old recovery key no longer works. Store this new key somewhere safe — it is shown only once.
-            </p>
-            <div
-              style={{
-                fontFamily: 'monospace',
-                fontSize: '0.95rem',
-                letterSpacing: '0.06em',
-                padding: '12px 14px',
-                borderRadius: 10,
-                background: 'var(--surface-container-low)',
-                border: '1px solid var(--outline-variant)',
-                textAlign: 'center',
-                userSelect: 'all',
-              }}
-            >
-              {newRecoveryKey}
-            </div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
+            </GlassDialogDescription>
+
+            <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+              <div className="select-all rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-center font-mono text-sm tracking-wider">
+                {newRecoveryKey}
+              </div>
+              <Checkbox
                 checked={savedChecked}
-                onChange={(e) => setSavedChecked(e.target.checked)}
+                onChange={setSavedChecked}
+                size="sm"
+                label="I have saved my new recovery key"
               />
-              I have saved my new recovery key
-            </label>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!savedChecked}
-              onClick={() => {
-                setNewRecoveryKey(null)
-                setSavedChecked(false)
-                onClose()
-              }}
-            >
-              Done
-            </button>
+            </div>
+
+            <GlassDialogFooter>
+              <GlassDialogClose
+                variant="solid"
+                disabled={!savedChecked}
+                onClick={() => {
+                  setNewRecoveryKey(null)
+                  setSavedChecked(false)
+                  onClose()
+                }}
+              >
+                Done
+              </GlassDialogClose>
+            </GlassDialogFooter>
           </>
         ) : (
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>
+          <>
+            <GlassDialogTitle>
               {forced ? 'Set a New Vault Passphrase' : 'Change Vault Passphrase'}
-            </h3>
-            <p className="text-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
+            </GlassDialogTitle>
+            <GlassDialogDescription>
               {forced
                 ? 'You unlocked with a recovery key. Please set a new passphrase before continuing.'
                 : 'Re-encrypts your vault with a new passphrase and generates a new recovery key.'}
-            </p>
-            {!forced && (
-              <input
-                type="password"
-                placeholder="Current passphrase"
-                value={currentPass}
-                onChange={(e) => setCurrentPass(e.target.value)}
-                required
-                autoFocus
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: 10,
-                  border: '1px solid var(--outline-variant)',
-                  background: 'var(--surface-container-low)',
-                  color: 'var(--on-surface)',
-                }}
-              />
-            )}
-            <input
-              type="password"
-              placeholder="New passphrase (min 8 chars)"
-              value={newPass}
-              onChange={(e) => setNewPass(e.target.value)}
-              required
-              autoFocus={forced}
-              style={{
-                padding: '10px 12px',
-                borderRadius: 10,
-                border: '1px solid var(--outline-variant)',
-                background: 'var(--surface-container-low)',
-                color: 'var(--on-surface)',
-              }}
-            />
-            <input
-              type="password"
-              placeholder="Confirm new passphrase"
-              value={confirmPass}
-              onChange={(e) => setConfirmPass(e.target.value)}
-              required
-              style={{
-                padding: '10px 12px',
-                borderRadius: 10,
-                border: '1px solid var(--outline-variant)',
-                background: 'var(--surface-container-low)',
-                color: 'var(--on-surface)',
-              }}
-            />
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 4 }}>
+            </GlassDialogDescription>
+
+            <form
+              id="vault-change-passphrase-form"
+              onSubmit={handleSubmit}
+              className="flex min-h-0 flex-col gap-3 overflow-y-auto py-0.5"
+            >
               {!forced && (
-                <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
-                  Cancel
-                </button>
+                <GlassInput
+                  type="password"
+                  material="clear"
+                  className="w-full"
+                  placeholder="Current passphrase"
+                  value={currentPass}
+                  onValueChange={setCurrentPass}
+                  required
+                  autoFocus
+                />
               )}
-              <button type="submit" className="btn btn-primary" disabled={busy}>
+              <GlassInput
+                type="password"
+                material="clear"
+                className="w-full"
+                placeholder="New passphrase (min 8 chars)"
+                value={newPass}
+                onValueChange={setNewPass}
+                required
+                autoFocus={forced}
+              />
+              <GlassInput
+                type="password"
+                material="clear"
+                className="w-full"
+                placeholder="Confirm new passphrase"
+                value={confirmPass}
+                onValueChange={setConfirmPass}
+                required
+              />
+            </form>
+
+            <GlassDialogFooter>
+              {!forced && (
+                <GlassDialogClose disabled={busy} onClick={onClose}>
+                  Cancel
+                </GlassDialogClose>
+              )}
+              <GlassDialogClose
+                type="submit"
+                form="vault-change-passphrase-form"
+                variant="solid"
+                disabled={busy}
+              >
                 {busy ? 'Re-encrypting...' : 'Update Passphrase'}
-              </button>
-            </div>
-          </form>
+              </GlassDialogClose>
+            </GlassDialogFooter>
+          </>
         )}
-      </div>
-    </div>
+      </GlassDialogContent>
+    </GlassDialog>
   )
 }

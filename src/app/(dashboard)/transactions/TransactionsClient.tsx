@@ -5,7 +5,24 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import * as XLSX from 'xlsx'
 import { createClient } from '@/utils/supabase/client'
-import ModalOverlay from '@/components/ModalOverlay'
+import {
+  GlassActionButton,
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassTabs,
+} from '@/components/liquid-glass'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
+import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
 import {
   getCategoryMeta,
   TRANSACTION_CATEGORIES,
@@ -30,7 +47,6 @@ import type {
   CategoryRuleRow,
   UnpaidInvoiceSummary,
 } from './types'
-import styles from './Transactions.module.css'
 
 type DirectionFilter = 'all' | 'in' | 'out'
 type PeriodFilter = 'today' | '7d' | 'this_month' | 'last_month' | 'all'
@@ -41,6 +57,94 @@ type NotifStatusFilter =
   | 'duplicate'
   | 'ignored'
   | 'failed'
+
+function RefreshIcon({ spinning = false }: { spinning?: boolean }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={spinning ? 'animate-spin' : undefined}
+    >
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <path d="M21 3v6h-6" />
+    </svg>
+  )
+}
+
+function DownloadIcon() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" x2="12" y1="15" y2="3" />
+    </svg>
+  )
+}
+
+function SearchIcon() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="11" cy="11" r="8" />
+      <path d="m21 21-4.3-4.3" />
+    </svg>
+  )
+}
+
+function CopyIcon() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </svg>
+  )
+}
+
+function TrashIcon() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 6h18" />
+      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+    </svg>
+  )
+}
 
 function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat('vi-VN').format(Math.round(amount))} ₫`
@@ -105,6 +209,17 @@ function isWithinPeriod(iso: string | null, period: PeriodFilter): boolean {
   return true
 }
 
+const NOTIF_STATUS_STYLES: Record<
+  BankNotificationRow['processing_status'],
+  string
+> = {
+  processed: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
+  duplicate: 'border-sky-500/30 bg-sky-500/15 text-sky-300',
+  ignored: 'border-white/15 bg-white/[0.06] text-slate-300',
+  failed: 'border-rose-500/35 bg-rose-500/15 text-rose-300',
+  pending: 'border-amber-500/35 bg-amber-500/15 text-amber-300',
+}
+
 export default function TransactionsClient({
   initialTransactions,
   initialNotifications,
@@ -145,12 +260,14 @@ export default function TransactionsClient({
   const [budgetAmountInput, setBudgetAmountInput] = useState('')
   const [newRuleKeyword, setNewRuleKeyword] = useState('')
   const [newRuleCategory, setNewRuleCategory] = useState('shopping')
-  const [newRuleDirection, setNewRuleDirection] = useState<'out' | 'in' | 'any'>('out')
+  const [newRuleDirection, setNewRuleDirection] = useState<
+    'out' | 'in' | 'any'
+  >('out')
 
   const [selectedTx, setSelectedTx] = useState<BankTransactionRow | null>(
     () =>
       initialTxId
-        ? initialTransactions.find((t) => t.id === initialTxId) ?? null
+        ? (initialTransactions.find((t) => t.id === initialTxId) ?? null)
         : null
   )
   const [noteDraft, setNoteDraft] = useState(
@@ -285,7 +402,8 @@ export default function TransactionsClient({
             meta: getCategoryMeta(category),
             amount: stat.amount,
             count: stat.count,
-            percent: totalOut > 0 ? Math.round((stat.amount / totalOut) * 100) : 0,
+            percent:
+              totalOut > 0 ? Math.round((stat.amount / totalOut) * 100) : 0,
             budgetLimit,
             budgetPct,
           }
@@ -336,8 +454,12 @@ export default function TransactionsClient({
 
   // 14-day daily inflow/outflow chart data
   const chartDays = useMemo(() => {
-    const days: { key: string; label: string; inflow: number; outflow: number }[] =
-      []
+    const days: {
+      key: string
+      label: string
+      inflow: number
+      outflow: number
+    }[] = []
     const now = new Date()
     for (let i = 13; i >= 0; i -= 1) {
       const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000)
@@ -399,12 +521,64 @@ export default function TransactionsClient({
     )
   }, [selectedTx, notifications])
 
+  const categoryFilterOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All Categories' },
+      ...TRANSACTION_CATEGORIES.map((c) => ({
+        value: c.id,
+        label: `${c.icon} ${c.label}`,
+      })),
+    ],
+    []
+  )
+
+  const bankFilterOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All Banks' },
+      ...availableBanks.map((bank) => ({ value: bank, label: bank })),
+    ],
+    [availableBanks]
+  )
+
+  const budgetCategoryOptions = useMemo(
+    () =>
+      TRANSACTION_CATEGORIES.filter(
+        (c) => c.id !== 'uncategorized' && c.id !== 'income'
+      ).map((c) => ({
+        value: c.id,
+        label: `${c.icon} ${c.label}`,
+      })),
+    []
+  )
+
+  const ruleCategoryOptions = useMemo(
+    () =>
+      TRANSACTION_CATEGORIES.filter((c) => c.id !== 'uncategorized').map(
+        (c) => ({
+          value: c.id,
+          label: `${c.icon} ${c.label}`,
+        })
+      ),
+    []
+  )
+
+  const ruleDirectionOptions = useMemo(
+    () => [
+      { value: 'out', label: 'Outflow' },
+      { value: 'in', label: 'Inflow' },
+      { value: 'any', label: 'Any' },
+    ],
+    []
+  )
+
   const handleRefresh = () => {
     startTransition(async () => {
       const data = await getTransactionsDashboardData()
       setTransactions(data.transactions)
       setNotifications(data.notifications)
       setRules(data.rules)
+      setBudgets(data.budgets)
+      setUnpaidInvoices(data.unpaidInvoices)
       toast.success('Refreshed bank data')
     })
   }
@@ -412,9 +586,7 @@ export default function TransactionsClient({
   const handleCategoryChange = async (txId: string, category: string) => {
     setTransactions((prev) =>
       prev.map((t) =>
-        t.id === txId
-          ? { ...t, category, category_source: 'manual' }
-          : t
+        t.id === txId ? { ...t, category, category_source: 'manual' } : t
       )
     )
     setSelectedTx((prev) =>
@@ -460,17 +632,17 @@ export default function TransactionsClient({
     }
   }
 
-  const handleAutoTagAll = () => {
-    startTransition(async () => {
-      const res = await autoTagUncategorizedTransactions()
-      const fresh = await getTransactionsDashboardData()
-      setTransactions(fresh.transactions)
-      setNotifications(fresh.notifications)
-      setRules(fresh.rules)
-      toast.success(
-        `Auto-tagged ${res.updatedCount} tx${res.backfilledBalances > 0 ? ` · synced ${res.backfilledBalances} balance(s)` : ''}`
-      )
-    })
+  const handleAutoTagAll = async () => {
+    const res = await autoTagUncategorizedTransactions()
+    const fresh = await getTransactionsDashboardData()
+    setTransactions(fresh.transactions)
+    setNotifications(fresh.notifications)
+    setRules(fresh.rules)
+    setBudgets(fresh.budgets)
+    setUnpaidInvoices(fresh.unpaidInvoices)
+    toast.success(
+      `Auto-tagged ${res.updatedCount} tx${res.backfilledBalances > 0 ? ` · synced ${res.backfilledBalances} balance(s)` : ''}`
+    )
   }
 
   const handleCreateRule = async (e: React.FormEvent) => {
@@ -559,15 +731,19 @@ export default function TransactionsClient({
   }
 
   return (
-    <div className={styles.page}>
+    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 px-4 py-4 pb-24 sm:px-6">
       {/* Header */}
-      <div className={styles.header}>
-        <div className={styles.titleGroup}>
-          <div className={styles.titleRow}>
-            <h1 className={styles.title}>Bank &amp; Cashflow</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-white">
+              Bank &amp; Cashflow
+            </h1>
             <span
-              className={`${styles.liveBadge} ${
-                isLive ? '' : styles.liveBadgeOffline
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                isLive
+                  ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                  : 'border-amber-500/35 bg-amber-500/15 text-amber-300'
               }`}
               title={
                 isLive
@@ -575,124 +751,143 @@ export default function TransactionsClient({
                   : 'Realtime connecting or standby'
               }
             >
-              <span className={styles.liveDot} />
+              <span
+                className={`size-2 rounded-full ${
+                  isLive ? 'bg-emerald-400' : 'bg-amber-400'
+                }`}
+              />
               {isLive ? 'Live' : 'Sync'}
             </span>
           </div>
-          <p className={styles.subtitle}>
+          <p className="text-xs text-slate-400">
             Real-time Vietcombank notification ledger &amp; audit trail
           </p>
         </div>
 
-        <div className={styles.headerActions}>
-          <button
-            type="button"
-            className={styles.btnSecondary}
-            onClick={() => setShowBudgetsModal(true)}
+        <div className="flex flex-wrap items-center gap-2">
+          <GlassButtonGroup
+            aria-label="Ledger tools"
+            size="md"
+            material="clear"
           >
-            Budgets ({budgets.length})
-          </button>
-          <button
-            type="button"
-            className={styles.btnSecondary}
-            onClick={() => setShowRulesModal(true)}
-          >
-            Rules ({rules.length})
-          </button>
-          <button
-            type="button"
-            className={styles.btnSecondary}
-            onClick={handleAutoTagAll}
-            disabled={isPending}
+            <GlassButtonGroupItem onClick={() => setShowBudgetsModal(true)}>
+              Budgets ({budgets.length})
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem onClick={() => setShowRulesModal(true)}>
+              Rules ({rules.length})
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem
+              aria-label="Refresh bank data"
+              onClick={handleRefresh}
+              disabled={isPending}
+            >
+              <RefreshIcon spinning={isPending} />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem
+              aria-label="Export Excel"
+              onClick={handleExportExcel}
+            >
+              <DownloadIcon />
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
+
+          <GlassActionButton
+            size="md"
+            material="tinted"
+            className="bg-indigo-600/85 text-white"
+            pendingLabel="Tagging"
+            successLabel="Tagged"
+            resetAfter={2500}
+            onAction={handleAutoTagAll}
           >
             Auto-Tag
-          </button>
-          <button
-            type="button"
-            className={styles.btnSecondary}
-            onClick={handleRefresh}
-            disabled={isPending}
-          >
-            {isPending ? 'Refreshing...' : 'Refresh'}
-          </button>
-          <button
-            type="button"
-            className={styles.btnPrimary}
-            onClick={handleExportExcel}
-          >
-            Export Excel
-          </button>
+          </GlassActionButton>
         </div>
-      </div>
+      </header>
 
-      {/* KPI Cards */}
-      <div className={styles.kpiGrid}>
-        <div className={styles.kpiCard}>
-          <span className={styles.kpiLabel}>Inflow (Thu)</span>
-          <span className={`${styles.kpiValue} ${styles.kpiValueIn}`}>
+      {/* KPI Cards (plain panels) */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="flex flex-col gap-1 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+            Inflow (Thu)
+          </span>
+          <span className="text-xl font-bold text-emerald-400 tabular-nums">
             +{formatVnd(kpis.inflow)}
           </span>
-          <span className={styles.kpiMeta}>
-            {kpis.inflowCount} incoming transfer{kpis.inflowCount === 1 ? '' : 's'}
+          <span className="text-xs text-slate-400">
+            {kpis.inflowCount} incoming transfer
+            {kpis.inflowCount === 1 ? '' : 's'}
           </span>
         </div>
 
-        <div className={styles.kpiCard}>
-          <span className={styles.kpiLabel}>Outflow (Chi)</span>
-          <span className={`${styles.kpiValue} ${styles.kpiValueOut}`}>
+        <div className="flex flex-col gap-1 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+            Outflow (Chi)
+          </span>
+          <span className="text-xl font-bold text-rose-400 tabular-nums">
             -{formatVnd(kpis.outflow)}
           </span>
-          <span className={styles.kpiMeta}>
-            {kpis.outflowCount} outgoing transfer{kpis.outflowCount === 1 ? '' : 's'}
+          <span className="text-xs text-slate-400">
+            {kpis.outflowCount} outgoing transfer
+            {kpis.outflowCount === 1 ? '' : 's'}
           </span>
         </div>
 
-        <div className={styles.kpiCard}>
-          <span className={styles.kpiLabel}>Net Cashflow</span>
+        <div className="flex flex-col gap-1 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+            Net Cashflow
+          </span>
           <span
-            className={`${styles.kpiValue} ${
-              kpis.net >= 0 ? styles.kpiValueIn : styles.kpiValueOut
+            className={`text-xl font-bold tabular-nums ${
+              kpis.net >= 0 ? 'text-emerald-400' : 'text-rose-400'
             }`}
           >
             {kpis.net >= 0 ? '+' : '-'}
             {formatVnd(Math.abs(kpis.net))}
           </span>
-          <span className={styles.kpiMeta}>
+          <span className="text-xs text-slate-400">
             {periodTransactions.length} total in selected period
           </span>
         </div>
 
-        <div className={styles.kpiCard}>
-          <span className={styles.kpiLabel}>Latest Balance</span>
-          <span className={styles.kpiValue}>
+        <div className="flex flex-col gap-1 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+            Latest Balance
+          </span>
+          <span className="text-xl font-bold text-white tabular-nums">
             {kpis.latestBalance !== null ? formatVnd(kpis.latestBalance) : '—'}
           </span>
-          <span className={styles.kpiMeta}>
+          <span className="truncate text-xs text-slate-400">
             {kpis.latestBalance !== null
               ? `${kpis.latestBalanceAccount ?? 'VCB'} · ${formatDateTimeVn(kpis.latestBalanceAt)}`
               : 'Waiting for notification with balance'}
           </span>
         </div>
-      </div>
+      </section>
 
-      {/* 14-Day Cashflow Chart + Expense Breakdown */}
-      <div className={styles.chartsRow}>
-        <div className={styles.chartCard}>
-          <div className={styles.chartHeader}>
-            <h2 className={styles.chartTitle}>14-Day Cashflow (Inflow vs Outflow)</h2>
-            <div className={styles.chartLegend}>
-              <span className={styles.legendItem}>
-                <span className={styles.legendSwatchIn} /> Inflow
+      {/* 14-Day Cashflow Chart + Expense Breakdown (plain panels) */}
+      <section className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-white">
+              14-Day Cashflow (Inflow vs Outflow)
+            </h2>
+            <div className="flex items-center gap-3 text-xs text-slate-400">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-2.5 rounded-sm bg-emerald-500" />
+                Inflow
               </span>
-              <span className={styles.legendItem}>
-                <span className={styles.legendSwatchOut} /> Outflow
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-2.5 rounded-sm bg-rose-400" />
+                Outflow
               </span>
             </div>
           </div>
 
-          <div className={styles.chartWrap}>
+          <div className="h-[156px] w-full">
             <svg
-              className={styles.chartSvg}
+              className="h-full w-full overflow-visible"
               viewBox="0 0 700 150"
               preserveAspectRatio="none"
               role="img"
@@ -703,7 +898,7 @@ export default function TransactionsClient({
                 y1="122"
                 x2="700"
                 y2="122"
-                stroke="rgba(51,65,85,0.7)"
+                stroke="rgba(255,255,255,0.12)"
                 strokeWidth="1"
               />
               {chartDays.map((day, idx) => {
@@ -723,7 +918,7 @@ export default function TransactionsClient({
                     key={day.key}
                     onMouseEnter={() => setHoveredDay(day)}
                     onMouseLeave={() => setHoveredDay(null)}
-                    style={{ cursor: 'pointer' }}
+                    className="cursor-pointer"
                   >
                     <rect
                       x={idx * groupWidth}
@@ -765,46 +960,52 @@ export default function TransactionsClient({
             </svg>
           </div>
 
-          <div className={styles.chartTooltip}>
+          <div className="flex min-h-5 flex-wrap items-center gap-3 text-xs text-slate-400">
             {hoveredDay ? (
               <>
-                <strong>{hoveredDay.label}:</strong>
-                <span style={{ color: '#22c55e' }}>
+                <strong className="text-white">{hoveredDay.label}:</strong>
+                <span className="text-emerald-400 tabular-nums">
                   +{formatVnd(hoveredDay.inflow)}
                 </span>
-                <span style={{ color: '#f87171' }}>
+                <span className="text-rose-400 tabular-nums">
                   -{formatVnd(hoveredDay.outflow)}
                 </span>
-                <span>
+                <span className="tabular-nums">
                   Net:{' '}
                   {hoveredDay.inflow - hoveredDay.outflow >= 0 ? '+' : '-'}
                   {formatVnd(Math.abs(hoveredDay.inflow - hoveredDay.outflow))}
                 </span>
               </>
             ) : (
-              <span>Hover over any day bar to inspect daily inflow &amp; outflow</span>
+              <span>
+                Hover over any day bar to inspect daily inflow &amp; outflow
+              </span>
             )}
           </div>
         </div>
 
-        <div className={styles.chartCard}>
-          <div className={styles.chartHeader}>
-            <h2 className={styles.chartTitle}>Expense Breakdown</h2>
+        <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-white">
+              Expense Breakdown
+            </h2>
             {categoryFilter !== 'all' && (
-              <button
-                type="button"
-                className={styles.refBtn}
+              <GlassButton
+                size="sm"
+                material="clear"
                 onClick={() => setCategoryFilter('all')}
               >
                 Clear filter
-              </button>
+              </GlassButton>
             )}
           </div>
 
           {expenseBreakdown.items.length === 0 ? (
-            <div className={styles.muted}>No outgoing expenses in selected period.</div>
+            <div className="py-6 text-center text-xs text-slate-400">
+              No outgoing expenses in selected period.
+            </div>
           ) : (
-            <div className={styles.breakdownList}>
+            <div className="flex flex-col gap-2">
               {expenseBreakdown.items.slice(0, 6).map((item) => {
                 const isActive = categoryFilter === item.category
                 const barColor =
@@ -824,28 +1025,30 @@ export default function TransactionsClient({
                   <button
                     key={item.category}
                     type="button"
-                    className={`${styles.breakdownItem} ${
-                      isActive ? styles.breakdownItemActive : ''
-                    }`}
                     onClick={() =>
                       setCategoryFilter(isActive ? 'all' : item.category)
                     }
+                    className={`flex flex-col gap-1.5 rounded-xl border px-3 py-2 text-left transition-colors ${
+                      isActive
+                        ? 'border-sky-400/50 bg-sky-500/15'
+                        : 'border-white/5 bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.05]'
+                    }`}
                   >
-                    <div className={styles.breakdownTop}>
-                      <span>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-white">
                         {item.meta.icon} {item.meta.label}{' '}
-                        <span className={styles.muted}>({item.count})</span>
+                        <span className="text-slate-400">({item.count})</span>
                       </span>
-                      <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                      <span className="font-semibold text-slate-200 tabular-nums">
                         {formatVnd(item.amount)}
                         {item.budgetLimit
                           ? ` / ${formatVnd(item.budgetLimit)} (${item.budgetPct}%)`
                           : ` · ${item.percent}%`}
                       </span>
                     </div>
-                    <div className={styles.breakdownBarBg}>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                       <div
-                        className={styles.breakdownBarFill}
+                        className="h-full rounded-full transition-all"
                         style={{
                           width: `${barWidth}%`,
                           background: barColor,
@@ -858,114 +1061,91 @@ export default function TransactionsClient({
             </div>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* Tabs */}
-      <div className={styles.tabsBar}>
-        <div className={styles.tabGroup}>
-          <button
-            type="button"
-            className={`${styles.tabBtn} ${
-              activeTab === 'transactions' ? styles.tabBtnActive : ''
-            }`}
-            onClick={() => setActiveTab('transactions')}
-          >
-            Transactions
-            <span className={styles.countPill}>{filteredTransactions.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`${styles.tabBtn} ${
-              activeTab === 'notifications' ? styles.tabBtnActive : ''
-            }`}
-            onClick={() => setActiveTab('notifications')}
-          >
-            Notifications Log
-            <span
-              className={`${styles.countPill} ${
-                failedCount > 0 ? styles.countPillAlert : ''
-              }`}
-            >
-              {failedCount > 0 ? `${failedCount} failed` : notifications.length}
-            </span>
-          </button>
-        </div>
+      {/* Tabs + Search + Select Row (48px lg row) */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <GlassTabs
+          aria-label="Ledger view"
+          size="lg"
+          value={activeTab}
+          onValueChange={setActiveTab}
+          options={[
+            {
+              value: 'transactions',
+              label: `Transactions (${filteredTransactions.length})`,
+            },
+            {
+              value: 'notifications',
+              label: `Notifications (${failedCount > 0 ? `${failedCount} failed` : notifications.length})`,
+            },
+          ]}
+        />
 
-        <div className={styles.searchRow}>
-          <input
-            type="search"
-            className={styles.searchInput}
+        <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+          <GlassInput
+            size="lg"
+            material="clear"
+            className="w-full sm:w-72"
+            start={<SearchIcon />}
+            clearLabel="Clear search"
             placeholder={
               activeTab === 'transactions'
-                ? 'Search description, Ref, category...'
-                : 'Search raw notification, app, error...'
+                ? 'Search description, ref, amount...'
+                : 'Search raw notification, app...'
             }
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onValueChange={setSearchQuery}
           />
+
           {activeTab === 'transactions' && (
-            <select
-              className={styles.selectInput}
+            <GlassSelect
+              label={<span className="sr-only">Filter by category</span>}
+              className="w-full sm:w-52"
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              aria-label="Filter by category"
-            >
-              <option value="all">All Categories</option>
-              {TRANSACTION_CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.icon} {c.label}
-                </option>
-              ))}
-            </select>
+              onValueChange={(val) => setCategoryFilter(val ?? 'all')}
+              options={categoryFilterOptions}
+            />
           )}
+
           {activeTab === 'transactions' && availableBanks.length > 0 && (
-            <select
-              className={styles.selectInput}
+            <GlassSelect
+              label={<span className="sr-only">Filter by bank</span>}
+              className="w-full sm:w-44"
               value={bankFilter}
-              onChange={(e) => setBankFilter(e.target.value)}
-              aria-label="Filter by bank"
-            >
-              <option value="all">All Banks</option>
-              {availableBanks.map((bank) => (
-                <option key={bank} value={bank}>
-                  {bank}
-                </option>
-              ))}
-            </select>
+              onValueChange={(val) => setBankFilter(val ?? 'all')}
+              options={bankFilterOptions}
+            />
           )}
         </div>
       </div>
 
       {activeTab === 'transactions' ? (
         <>
-          <div className={styles.filtersBar}>
-            <div className={styles.pillGroup}>
-              {(
-                [
-                  ['all', 'All'],
-                  ['in', 'Inflow (+)'],
-                  ['out', 'Outflow (-)'],
-                ] as const
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  className={`${styles.filterPill} ${
-                    directionFilter === val ? styles.filterPillActive : ''
-                  }`}
-                  onClick={() => setDirectionFilter(val)}
-                >
-                  {label}
-                </button>
-              ))}
+          {/* Filter Row (40px md row) */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <GlassTabs
+                aria-label="Direction filter"
+                size="md"
+                value={directionFilter}
+                onValueChange={setDirectionFilter}
+                options={[
+                  { value: 'all', label: 'All' },
+                  { value: 'in', label: 'Inflow (+)' },
+                  { value: 'out', label: 'Outflow (-)' },
+                ]}
+              />
+
               {uncategorizedCount > 0 && (
-                <button
-                  type="button"
-                  className={`${styles.filterPill} ${
+                <GlassButton
+                  size="md"
+                  material={categoryFilter === 'uncategorized' ? 'tinted' : 'clear'}
+                  className={
                     categoryFilter === 'uncategorized'
-                      ? styles.filterPillActive
+                      ? 'bg-amber-500/80 text-white'
                       : ''
-                  }`}
+                  }
                   onClick={() =>
                     setCategoryFilter(
                       categoryFilter === 'uncategorized'
@@ -974,124 +1154,151 @@ export default function TransactionsClient({
                     )
                   }
                 >
-                  ❓ Uncategorized ({uncategorizedCount})
-                </button>
+                  Uncategorized ({uncategorizedCount})
+                </GlassButton>
               )}
             </div>
 
-            <div className={styles.pillGroup}>
-              {(
-                [
-                  ['today', 'Today'],
-                  ['7d', '7 Days'],
-                  ['this_month', 'This Month'],
-                  ['last_month', 'Last Month'],
-                  ['all', 'All Time'],
-                ] as const
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  className={`${styles.filterPill} ${
-                    periodFilter === val ? styles.filterPillActive : ''
-                  }`}
-                  onClick={() => setPeriodFilter(val)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <GlassTabs
+              aria-label="Period filter"
+              size="md"
+              value={periodFilter}
+              onValueChange={setPeriodFilter}
+              options={[
+                { value: 'today', label: 'Today' },
+                { value: '7d', label: '7 Days' },
+                { value: 'this_month', label: 'This Month' },
+                { value: 'last_month', label: 'Last Month' },
+                { value: 'all', label: 'All Time' },
+              ]}
+            />
           </div>
 
-          <div className={styles.tableCard}>
-            <div className={styles.tableWrap}>
+          {/* Transactions Table (plain panel) */}
+          <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+            <div className="overflow-x-auto">
               {filteredTransactions.length === 0 ? (
-                <div className={styles.emptyState}>
+                <div className="py-12 text-center text-sm text-slate-400">
                   No transactions match the current filter.
                 </div>
               ) : (
-                <table className={styles.table}>
+                <table className="w-full border-collapse text-left text-sm">
                   <thead>
-                    <tr>
-                      <th className={styles.colType}>Type</th>
-                      <th className={`${styles.colCategory} ${styles.hideMobile}`}>Category</th>
-                      <th className={`${styles.colTime} ${styles.hideMobile}`}>Time</th>
-                      <th>Description</th>
-                      <th className={`${styles.colRef} ${styles.hideMobile}`}>Reference</th>
-                      <th className={styles.colAmount}>Amount</th>
+                    <tr className="border-b border-white/10 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                      <th className="px-4 py-3">Type</th>
+                      <th className="hidden px-4 py-3 md:table-cell">
+                        Category
+                      </th>
+                      <th className="hidden px-4 py-3 md:table-cell">Time</th>
+                      <th className="px-4 py-3">Description</th>
+                      <th className="hidden px-4 py-3 md:table-cell">
+                        Reference
+                      </th>
+                      <th className="px-4 py-3 text-right">Amount</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {filteredTransactions.map((tx) => (
-                      <tr
-                        key={tx.id}
-                        className={styles.txRow}
-                        onClick={() => openTxDrawer(tx)}
-                      >
-                        <td>
-                          <span
-                            className={`${styles.dirBadge} ${
-                              tx.direction === 'in'
-                                ? styles.dirIn
-                                : styles.dirOut
-                            }`}
-                          >
-                            {tx.direction === 'in' ? '↓ IN' : '↑ OUT'}
-                          </span>
-                        </td>
-                        <td className={styles.hideMobile} onClick={(e) => e.stopPropagation()}>
-                          <select
-                            className={styles.catSelect}
-                            value={tx.category ?? 'uncategorized'}
-                            aria-label="Transaction category"
-                            onChange={(e) =>
-                              handleCategoryChange(tx.id, e.target.value)
-                            }
-                          >
-                            {TRANSACTION_CATEGORIES.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.icon} {c.label}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className={styles.hideMobile}>
-                          <div className={styles.muted}>
-                            {formatDateTimeVn(tx.transaction_at ?? tx.created_at)}
-                          </div>
-                          {tx.account_number && (
-                            <div className={styles.muted} style={{ fontSize: '0.72rem', opacity: 0.75 }}>
-                              {tx.account_number}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <div className={styles.descText} title={tx.description ?? undefined}>
-                            {tx.description || (
-                              <span className={styles.muted}>No description</span>
-                            )}
-                          </div>
-                          {tx.note && (
-                            <div
-                              className={styles.muted}
-                              style={{
-                                marginTop: '0.2rem',
-                                color: '#e2e8f0',
-                                fontSize: '0.78rem',
-                              }}
+                  <tbody className="divide-y divide-white/[0.06]">
+                    {filteredTransactions.map((tx) => {
+                      const billCode = tx.description
+                        ?.match(/\b(MDBILL[A-Z0-9]{6,12})\b/i)?.[1]
+                        ?.toUpperCase()
+                      const isPayrollMatch = /\bMDPAY[A-Z0-9]{6,12}\b/i.test(
+                        tx.description ?? ''
+                      )
+                      const matchedInv =
+                        tx.direction === 'in'
+                          ? unpaidInvoices.find((inv) => {
+                              const approxVnd =
+                                inv.total > 100000
+                                  ? inv.total
+                                  : inv.total * 25000
+                              return (
+                                approxVnd > 0 &&
+                                Math.abs(tx.amount - approxVnd) / approxVnd <=
+                                  0.03
+                              )
+                            })
+                          : undefined
+
+                      return (
+                        <tr
+                          key={tx.id}
+                          onClick={() => openTxDrawer(tx)}
+                          className="cursor-pointer transition-colors hover:bg-white/[0.04]"
+                        >
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                                tx.direction === 'in'
+                                  ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                                  : 'border-rose-500/30 bg-rose-500/15 text-rose-300'
+                              }`}
                             >
-                              📝 {tx.note}
-                            </div>
-                          )}
-                          <div
-                            className={styles.showMobileOnly}
-                            style={{ marginTop: '0.35rem' }}
+                              {tx.direction === 'in' ? '↓ IN' : '↑ OUT'}
+                            </span>
+                          </td>
+
+                          <td
+                            className="hidden px-4 py-3 md:table-cell"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                            <select
+                              className="h-8 rounded-full border border-white/15 bg-white/[0.06] px-2.5 text-xs font-medium text-white outline-none focus:border-sky-400"
+                              value={tx.category ?? 'uncategorized'}
+                              aria-label="Transaction category"
+                              onChange={(e) =>
+                                handleCategoryChange(tx.id, e.target.value)
+                              }
+                            >
+                              {TRANSACTION_CATEGORIES.map((c) => (
+                                <option
+                                  key={c.id}
+                                  value={c.id}
+                                  className="bg-slate-900 text-white"
+                                >
+                                  {c.icon} {c.label}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+
+                          <td className="hidden px-4 py-3 whitespace-nowrap md:table-cell">
+                            <div className="text-xs text-slate-300">
+                              {formatDateTimeVn(
+                                tx.transaction_at ?? tx.created_at
+                              )}
+                            </div>
+                            {tx.account_number && (
+                              <div className="text-[11px] text-slate-500">
+                                {tx.account_number}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="max-w-[340px] px-4 py-3">
+                            <div
+                              className="truncate font-medium text-white"
+                              title={tx.description ?? undefined}
+                            >
+                              {tx.description || (
+                                <span className="text-slate-500">
+                                  No description
+                                </span>
+                              )}
+                            </div>
+
+                            {tx.note && (
+                              <div className="mt-1 truncate text-xs text-slate-300">
+                                📝 {tx.note}
+                              </div>
+                            )}
+
+                            <div
+                              className="mt-1.5 flex flex-wrap items-center gap-2 md:hidden"
+                              onClick={(e) => e.stopPropagation()}
+                            >
                               <select
-                                className={styles.catSelect}
-                                style={{ fontSize: '0.72rem', padding: '0.16rem 0.4rem' }}
+                                className="h-7 rounded-full border border-white/15 bg-white/[0.06] px-2 text-[11px] font-medium text-white outline-none"
                                 value={tx.category ?? 'uncategorized'}
                                 aria-label="Transaction category mobile"
                                 onChange={(e) =>
@@ -1099,286 +1306,103 @@ export default function TransactionsClient({
                                 }
                               >
                                 {TRANSACTION_CATEGORIES.map((c) => (
-                                  <option key={c.id} value={c.id}>
+                                  <option
+                                    key={c.id}
+                                    value={c.id}
+                                    className="bg-slate-900 text-white"
+                                  >
                                     {c.icon} {c.label}
                                   </option>
                                 ))}
                               </select>
-                              <span className={styles.muted} style={{ fontSize: '0.72rem' }}>
-                                {formatDateTimeVn(tx.transaction_at ?? tx.created_at)}
+                              <span className="text-[11px] text-slate-400">
+                                {formatDateTimeVn(
+                                  tx.transaction_at ?? tx.created_at
+                                )}
                               </span>
                             </div>
-                          </div>
-                          {(() => {
-                            const billCode = tx.description?.match(
-                              /\b(MDBILL[A-Z0-9]{6,12})\b/i
-                            )?.[1]?.toUpperCase()
-                            if (!billCode) return null
-                            return (
-                              <Link
-                                href={`/bills?code=${encodeURIComponent(billCode)}`}
-                                onClick={(e) => e.stopPropagation()}
-                                className={styles.refBtn}
-                                style={{
-                                  marginTop: '0.25rem',
-                                  textDecoration: 'none',
-                                  color: '#bbf7d0',
-                                  borderColor: 'rgba(34, 197, 94, 0.35)',
-                                }}
-                              >
-                                View Bill ({billCode})
-                              </Link>
-                            )
-                          })()}
-                          {/\bMDPAY[A-Z0-9]{6,12}\b/i.test(tx.description ?? '') && (
-                            <Link
-                              href="/payroll"
-                              onClick={(e) => e.stopPropagation()}
-                              className={styles.refBtn}
-                              style={{ marginTop: '0.25rem', textDecoration: 'none', color: '#c7d2fe', borderColor: 'rgba(129, 140, 248, 0.35)' }}
-                            >
-                              Payroll Match
-                            </Link>
-                          )}
-                          {tx.direction === 'in' &&
-                            (() => {
-                              const matchedInv = unpaidInvoices.find((inv) => {
-                                const approxVnd =
-                                  inv.total > 100000
-                                    ? inv.total
-                                    : inv.total * 25000
-                                return (
-                                  approxVnd > 0 &&
-                                  Math.abs(tx.amount - approxVnd) / approxVnd <=
-                                    0.03
-                                )
-                              })
-                              if (!matchedInv) return null
-                              return (
-                                <button
-                                  type="button"
-                                  className={styles.refBtn}
-                                  style={{
-                                    marginTop: '0.25rem',
-                                    color: '#fde68a',
-                                    borderColor: 'rgba(251, 191, 36, 0.45)',
-                                  }}
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    startTransition(async () => {
-                                      const res = await markInvoicePaidFromTx(
-                                        matchedInv.id
-                                      )
-                                      if (res.ok) {
-                                        setUnpaidInvoices((prev) =>
-                                          prev.filter(
-                                            (i) => i.id !== matchedInv.id
-                                          )
-                                        )
-                                        toast.success(
-                                          `Invoice #${matchedInv.invoice_number} marked Paid!`
-                                        )
-                                      }
-                                    })
-                                  }}
-                                >
-                                  Mark Invoice #{matchedInv.invoice_number} Paid
-                                </button>
-                              )
-                            })()}
-                        </td>
-                        <td className={styles.hideMobile}>
-                          {tx.reference ? (
-                            <button
-                              type="button"
-                              className={styles.refBtn}
-                              style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                handleCopy(tx.reference!, 'reference')
-                              }}
-                              title="Click to copy reference"
-                            >
-                              {tx.reference}
-                            </button>
-                          ) : (
-                            <span className={styles.muted}>—</span>
-                          )}
-                        </td>
-                        <td
-                          className={`${styles.amountCell} ${
-                            tx.direction === 'in'
-                              ? styles.kpiValueIn
-                              : styles.kpiValueOut
-                          }`}
-                        >
-                          {tx.direction === 'in' ? '+' : '-'}
-                          {formatVnd(tx.amount)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className={styles.filtersBar}>
-            <div className={styles.pillGroup}>
-              {(
-                [
-                  ['all', 'All'],
-                  ['processed', 'Processed'],
-                  ['duplicate', 'Duplicate'],
-                  ['ignored', 'Ignored'],
-                  ['failed', 'Failed'],
-                ] as const
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  className={`${styles.filterPill} ${
-                    notifStatusFilter === val ? styles.filterPillActive : ''
-                  }`}
-                  onClick={() => setNotifStatusFilter(val)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
 
-            {failedCount > 0 && (
-              <button
-                type="button"
-                className={styles.btnPrimary}
-                onClick={handleReparseAllFailed}
-                disabled={isPending}
-              >
-                {isPending
-                  ? 'Reparsing...'
-                  : `Reparse All Failed (${failedCount})`}
-              </button>
-            )}
-          </div>
-
-          <div className={styles.tableCard}>
-            <div className={styles.tableWrap}>
-              {filteredNotifications.length === 0 ? (
-                <div className={styles.emptyState}>
-                  No notifications match the current filter.
-                </div>
-              ) : (
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>Status</th>
-                      <th className={styles.hideMobile}>App</th>
-                      <th className={styles.hideMobile}>Received</th>
-                      <th>Notification Content</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredNotifications.map((notif) => {
-                      const statusClass =
-                        notif.processing_status === 'processed'
-                          ? styles.statusProcessed
-                          : notif.processing_status === 'duplicate'
-                            ? styles.statusDuplicate
-                            : notif.processing_status === 'ignored'
-                              ? styles.statusIgnored
-                              : notif.processing_status === 'failed'
-                                ? styles.statusFailed
-                                : styles.statusPending
-
-                      return (
-                        <tr key={notif.id}>
-                          <td>
-                            <span
-                              className={`${styles.statusBadge} ${statusClass}`}
-                            >
-                              {notif.processing_status}
-                            </span>
-                          </td>
-                          <td className={styles.hideMobile}>
-                            <span className={styles.muted}>{notif.app}</span>
-                          </td>
-                          <td className={styles.hideMobile}>
-                            <span className={styles.muted}>
-                              {formatDateTimeVn(
-                                notif.received_at ?? notif.created_at
-                              )}
-                            </span>
-                          </td>
-                          <td>
-                            <div
-                              className={`${styles.showMobileOnly} ${styles.muted}`}
-                              style={{ fontSize: '0.72rem', marginBottom: '0.2rem' }}
-                            >
-                              {notif.app} ·{' '}
-                              {formatDateTimeVn(
-                                notif.received_at ?? notif.created_at
-                              )}
-                            </div>
-                            <div className={styles.notifText}>
-                              {notif.notification}
-                            </div>
-                            {notif.parse_error && (
+                            {(billCode || isPayrollMatch || matchedInv) && (
                               <div
-                                className={styles.muted}
-                                style={{ marginTop: '0.25rem' }}
+                                className="mt-1.5 flex flex-wrap items-center gap-2"
+                                onClick={(e) => e.stopPropagation()}
                               >
-                                Note: {notif.parse_error}
+                                {billCode && (
+                                  <Link
+                                    href={`/bills?code=${encodeURIComponent(billCode)}`}
+                                    className="inline-flex items-center rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20"
+                                  >
+                                    View Bill ({billCode})
+                                  </Link>
+                                )}
+                                {isPayrollMatch && (
+                                  <Link
+                                    href="/payroll"
+                                    className="inline-flex items-center rounded-full border border-indigo-400/35 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200 hover:bg-indigo-500/20"
+                                  >
+                                    Payroll Match
+                                  </Link>
+                                )}
+                                {matchedInv && (
+                                  <button
+                                    type="button"
+                                    className="inline-flex cursor-pointer items-center rounded-full border border-amber-400/45 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25"
+                                    onClick={() => {
+                                      startTransition(async () => {
+                                        const res =
+                                          await markInvoicePaidFromTx(
+                                            matchedInv.id
+                                          )
+                                        if (res.ok) {
+                                          setUnpaidInvoices((prev) =>
+                                            prev.filter(
+                                              (i) => i.id !== matchedInv.id
+                                            )
+                                          )
+                                          toast.success(
+                                            `Invoice #${matchedInv.invoice_number} marked Paid!`
+                                          )
+                                        }
+                                      })
+                                    }}
+                                  >
+                                    Mark Invoice #{matchedInv.invoice_number}{' '}
+                                    Paid
+                                  </button>
+                                )}
                               </div>
                             )}
                           </td>
-                          <td>
-                            <div
-                              style={{
-                                display: 'flex',
-                                gap: '0.4rem',
-                                flexWrap: 'wrap',
-                              }}
-                            >
+
+                          <td
+                            className="hidden max-w-[160px] px-4 py-3 md:table-cell"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {tx.reference ? (
                               <button
                                 type="button"
-                                className={styles.refBtn}
+                                className="inline-flex max-w-full cursor-pointer items-center gap-1 truncate rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs text-slate-300 hover:border-white/25 hover:text-white"
                                 onClick={() =>
-                                  handleCopy(notif.notification, 'notification')
+                                  handleCopy(tx.reference!, 'reference')
                                 }
+                                title="Click to copy reference"
                               >
-                                Copy
+                                <span className="truncate">{tx.reference}</span>
                               </button>
-                              {notif.processing_status === 'failed' && (
-                                <button
-                                  type="button"
-                                  className={styles.btnPrimary}
-                                  style={{ padding: '0.22rem 0.6rem', fontSize: '0.75rem' }}
-                                  onClick={() => handleReparseOne(notif.id)}
-                                  disabled={reparsingId === notif.id}
-                                >
-                                  {reparsingId === notif.id
-                                    ? 'Reparsing...'
-                                    : 'Reparse'}
-                                </button>
-                              )}
-                              {notif.transaction_id && (
-                                <button
-                                  type="button"
-                                  className={styles.refBtn}
-                                  onClick={() => {
-                                    const tx = transactions.find(
-                                      (t) => t.id === notif.transaction_id
-                                    )
-                                    if (tx) openTxDrawer(tx)
-                                  }}
-                                >
-                                  View Tx
-                                </button>
-                              )}
-                            </div>
+                            ) : (
+                              <span className="text-slate-500">—</span>
+                            )}
+                          </td>
+
+                          <td
+                            className={`px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums ${
+                              tx.direction === 'in'
+                                ? 'text-emerald-400'
+                                : 'text-rose-400'
+                            }`}
+                          >
+                            {tx.direction === 'in' ? '+' : '-'}
+                            {formatVnd(tx.amount)}
                           </td>
                         </tr>
                       )
@@ -1389,369 +1413,501 @@ export default function TransactionsClient({
             </div>
           </div>
         </>
+      ) : (
+        <>
+          {/* Notifications Filter Row (40px md row) */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <GlassTabs
+              aria-label="Notification status filter"
+              size="md"
+              value={notifStatusFilter}
+              onValueChange={setNotifStatusFilter}
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'processed', label: 'Processed' },
+                { value: 'duplicate', label: 'Duplicate' },
+                { value: 'ignored', label: 'Ignored' },
+                { value: 'failed', label: 'Failed' },
+              ]}
+            />
+
+            {failedCount > 0 && (
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-blue-600 text-white"
+                onClick={handleReparseAllFailed}
+                disabled={isPending}
+              >
+                {isPending
+                  ? 'Reparsing...'
+                  : `Reparse All Failed (${failedCount})`}
+              </GlassButton>
+            )}
+          </div>
+
+          {/* Notifications Table (plain panel) */}
+          <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+            <div className="overflow-x-auto">
+              {filteredNotifications.length === 0 ? (
+                <div className="py-12 text-center text-sm text-slate-400">
+                  No notifications match the current filter.
+                </div>
+              ) : (
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-white/10 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                      <th className="px-4 py-3">Status</th>
+                      <th className="hidden px-4 py-3 md:table-cell">App</th>
+                      <th className="hidden px-4 py-3 md:table-cell">
+                        Received
+                      </th>
+                      <th className="px-4 py-3">Notification Content</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.06]">
+                    {filteredNotifications.map((notif) => (
+                      <tr
+                        key={notif.id}
+                        className="transition-colors hover:bg-white/[0.03]"
+                      >
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${
+                              NOTIF_STATUS_STYLES[notif.processing_status]
+                            }`}
+                          >
+                            {notif.processing_status}
+                          </span>
+                        </td>
+
+                        <td className="hidden px-4 py-3 text-xs text-slate-400 md:table-cell">
+                          {notif.app}
+                        </td>
+
+                        <td className="hidden px-4 py-3 text-xs whitespace-nowrap text-slate-400 md:table-cell">
+                          {formatDateTimeVn(
+                            notif.received_at ?? notif.created_at
+                          )}
+                        </td>
+
+                        <td className="max-w-[420px] px-4 py-3">
+                          <div className="mb-1 text-[11px] text-slate-400 md:hidden">
+                            {notif.app} ·{' '}
+                            {formatDateTimeVn(
+                              notif.received_at ?? notif.created_at
+                            )}
+                          </div>
+                          <div className="text-xs leading-relaxed break-words text-slate-200">
+                            {notif.notification}
+                          </div>
+                          {notif.parse_error && (
+                            <div className="mt-1 text-xs text-rose-300">
+                              Note: {notif.parse_error}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <GlassButtonGroup
+                              aria-label="Notification actions"
+                              size="sm"
+                              material="clear"
+                            >
+                              <GlassButtonGroupItem
+                                aria-label="Copy notification"
+                                onClick={() =>
+                                  handleCopy(notif.notification, 'notification')
+                                }
+                              >
+                                <CopyIcon />
+                              </GlassButtonGroupItem>
+                              {notif.transaction_id && (
+                                <GlassButtonGroupItem
+                                  onClick={() => {
+                                    const tx = transactions.find(
+                                      (t) => t.id === notif.transaction_id
+                                    )
+                                    if (tx) openTxDrawer(tx)
+                                  }}
+                                >
+                                  View Tx
+                                </GlassButtonGroupItem>
+                              )}
+                            </GlassButtonGroup>
+
+                            {notif.processing_status === 'failed' && (
+                              <GlassButton
+                                size="sm"
+                                material="tinted"
+                                className="bg-blue-600 text-white"
+                                onClick={() => handleReparseOne(notif.id)}
+                                disabled={reparsingId === notif.id}
+                              >
+                                {reparsingId === notif.id
+                                  ? 'Reparsing...'
+                                  : 'Reparse'}
+                              </GlassButton>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </>
       )}
 
-      {/* Transaction Detail Drawer */}
-      {selectedTx && (
-        <div
-          className={styles.drawerBackdrop}
-          onClick={() => setSelectedTx(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Transaction details"
-        >
-          <div
-            className={styles.drawerPanel}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className={styles.drawerHeader}>
-              <h2 className={styles.drawerTitle}>Transaction Details</h2>
-              <button
-                type="button"
-                className={styles.closeBtn}
-                onClick={() => setSelectedTx(null)}
-                aria-label="Close drawer"
-              >
-                ×
-              </button>
-            </div>
+      {/* Transaction Detail Dialog */}
+      <GlassDialog
+        open={!!selectedTx}
+        onOpenChange={(open) => {
+          if (!open) setSelectedTx(null)
+        }}
+      >
+        <GlassDialogContent>
+          <GlassDialogTitle>Transaction Details</GlassDialogTitle>
+          {selectedTx && (
+            <>
+              <GlassDialogDescription>
+                {selectedTx.bank_app} ·{' '}
+                {formatDateTimeVn(
+                  selectedTx.transaction_at ?? selectedTx.created_at
+                )}
+              </GlassDialogDescription>
 
-            <div className={styles.detailList}>
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Amount</span>
-                <span
-                  className={`${styles.kpiValue} ${
-                    selectedTx.direction === 'in'
-                      ? styles.kpiValueIn
-                      : styles.kpiValueOut
-                  }`}
-                >
-                  {selectedTx.direction === 'in' ? '+' : '-'}
-                  {formatVnd(selectedTx.amount)}
-                </span>
-              </div>
+              <div className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-1 text-sm">
+                <div className="flex items-baseline justify-between gap-2 rounded-xl border border-current/10 bg-current/[0.04] px-3 py-2.5">
+                  <span className="text-xs opacity-70">Amount</span>
+                  <span
+                    className={`text-lg font-bold tabular-nums ${
+                      selectedTx.direction === 'in'
+                        ? 'text-emerald-400'
+                        : 'text-rose-400'
+                    }`}
+                  >
+                    {selectedTx.direction === 'in' ? '+' : '-'}
+                    {formatVnd(selectedTx.amount)}
+                  </span>
+                </div>
 
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>
-                  Category ({selectedTx.category_source || 'auto'})
-                </span>
-                <select
-                  className={styles.catSelect}
-                  style={{ padding: '0.45rem 0.7rem', fontSize: '0.86rem' }}
+                <GlassSelect
+                  label={`Category (${selectedTx.category_source || 'auto'})`}
+                  className="w-full"
                   value={selectedTx.category ?? 'uncategorized'}
-                  onChange={(e) =>
-                    handleCategoryChange(selectedTx.id, e.target.value)
-                  }
-                >
-                  {TRANSACTION_CATEGORIES.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.icon} {c.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  onValueChange={(val) => {
+                    if (val) handleCategoryChange(selectedTx.id, val)
+                  }}
+                  options={TRANSACTION_CATEGORIES.map((c) => ({
+                    value: c.id,
+                    label: `${c.icon} ${c.label}`,
+                  }))}
+                />
 
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Bank &amp; Account</span>
-                <span className={styles.detailValue}>
-                  {selectedTx.bank_app} · {selectedTx.account_number || '—'}
-                </span>
-              </div>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-xl border border-current/10 bg-current/[0.03] px-3 py-2">
+                    <div className="opacity-60">Account</div>
+                    <div className="mt-0.5 font-medium">
+                      {selectedTx.account_number || '—'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-current/10 bg-current/[0.03] px-3 py-2">
+                    <div className="opacity-60">Ending Balance</div>
+                    <div className="mt-0.5 font-medium tabular-nums">
+                      {selectedTx.balance !== null
+                        ? formatVnd(selectedTx.balance)
+                        : '—'}
+                    </div>
+                  </div>
+                </div>
 
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Transaction Time</span>
-                <span className={styles.detailValue}>
-                  {formatDateTimeVn(
-                    selectedTx.transaction_at ?? selectedTx.created_at
-                  )}
-                </span>
-              </div>
+                <div className="rounded-xl border border-current/10 bg-current/[0.03] px-3 py-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="opacity-60">Reference</span>
+                    {selectedTx.reference && (
+                      <button
+                        type="button"
+                        className="cursor-pointer font-medium text-sky-400 hover:underline"
+                        onClick={() =>
+                          handleCopy(selectedTx.reference!, 'reference')
+                        }
+                      >
+                        Copy
+                      </button>
+                    )}
+                  </div>
+                  <div className="mt-0.5 font-mono break-all">
+                    {selectedTx.reference || '—'}
+                  </div>
+                </div>
 
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Reference</span>
-                <span className={styles.detailValue}>
-                  {selectedTx.reference || '—'}
-                </span>
-              </div>
+                <div className="rounded-xl border border-current/10 bg-current/[0.03] px-3 py-2 text-xs">
+                  <div className="opacity-60">Description</div>
+                  <div className="mt-0.5 leading-relaxed break-words">
+                    {selectedTx.description || '—'}
+                  </div>
+                </div>
 
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Ending Balance</span>
-                <span className={styles.detailValue}>
-                  {selectedTx.balance !== null
-                    ? formatVnd(selectedTx.balance)
-                    : '—'}
-                </span>
-              </div>
-
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Description</span>
-                <span className={styles.detailValue}>
-                  {selectedTx.description || '—'}
-                </span>
-              </div>
-
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Note</span>
                 <form
                   onSubmit={handleSaveNote}
-                  style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}
+                  className="flex flex-col gap-2"
                 >
-                  <textarea
-                    rows={2}
-                    className={styles.rawBox}
-                    style={{
-                      width: '100%',
-                      resize: 'vertical',
-                      fontFamily: 'inherit',
-                      outline: 'none',
-                    }}
+                  <GlassInput
+                    size="md"
+                    className="w-full"
+                    aria-label="Transaction note"
                     placeholder="Add a personal note (e.g. Lunch with team)..."
                     value={noteDraft}
-                    onChange={(e) => setNoteDraft(e.target.value)}
+                    onValueChange={setNoteDraft}
                   />
-                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <button
+                  <div className="flex justify-end">
+                    <GlassButton
                       type="submit"
-                      className={styles.btnPrimary}
-                      style={{ padding: '0.4rem 0.85rem', fontSize: '0.8rem' }}
+                      size="sm"
+                      material="tinted"
+                      className="bg-blue-600 text-white"
                       disabled={savingNote}
                     >
                       {savingNote ? 'Saving...' : 'Save Note'}
-                    </button>
+                    </GlassButton>
                   </div>
                 </form>
-              </div>
 
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>
-                  Raw Notification Source
-                </span>
-                <div className={styles.rawBox}>
-                  {linkedNotification
-                    ? linkedNotification.notification
-                    : 'Raw notification not in recent cache'}
+                <div className="rounded-xl border border-current/10 bg-current/[0.03] px-3 py-2 text-xs">
+                  <div className="opacity-60">Raw Notification Source</div>
+                  <div className="mt-1 font-mono leading-relaxed break-words opacity-85">
+                    {linkedNotification
+                      ? linkedNotification.notification
+                      : 'Raw notification not in recent cache'}
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-      {/* Monthly Budgets Modal */}
-      {showBudgetsModal && (
-        <ModalOverlay onClose={() => setShowBudgetsModal(false)}>
-          <div className={styles.modalBox}>
-            <div className={styles.drawerHeader}>
-              <h2 className={styles.drawerTitle}>Monthly Category Budgets</h2>
-              <button
-                type="button"
-                className={styles.closeBtn}
-                onClick={() => setShowBudgetsModal(false)}
-              >
-                ×
-              </button>
-            </div>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                const digits = budgetAmountInput.replace(/\D/g, '')
-                const limit = digits ? Number(digits) : 0
-                if (!limit || limit <= 0) {
-                  toast.error('Enter a valid positive VND amount')
+              <GlassDialogFooter>
+                <GlassDialogClose variant="solid">Done</GlassDialogClose>
+              </GlassDialogFooter>
+            </>
+          )}
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Monthly Budgets Dialog */}
+      <GlassDialog open={showBudgetsModal} onOpenChange={setShowBudgetsModal}>
+        <GlassDialogContent>
+          <GlassDialogTitle>Monthly Category Budgets</GlassDialogTitle>
+          <GlassDialogDescription>
+            Set monthly spending limits per expense category.
+          </GlassDialogDescription>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const digits = budgetAmountInput.replace(/\D/g, '')
+              const limit = digits ? Number(digits) : 0
+              if (!limit || limit <= 0) {
+                toast.error('Enter a valid positive VND amount')
+                return
+              }
+              startTransition(async () => {
+                const res = await saveCategoryBudget(budgetCat, limit)
+                if (!res.ok) {
+                  toast.error(res.error)
                   return
                 }
-                startTransition(async () => {
-                  const res = await saveCategoryBudget(budgetCat, limit)
-                  if (!res.ok) {
-                    toast.error(res.error)
-                    return
-                  }
-                  const fresh = await getTransactionsDashboardData()
-                  setBudgets(fresh.budgets)
-                  setBudgetAmountInput('')
-                  toast.success('Budget saved')
-                })
+                const fresh = await getTransactionsDashboardData()
+                setBudgets(fresh.budgets)
+                setBudgetAmountInput('')
+                toast.success('Budget saved')
+              })
+            }}
+            className="flex flex-col gap-2"
+          >
+            <GlassSelect
+              label={<span className="sr-only">Budget category</span>}
+              className="w-full"
+              value={budgetCat}
+              onValueChange={(val) => {
+                if (val) setBudgetCat(val)
               }}
-              style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}
-            >
-              <select
-                className={styles.selectInput}
-                value={budgetCat}
-                onChange={(e) => setBudgetCat(e.target.value)}
-              >
-                {TRANSACTION_CATEGORIES.filter(
-                  (c) => c.id !== 'uncategorized' && c.id !== 'income'
-                ).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.icon} {c.label}
-                  </option>
-                ))}
-              </select>
-              <input
+              options={budgetCategoryOptions}
+            />
+            <div className="flex items-center gap-2">
+              <GlassInput
                 required
+                size="lg"
                 inputMode="numeric"
-                className={styles.searchInput}
-                style={{ flex: 1, minWidth: '140px' }}
-                placeholder="Monthly limit (e.g. 5.000.000)"
+                className="flex-1"
+                placeholder="Limit (e.g. 5.000.000)"
                 value={budgetAmountInput}
-                onChange={(e) => {
-                  const d = e.target.value.replace(/\D/g, '')
+                onValueChange={(val) => {
+                  const d = val.replace(/\D/g, '')
                   setBudgetAmountInput(
                     d ? new Intl.NumberFormat('vi-VN').format(Number(d)) : ''
                   )
                 }}
               />
-              <button
+              <GlassButton
                 type="submit"
-                className={styles.btnPrimary}
+                size="lg"
+                material="tinted"
+                className="bg-blue-600 text-white"
                 disabled={isPending}
               >
                 Save
-              </button>
-            </form>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-              {budgets.length === 0 ? (
-                <div className={styles.muted}>No monthly budgets set yet.</div>
-              ) : (
-                budgets.map((b) => {
-                  const meta = getCategoryMeta(b.category)
-                  return (
-                    <div key={b.category} className={styles.ruleRow}>
-                      <span>
-                        {meta.icon} {meta.label}:{' '}
-                        <strong>{formatVnd(b.monthly_limit)}</strong>/mo
-                      </span>
-                      <button
-                        type="button"
-                        className={styles.refBtn}
-                        onClick={() =>
-                          startTransition(async () => {
-                            await deleteCategoryBudget(b.category)
-                            setBudgets((prev) =>
-                              prev.filter((x) => x.category !== b.category)
-                            )
-                            toast.info('Budget removed')
-                          })
-                        }
-                      >
-                        Del
-                      </button>
-                    </div>
-                  )
-                })
-              )}
+              </GlassButton>
             </div>
-          </div>
-        </ModalOverlay>
-      )}
+          </form>
 
-      {/* Category Rules Modal */}
-      {showRulesModal && (
-        <ModalOverlay onClose={() => setShowRulesModal(false)}>
-          <div className={styles.modalBox}>
-            <div className={styles.drawerHeader}>
-              <h2 className={styles.drawerTitle}>Auto-Category Rules</h2>
-              <button
-                type="button"
-                className={styles.closeBtn}
-                onClick={() => setShowRulesModal(false)}
-              >
-                ×
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleCreateRule}
-              style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}
-            >
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <input
-                  required
-                  className={styles.searchInput}
-                  style={{ flex: 1, minWidth: '150px' }}
-                  placeholder="Keyword (e.g. shopee, grab, highlands)"
-                  value={newRuleKeyword}
-                  onChange={(e) => setNewRuleKeyword(e.target.value)}
-                />
-                <select
-                  className={styles.selectInput}
-                  value={newRuleCategory}
-                  onChange={(e) => setNewRuleCategory(e.target.value)}
-                >
-                  {TRANSACTION_CATEGORIES.filter(
-                    (c) => c.id !== 'uncategorized'
-                  ).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.icon} {c.label}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className={styles.selectInput}
-                  value={newRuleDirection}
-                  onChange={(e) =>
-                    setNewRuleDirection(
-                      e.target.value as 'out' | 'in' | 'any'
-                    )
-                  }
-                >
-                  <option value="out">Outflow</option>
-                  <option value="in">Inflow</option>
-                  <option value="any">Any</option>
-                </select>
+          <div className="flex min-h-0 flex-col gap-2 overflow-y-auto pr-1 text-xs">
+            {budgets.length === 0 ? (
+              <div className="py-3 text-center opacity-60">
+                No monthly budgets set yet.
               </div>
-              <button
-                type="submit"
-                className={styles.btnPrimary}
-                style={{ justifyContent: 'center' }}
-                disabled={isPending}
-              >
-                Add Rule &amp; Apply to Past Transactions
-              </button>
-            </form>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-              {rules.length === 0 ? (
-                <div className={styles.muted}>
-                  No custom DB rules loaded (built-in Vietnam merchant dictionary is active).
-                </div>
-              ) : (
-                rules.map((rule) => {
-                  const meta = getCategoryMeta(rule.category)
-                  return (
-                    <div key={rule.id} className={styles.ruleRow}>
-                      <div>
-                        <code>{rule.keyword}</code>{' '}
-                        <span className={styles.muted}>
-                          ({rule.match_direction}) → {meta.icon} {meta.label}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className={styles.refBtn}
-                        onClick={() =>
-                          startTransition(async () => {
-                            const res = await deleteCategoryRule(rule.id)
-                            if (res.ok) {
-                              setRules((prev) =>
-                                prev.filter((r) => r.id !== rule.id)
-                              )
-                              toast.info('Rule deleted')
-                            }
-                          })
-                        }
-                      >
-                        Del
-                      </button>
-                    </div>
-                  )
-                })
-              )}
-            </div>
+            ) : (
+              budgets.map((b) => {
+                const meta = getCategoryMeta(b.category)
+                return (
+                  <div
+                    key={b.category}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-current/10 bg-current/[0.04] px-3 py-2"
+                  >
+                    <span>
+                      {meta.icon} {meta.label}:{' '}
+                      <strong className="tabular-nums">
+                        {formatVnd(b.monthly_limit)}
+                      </strong>
+                      /mo
+                    </span>
+                    <GlassButton
+                      size="sm"
+                      className="w-8 !px-0"
+                      aria-label={`Remove ${meta.label} budget`}
+                      icon={<TrashIcon />}
+                      onClick={() =>
+                        startTransition(async () => {
+                          await deleteCategoryBudget(b.category)
+                          setBudgets((prev) =>
+                            prev.filter((x) => x.category !== b.category)
+                          )
+                          toast.info('Budget removed')
+                        })
+                      }
+                    />
+                  </div>
+                )
+              })
+            )}
           </div>
-        </ModalOverlay>
-      )}
+
+          <GlassDialogFooter>
+            <GlassDialogClose variant="solid">Done</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Auto-Category Rules Dialog */}
+      <GlassDialog open={showRulesModal} onOpenChange={setShowRulesModal}>
+        <GlassDialogContent>
+          <GlassDialogTitle>Auto-Category Rules</GlassDialogTitle>
+          <GlassDialogDescription>
+            Match keywords to categorize incoming and outgoing transfers.
+          </GlassDialogDescription>
+
+          <form onSubmit={handleCreateRule} className="flex flex-col gap-2">
+            <GlassInput
+              required
+              size="lg"
+              className="w-full"
+              placeholder="Keyword (e.g. shopee, grab, highlands)"
+              value={newRuleKeyword}
+              onValueChange={setNewRuleKeyword}
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <GlassSelect
+                label={<span className="sr-only">Rule category</span>}
+                className="w-full"
+                value={newRuleCategory}
+                onValueChange={(val) => {
+                  if (val) setNewRuleCategory(val)
+                }}
+                options={ruleCategoryOptions}
+              />
+              <GlassSelect
+                label={<span className="sr-only">Rule direction</span>}
+                className="w-full"
+                value={newRuleDirection}
+                onValueChange={(val) => {
+                  if (val) setNewRuleDirection(val as 'out' | 'in' | 'any')
+                }}
+                options={ruleDirectionOptions}
+              />
+            </div>
+            <GlassButton
+              type="submit"
+              size="lg"
+              material="tinted"
+              className="w-full bg-blue-600 text-white"
+              disabled={isPending}
+            >
+              Add Rule &amp; Apply
+            </GlassButton>
+          </form>
+
+          <div className="flex min-h-0 flex-col gap-2 overflow-y-auto pr-1 text-xs">
+            {rules.length === 0 ? (
+              <div className="py-3 text-center opacity-60">
+                No custom DB rules loaded (built-in Vietnam merchant dictionary
+                is active).
+              </div>
+            ) : (
+              rules.map((rule) => {
+                const meta = getCategoryMeta(rule.category)
+                return (
+                  <div
+                    key={rule.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-current/10 bg-current/[0.04] px-3 py-2"
+                  >
+                    <div className="min-w-0 truncate">
+                      <code className="rounded bg-current/10 px-1.5 py-0.5 font-mono">
+                        {rule.keyword}
+                      </code>{' '}
+                      <span className="opacity-70">
+                        ({rule.match_direction}) → {meta.icon} {meta.label}
+                      </span>
+                    </div>
+                    <GlassButton
+                      size="sm"
+                      className="w-8 !px-0"
+                      aria-label={`Delete rule ${rule.keyword}`}
+                      icon={<TrashIcon />}
+                      onClick={() =>
+                        startTransition(async () => {
+                          const res = await deleteCategoryRule(rule.id)
+                          if (res.ok) {
+                            setRules((prev) =>
+                              prev.filter((r) => r.id !== rule.id)
+                            )
+                            toast.info('Rule deleted')
+                          }
+                        })
+                      }
+                    />
+                  </div>
+                )
+              })
+            )}
+          </div>
+
+          <GlassDialogFooter>
+            <GlassDialogClose variant="solid">Done</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   )
 }

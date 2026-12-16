@@ -1,9 +1,15 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import NProgress from 'nprogress'
 import { toast } from 'sonner'
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { useVault } from './VaultContext'
 import { generateTotp } from '@/utils/totp'
 import { normalizeText, parseQuickPayInput } from '@/utils/quickPayParser'
@@ -61,11 +67,9 @@ export default function CommandPalette({
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const [totpItems, setTotpItems] = useState<CommandItem[]>([])
-  const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!open || !isUnlocked || entries.length === 0) {
-      setTotpItems([])
       return
     }
     let cancelled = false
@@ -120,8 +124,9 @@ export default function CommandPalette({
           password: c.password,
         }))
       : []
-    return [...totpItems, ...creds, ...quickPayItems, ...pages]
-  }, [role, payees, totpItems, isUnlocked, credentials, sharedCredentials])
+    const activeTotp = open && isUnlocked && entries.length > 0 ? totpItems : []
+    return [...activeTotp, ...creds, ...quickPayItems, ...pages]
+  }, [role, payees, open, totpItems, isUnlocked, entries.length, credentials, sharedCredentials])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -195,16 +200,32 @@ export default function CommandPalette({
     return [...dynamicItems, ...staticMatches]
   }, [allItems, query, role, payees])
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      setQuery('')
+      setActiveIndex(0)
+    }
+    setOpen(nextOpen)
+  }
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        setOpen((prev) => !prev)
-      } else if (e.key === 'Escape') {
-        setOpen(false)
+        setOpen((prev) => {
+          if (!prev) {
+            setQuery('')
+            setActiveIndex(0)
+          }
+          return !prev
+        })
       }
     }
-    const onCustomOpen = () => setOpen(true)
+    const onCustomOpen = () => {
+      setQuery('')
+      setActiveIndex(0)
+      setOpen(true)
+    }
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('open-command-palette', onCustomOpen)
     return () => {
@@ -214,17 +235,10 @@ export default function CommandPalette({
   }, [])
 
   useEffect(() => {
-    if (open) {
-      setQuery('')
-      setActiveIndex(0)
-      if (role === 'admin') {
-        router.prefetch('/bills')
-      }
-      requestAnimationFrame(() => inputRef.current?.focus())
+    if (open && role === 'admin') {
+      router.prefetch('/bills')
     }
   }, [open, role, router])
-
-  if (!open) return null
 
   const activate = async (item: CommandItem) => {
     setOpen(false)
@@ -250,77 +264,43 @@ export default function CommandPalette({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Quick navigation"
-      onClick={() => setOpen(false)}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 9999,
-        background: 'rgba(2, 6, 23, 0.72)',
-        backdropFilter: 'blur(8px)',
-        display: 'flex',
-        alignItems: 'flex-start',
-        justifyContent: 'center',
-        paddingTop: '14vh',
-        paddingInline: '16px',
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: '100%',
-          maxWidth: '500px',
-          background: 'var(--surface-container)',
-          border: '1px solid rgba(148, 163, 184, 0.18)',
-          borderRadius: '18px',
-          boxShadow: '0 24px 64px rgba(0, 0, 0, 0.65)',
-          overflow: 'hidden',
-        }}
-      >
-        <div style={{ padding: '12px 16px', borderBottom: '1px solid rgba(148, 163, 184, 0.1)' }}>
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value)
-              setActiveIndex(0)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') {
-                e.preventDefault()
-                setActiveIndex((i) => Math.min(i + 1, Math.max(0, filtered.length - 1)))
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault()
-                setActiveIndex((i) => Math.max(i - 1, 0))
-              } else if (e.key === 'Enter' && filtered[activeIndex]) {
-                e.preventDefault()
-                activate(filtered[activeIndex])
-              }
-            }}
-            placeholder={
-              isUnlocked
-                ? 'Search 2FA codes or pages... (Enter to copy / jump)'
-                : 'Jump to page... (Unlock 2FA Vault to search codes here)'
+    <GlassDialog open={open} onOpenChange={handleOpenChange}>
+      <GlassDialogContent>
+        <GlassDialogTitle className="sr-only">Quick navigation</GlassDialogTitle>
+
+        <GlassInput
+          size="lg"
+          material="clear"
+          className="w-full"
+          autoFocus
+          value={query}
+          onValueChange={(value) => {
+            setQuery(value)
+            setActiveIndex(0)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault()
+              setActiveIndex((i) => Math.min(i + 1, Math.max(0, filtered.length - 1)))
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault()
+              setActiveIndex((i) => Math.max(i - 1, 0))
+            } else if (e.key === 'Enter' && filtered[activeIndex]) {
+              e.preventDefault()
+              activate(filtered[activeIndex])
             }
-            style={{
-              width: '100%',
-              background: 'transparent',
-              border: 'none',
-              outline: 'none',
-              color: 'var(--on-surface)',
-              fontSize: '0.95rem',
-            }}
-          />
-        </div>
-        <div style={{ maxHeight: '340px', overflowY: 'auto', padding: '8px' }}>
+          }}
+          placeholder={
+            isUnlocked
+              ? 'Search 2FA codes or pages...'
+              : 'Jump to page... (Unlock 2FA Vault for codes)'
+          }
+          aria-label="Search commands"
+        />
+
+        <div className="flex max-h-[340px] min-h-0 flex-col gap-1 overflow-y-auto rounded-2xl border border-white/10 bg-white/[0.03] p-1.5">
           {filtered.length === 0 ? (
-            <p className="text-muted" style={{ padding: '16px', textAlign: 'center', fontSize: '0.85rem' }}>
-              No matching results
-            </p>
+            <p className="py-4 text-center text-sm opacity-60">No matching results</p>
           ) : (
             filtered.map((item, idx) => (
               <button
@@ -328,33 +308,26 @@ export default function CommandPalette({
                 type="button"
                 onClick={() => activate(item)}
                 onMouseEnter={() => setActiveIndex(idx)}
-                style={{
-                  width: '100%',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '10px 12px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  background: idx === activeIndex ? 'rgba(129, 140, 248, 0.14)' : 'transparent',
-                  color: idx === activeIndex ? 'var(--primary)' : 'var(--on-surface)',
-                }}
+                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
+                  idx === activeIndex
+                    ? 'bg-white/12 text-white'
+                    : 'text-white/80 hover:bg-white/[0.06]'
+                }`}
               >
-                <span style={{ fontWeight: 600, fontSize: '0.875rem' }}>{item.label}</span>
+                <span className="truncate text-sm font-semibold">{item.label}</span>
                 {item.kind === 'totp' && item.code ? (
-                  <span className="tabular-nums" style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--tertiary)' }}>
-                    {item.code} <span style={{ fontWeight: 500, fontSize: '0.72rem', color: 'var(--on-surface-variant)' }}>({item.remaining}s)</span>
+                  <span className="shrink-0 tabular-nums text-sm font-extrabold text-emerald-400">
+                    {item.code}{' '}
+                    <span className="text-xs font-medium opacity-70">({item.remaining}s)</span>
                   </span>
                 ) : (
-                  <span style={{ fontSize: '0.75rem', color: 'var(--on-surface-variant)' }}>{item.hint}</span>
+                  <span className="shrink-0 truncate text-xs opacity-60">{item.hint}</span>
                 )}
               </button>
             ))
           )}
         </div>
-      </div>
-    </div>
+      </GlassDialogContent>
+    </GlassDialog>
   )
 }

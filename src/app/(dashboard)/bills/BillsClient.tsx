@@ -3,7 +3,34 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import ModalOverlay from '@/components/ModalOverlay'
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassSlideToConfirm,
+  GlassTabs,
+} from '@/components/liquid-glass'
+import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
+import { Switch } from '@/components/liquid-glass/controls/Switch'
+import {
+  createConfirm,
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
+import {
+  GlassDropdownMenu,
+  GlassDropdownMenuContent,
+  GlassDropdownMenuItem,
+  GlassDropdownMenuSeparator,
+  GlassDropdownMenuTrigger,
+} from '@/components/liquid-glass/glass-dropdown-menu'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
+import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { createClient } from '@/utils/supabase/client'
 import { getVietQRUrl, VIETQR_BANKS } from '@/utils/vietqr'
 import { formatVndInput, parseVndInput } from '@/utils/vnFormat'
@@ -17,17 +44,43 @@ import {
   savePayee,
   togglePayeeFavorite,
 } from './actions'
+import {
+  CopyIcon,
+  ExternalLinkIcon,
+  MoreHorizontalIcon,
+  PlusIcon,
+  QrCodeIcon,
+  SearchIcon,
+  StarIcon,
+  ZapIcon,
+} from './BillsIcons'
 import type { BankPayeeRow, PayeeCategory, PaymentBillRow } from './types'
-import styles from './Bills.module.css'
 
 type ActiveTab = 'bills' | 'payees'
-type BillFilter = 'all' | 'unpaid' | 'overdue' | 'paid' | 'cancelled'
+type BillFilter = 'unpaid' | 'overdue' | 'paid' | 'cancelled' | 'all'
 
 interface VietQrBankOption {
   code: string
   shortName: string
   name: string
 }
+
+interface QuickPayCommandDraft {
+  quickPayId: string | null
+  bankCode: string | null
+  accountNumber: string | null
+  amountVND: number | null
+  note: string | null
+  auto: boolean
+}
+
+const CATEGORY_OPTIONS: { value: PayeeCategory; label: string }[] = [
+  { value: 'rent', label: 'Rent' },
+  { value: 'utilities', label: 'Utilities' },
+  { value: 'vendor', label: 'Vendor' },
+  { value: 'personal', label: 'Personal' },
+  { value: 'other', label: 'Other' },
+]
 
 function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat('vi-VN').format(Math.round(amount))} ₫`
@@ -59,13 +112,31 @@ function isDueSoon(bill: PaymentBillRow, todayKey: string): boolean {
   return diffDays <= 7
 }
 
-interface QuickPayCommandDraft {
-  quickPayId: string | null
-  bankCode: string | null
-  accountNumber: string | null
-  amountVND: number | null
-  note: string | null
-  auto: boolean
+function BillStatusPill({
+  status,
+  overdue,
+}: {
+  status: PaymentBillRow['status']
+  overdue: boolean
+}) {
+  const tone =
+    status === 'paid'
+      ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+      : status === 'cancelled'
+        ? 'border-slate-500/30 bg-slate-500/15 text-slate-400'
+        : overdue
+          ? 'border-rose-500/35 bg-rose-500/15 text-rose-300'
+          : 'border-amber-500/35 bg-amber-500/15 text-amber-300'
+
+  const label = overdue ? 'Overdue' : status === 'paid' ? 'Paid' : status === 'cancelled' ? 'Cancelled' : 'Unpaid'
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide capitalize ${tone}`}
+    >
+      {label}
+    </span>
+  )
 }
 
 export default function BillsClient({
@@ -94,13 +165,17 @@ export default function BillsClient({
   const [searchQuery, setSearchQuery] = useState(initialSearchCode ?? '')
   const [isPending, startTransition] = useTransition()
 
+  const [confirmDelete] = useState(() => createConfirm())
+  const [payeePendingDelete, setPayeePendingDelete] =
+    useState<BankPayeeRow | null>(null)
+
   const isPrefilledNewStk = Boolean(
     !initialCommandDraft?.auto &&
       initialCommandDraft?.accountNumber &&
       initialCommandDraft?.amountVND
   )
 
-  // Modals
+  // Dialogs
   const [payingBill, setPayingBill] = useState<PaymentBillRow | null>(null)
   const [creatingAutoQr, setCreatingAutoQr] = useState(() => {
     if (!initialCommandDraft?.auto || !initialCommandDraft?.amountVND) return false
@@ -247,7 +322,6 @@ export default function BillsClient({
         setPayingBill(res.bill)
         toast.success(`QR ready (${res.bill.payment_code})`)
       })
-      return
     }
   }, [initialCommandDraft, initialPayees])
 
@@ -409,6 +483,26 @@ export default function BillsClient({
     )
   }, [payees, searchQuery])
 
+  const bankSelectOptions = useMemo(
+    () =>
+      banks.map((b) => ({
+        value: b.code,
+        label: `${b.code} — ${b.shortName}`,
+      })),
+    [banks]
+  )
+
+  const savedPayeeSelectOptions = useMemo(
+    () => [
+      { value: '__new__', label: 'Enter new bank account (STK)' },
+      ...payees.map((p) => ({
+        value: p.id,
+        label: `${p.is_favorite ? '★ ' : ''}${p.alias} (${p.bank_code} · ${p.account_number})`,
+      })),
+    ],
+    [payees]
+  )
+
   const refreshData = async () => {
     const fresh = await getBillsDashboardData()
     setBills(fresh.bills)
@@ -569,326 +663,351 @@ export default function BillsClient({
     })
   }
 
+  const handleDeletePayee = async (payee: BankPayeeRow) => {
+    setPayeePendingDelete(payee)
+    const confirmed = await confirmDelete()
+    if (!confirmed) return
+    startTransition(async () => {
+      await deletePayee(payee.id)
+      await refreshData()
+      toast.info('Payee deleted')
+    })
+  }
+
   return (
-    <div className={styles.page}>
-      {/* Header */}
-      <div className={styles.header}>
-        <div className={styles.titleGroup}>
-          <div className={styles.titleRow}>
-            <h1 className={styles.title}>Bills &amp; Payees</h1>
+    <div className="flex flex-col gap-5 pb-24">
+      {/* Top Bar */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-100">
+              Bills &amp; Payees
+            </h1>
             <span
-              className={`${styles.liveBadge} ${
-                isLive ? '' : styles.liveBadgeOffline
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                isLive
+                  ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                  : 'border-amber-500/30 bg-amber-500/15 text-amber-300'
               }`}
             >
-              <span className={styles.liveDot} />
+              <span
+                className={`size-1.5 rounded-full ${
+                  isLive ? 'bg-emerald-400' : 'bg-amber-400'
+                }`}
+              />
               {isLive ? 'Live Auto-Paid' : 'Sync'}
             </span>
           </div>
-          <p className={styles.subtitle}>
+          <p className="text-sm text-slate-400">
             Save bank accounts, create bills, scan VietQR &amp; auto-mark paid via VCB
           </p>
         </div>
 
-        <div className={styles.headerActions}>
-          <button
+        {/* One 40px row: both buttons size="md", 8px gap */}
+        <div className="flex items-center gap-2">
+          <GlassButton
             type="button"
-            className={styles.btnSecondary}
+            size="md"
+            material="clear"
+            icon={<PlusIcon />}
             onClick={() => openPayeeForm()}
           >
-            + Save STK
-          </button>
-          <button
+            Save STK
+          </GlassButton>
+          <GlassButton
             type="button"
-            className={styles.btnPrimary}
+            size="md"
+            material="tinted"
+            className="bg-emerald-600 text-white"
+            icon={<PlusIcon />}
             onClick={() => openCreateBillWithPayee()}
           >
-            + Create Bill
-          </button>
+            Create Bill
+          </GlassButton>
         </div>
-      </div>
+      </header>
 
-      {/* KPI Cards */}
-      <div className={styles.kpiGrid}>
-        <div className={styles.kpiCard}>
-          <span className={styles.kpiLabel}>Unpaid Bills</span>
-          <span className={`${styles.kpiValue} ${styles.kpiValueWarn}`}>
+      {/* KPI Summary Panels (plain panels — glass stays on controls) */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="flex flex-col gap-1 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <span className="text-xs font-medium tracking-wide text-slate-400 uppercase">
+            Unpaid Bills
+          </span>
+          <span className="text-2xl font-bold tabular-nums text-amber-300">
             {formatVnd(kpis.unpaidTotal)}
           </span>
-          <span className={styles.kpiMeta}>
+          <span className="text-xs text-slate-400">
             {kpis.unpaidCount} pending bill{kpis.unpaidCount === 1 ? '' : 's'}
           </span>
         </div>
 
-        <div className={styles.kpiCard}>
-          <span className={styles.kpiLabel}>Overdue / Due Soon</span>
+        <div className="flex flex-col gap-1 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <span className="text-xs font-medium tracking-wide text-slate-400 uppercase">
+            Overdue / Due Soon
+          </span>
           <span
-            className={`${styles.kpiValue} ${
-              kpis.overdueCount > 0 ? styles.kpiValueDanger : ''
+            className={`text-2xl font-bold tabular-nums ${
+              kpis.overdueCount > 0 ? 'text-rose-400' : 'text-slate-100'
             }`}
           >
             {kpis.overdueCount} overdue
           </span>
-          <span className={styles.kpiMeta}>
+          <span className="text-xs text-slate-400">
             {kpis.dueSoonCount} due within 7 days
           </span>
         </div>
 
-        <div className={styles.kpiCard}>
-          <span className={styles.kpiLabel}>Paid This Month</span>
-          <span className={`${styles.kpiValue} ${styles.kpiValueSuccess}`}>
+        <div className="flex flex-col gap-1 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <span className="text-xs font-medium tracking-wide text-slate-400 uppercase">
+            Paid This Month
+          </span>
+          <span className="text-2xl font-bold tabular-nums text-emerald-400">
             {formatVnd(kpis.paidMonthTotal)}
           </span>
-          <span className={styles.kpiMeta}>
+          <span className="text-xs text-slate-400">
             {kpis.paidMonthCount} bill{kpis.paidMonthCount === 1 ? '' : 's'} settled
           </span>
         </div>
 
-        <div className={styles.kpiCard}>
-          <span className={styles.kpiLabel}>Saved Payees (STK)</span>
-          <span className={styles.kpiValue}>{payees.length}</span>
-          <span className={styles.kpiMeta}>
+        <div className="flex flex-col gap-1 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <span className="text-xs font-medium tracking-wide text-slate-400 uppercase">
+            Saved Payees (STK)
+          </span>
+          <span className="text-2xl font-bold tabular-nums text-slate-100">
+            {payees.length}
+          </span>
+          <span className="text-xs text-slate-400">
             {favoritePayees.length} pinned favorite{favoritePayees.length === 1 ? '' : 's'}
           </span>
         </div>
-      </div>
+      </section>
 
-      {/* Favorite Quick-Pay Chips */}
+      {/* Favorite Quick-Pay Chips (8px gap so glass buttons stay separate) */}
       {favoritePayees.length > 0 && (
-        <div className={styles.favBar}>
-          <span className={styles.favLabel}>Quick Pay:</span>
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.02] px-4 py-2.5">
+          <span className="mr-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">
+            Quick Pay
+          </span>
           {favoritePayees.map((p) => (
-            <button
+            <GlassButton
               key={p.id}
               type="button"
-              className={styles.favChip}
+              size="sm"
+              material="clear"
+              icon={<StarIcon filled className="text-amber-400" />}
               onClick={() => {
                 setQuickPayPayee(p)
                 setQuickPayAmount('')
                 setQuickPayTitle(p.default_note || p.alias)
               }}
             >
-              ★ {p.alias} ({p.bank_code})
-            </button>
+              {p.alias} ({p.bank_code})
+            </GlassButton>
           ))}
         </div>
       )}
 
-      {/* Tabs & Search */}
-      <div className={styles.tabsBar}>
-        <div className={styles.tabGroup}>
-          <button
-            type="button"
-            className={`${styles.tabBtn} ${
-              activeTab === 'bills' ? styles.tabBtnActive : ''
-            }`}
-            onClick={() => setActiveTab('bills')}
-          >
-            Bills Queue
-            <span className={styles.countPill}>{filteredBills.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`${styles.tabBtn} ${
-              activeTab === 'payees' ? styles.tabBtnActive : ''
-            }`}
-            onClick={() => setActiveTab('payees')}
-          >
-            Saved Payees (STK)
-            <span className={styles.countPill}>{payees.length}</span>
-          </button>
-        </div>
+      {/* Main View Tabs & Search (40px row: GlassTabs md + GlassInput md) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <GlassTabs
+          aria-label="Bills section"
+          size="md"
+          value={activeTab}
+          onValueChange={setActiveTab}
+          options={[
+            { value: 'bills', label: `Bills Queue (${filteredBills.length})` },
+            { value: 'payees', label: `Saved Payees (${payees.length})` },
+          ]}
+        />
 
-        <input
+        <GlassInput
+          size="md"
           type="search"
-          className={styles.searchInput}
+          start={<SearchIcon />}
+          clearable
+          clearLabel="Clear search"
+          className="w-full sm:w-80"
           placeholder={
             activeTab === 'bills'
               ? 'Search title, STK, MDBILL code...'
               : 'Search alias, bank, STK...'
           }
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
+          onValueChange={setSearchQuery}
         />
       </div>
 
       {activeTab === 'bills' ? (
-        <>
-          <div className={styles.pillGroup}>
-            {(
-              [
-                ['unpaid', 'Unpaid'],
-                ['overdue', 'Overdue'],
-                ['paid', 'Paid'],
-                ['cancelled', 'Cancelled'],
-                ['all', 'All'],
-              ] as const
-            ).map(([val, label]) => (
-              <button
-                key={val}
-                type="button"
-                className={`${styles.filterPill} ${
-                  billFilter === val ? styles.filterPillActive : ''
-                }`}
-                onClick={() => setBillFilter(val)}
-              >
-                {label}
-              </button>
-            ))}
+        <div className="flex flex-col gap-3">
+          {/* Status Filter Tabs */}
+          <div className="flex items-center">
+            <GlassTabs
+              aria-label="Filter bills by status"
+              size="sm"
+              value={billFilter}
+              onValueChange={setBillFilter}
+              options={[
+                { value: 'unpaid', label: 'Unpaid' },
+                { value: 'overdue', label: 'Overdue' },
+                { value: 'paid', label: 'Paid' },
+                { value: 'cancelled', label: 'Cancelled' },
+                { value: 'all', label: 'All' },
+              ]}
+            />
           </div>
 
-          <div className={styles.tableCard}>
-            <div className={styles.tableWrap}>
-              {filteredBills.length === 0 ? (
-                <div className={styles.emptyState}>
-                  No bills in this view. Click &ldquo;+ Create Bill&rdquo; to add one.
-                </div>
-              ) : (
-                <table className={styles.table}>
+          {/* Bills Table Panel */}
+          <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+            {filteredBills.length === 0 ? (
+              <div className="p-10 text-center text-sm text-slate-400">
+                No bills in this view. Click &ldquo;Create Bill&rdquo; to add one.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
                   <thead>
-                    <tr>
-                      <th>Bill</th>
-                      <th className={styles.hideMobile}>Recipient (STK)</th>
-                      <th className={styles.hideMobile}>Due Date</th>
-                      <th className={styles.hideMobile}>Status</th>
-                      <th>Amount</th>
-                      <th>Actions</th>
+                    <tr className="border-b border-white/10 text-xs font-semibold tracking-wide text-slate-400 uppercase">
+                      <th className="px-4 py-3">Bill</th>
+                      <th className="hidden px-4 py-3 md:table-cell">Recipient (STK)</th>
+                      <th className="hidden px-4 py-3 md:table-cell">Due Date</th>
+                      <th className="hidden px-4 py-3 md:table-cell">Status</th>
+                      <th className="px-4 py-3 text-right">Amount</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-white/[0.06]">
                     {filteredBills.map((bill) => {
                       const overdue = isBillOverdue(bill, todayKey)
                       return (
-                        <tr key={bill.id}>
-                          <td>
-                            <div style={{ fontWeight: 600 }}>{bill.title}</div>
-                            <div className={styles.muted}>
-                              <code>{bill.payment_code}</code>
-                              {bill.is_recurring ? ' · Monthly' : ''}
+                        <tr
+                          key={bill.id}
+                          className="transition-colors hover:bg-white/[0.03]"
+                        >
+                          <td className="px-4 py-3.5 align-middle">
+                            <div className="font-semibold text-slate-100">
+                              {bill.title}
                             </div>
-                            <div
-                              className={`${styles.showMobileOnly} ${styles.muted}`}
-                              style={{ marginTop: '0.25rem', fontSize: '0.74rem' }}
-                            >
-                              {bill.bank_code} · {bill.account_number}
-                              {bill.due_date ? ` · Due ${bill.due_date}` : ''}
-                              <div style={{ marginTop: '0.2rem' }}>
-                                <span
-                                  className={`${styles.badge} ${
-                                    bill.status === 'paid'
-                                      ? styles.badgePaid
-                                      : bill.status === 'cancelled'
-                                        ? styles.badgeCancelled
-                                        : overdue
-                                          ? styles.badgeOverdue
-                                          : styles.badgeUnpaid
-                                  }`}
-                                >
-                                  {overdue ? 'overdue' : bill.status}
-                                </span>
-                              </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
+                              <code className="rounded bg-white/8 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
+                                {bill.payment_code}
+                              </code>
+                              {bill.is_recurring && <span>· Monthly</span>}
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-400 md:hidden">
+                              <span>
+                                {bill.bank_code} · {bill.account_number}
+                              </span>
+                              {bill.due_date && <span>· Due {bill.due_date}</span>}
+                              <BillStatusPill status={bill.status} overdue={overdue} />
                             </div>
                           </td>
-                          <td className={styles.hideMobile}>
-                            <div>
+
+                          <td className="hidden px-4 py-3.5 align-middle md:table-cell">
+                            <div className="font-medium text-slate-200">
                               {bill.bank_code} · {bill.account_number}
                             </div>
                             {bill.account_name && (
-                              <div className={styles.muted}>
+                              <div className="text-xs text-slate-400">
                                 {bill.account_name}
                               </div>
                             )}
                           </td>
-                          <td className={`${styles.muted} ${styles.hideMobile}`}>
+
+                          <td className="hidden px-4 py-3.5 align-middle text-xs tabular-nums text-slate-400 md:table-cell">
                             {bill.due_date || '—'}
                           </td>
-                          <td className={styles.hideMobile}>
-                            <span
-                              className={`${styles.badge} ${
-                                bill.status === 'paid'
-                                  ? styles.badgePaid
-                                  : bill.status === 'cancelled'
-                                    ? styles.badgeCancelled
-                                    : overdue
-                                      ? styles.badgeOverdue
-                                      : styles.badgeUnpaid
-                              }`}
-                            >
-                              {overdue ? 'overdue' : bill.status}
-                            </span>
+
+                          <td className="hidden px-4 py-3.5 align-middle md:table-cell">
+                            <BillStatusPill status={bill.status} overdue={overdue} />
                           </td>
-                          <td className={styles.amountCell}>
+
+                          <td className="px-4 py-3.5 text-right align-middle font-semibold tabular-nums text-slate-100">
                             {formatVnd(bill.amount)}
                           </td>
-                          <td>
-                            <div
-                              style={{
-                                display: 'flex',
-                                gap: '0.4rem',
-                                flexWrap: 'wrap',
-                              }}
-                            >
+
+                          <td className="px-4 py-3.5 text-right align-middle">
+                            <div className="inline-flex items-center justify-end gap-2">
                               {bill.status === 'unpaid' && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className={styles.btnIndigo}
-                                    onClick={() => {
-                                      setQrError(false)
-                                      setPayingBill(bill)
-                                    }}
+                                <GlassDropdownMenu>
+                                  <GlassButtonGroup
+                                    size="sm"
+                                    material="clear"
+                                    aria-label={`Actions for ${bill.title}`}
                                   >
-                                    Pay QR
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={styles.btnGhostSmall}
-                                    onClick={() =>
-                                      startTransition(async () => {
-                                        const res =
-                                          await markBillPaidManually(bill.id)
-                                        if (!res.ok) toast.error(res.error)
-                                        else {
-                                          await refreshData()
-                                          toast.success('Marked bill paid')
-                                        }
-                                      })
-                                    }
-                                  >
-                                    Mark Paid
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={styles.btnDangerSmall}
-                                    onClick={() =>
-                                      startTransition(async () => {
-                                        const res = await cancelBill(bill.id)
-                                        if (!res.ok) toast.error(res.error)
-                                        else {
-                                          await refreshData()
-                                          toast.info('Bill cancelled')
-                                        }
-                                      })
-                                    }
-                                  >
-                                    Cancel
-                                  </button>
-                                </>
+                                    <GlassButtonGroupItem
+                                      onClick={() => {
+                                        setQrError(false)
+                                        setPayingBill(bill)
+                                      }}
+                                    >
+                                      <QrCodeIcon />
+                                      Pay QR
+                                    </GlassButtonGroupItem>
+                                    <GlassButtonGroupSeparator />
+                                    <GlassDropdownMenuTrigger asChild>
+                                      <GlassButtonGroupItem aria-label="More bill actions">
+                                        <MoreHorizontalIcon />
+                                      </GlassButtonGroupItem>
+                                    </GlassDropdownMenuTrigger>
+                                  </GlassButtonGroup>
+                                  <GlassDropdownMenuContent align="end">
+                                    <GlassDropdownMenuItem
+                                      onSelect={() =>
+                                        startTransition(async () => {
+                                          const res = await markBillPaidManually(
+                                            bill.id
+                                          )
+                                          if (!res.ok) toast.error(res.error)
+                                          else {
+                                            await refreshData()
+                                            toast.success('Marked bill paid')
+                                          }
+                                        })
+                                      }
+                                    >
+                                      Mark Paid
+                                    </GlassDropdownMenuItem>
+                                    <GlassDropdownMenuSeparator />
+                                    <GlassDropdownMenuItem
+                                      destructive
+                                      onSelect={() =>
+                                        startTransition(async () => {
+                                          const res = await cancelBill(bill.id)
+                                          if (!res.ok) toast.error(res.error)
+                                          else {
+                                            await refreshData()
+                                            toast.info('Bill cancelled')
+                                          }
+                                        })
+                                      }
+                                    >
+                                      Cancel Bill
+                                    </GlassDropdownMenuItem>
+                                  </GlassDropdownMenuContent>
+                                </GlassDropdownMenu>
                               )}
-                              {bill.status === 'paid' &&
-                                bill.bank_transaction_id && (
+
+                              {bill.status === 'paid' && bill.bank_transaction_id && (
+                                <GlassButton
+                                  size="sm"
+                                  material="clear"
+                                  asChild
+                                  icon={<ExternalLinkIcon />}
+                                >
                                   <Link
                                     href={`/transactions?txId=${encodeURIComponent(bill.bank_transaction_id)}`}
-                                    className={styles.btnGhostSmall}
-                                    style={{ textDecoration: 'none' }}
                                   >
                                     View Tx
                                   </Link>
-                                )}
+                                </GlassButton>
+                              )}
+
                               {bill.is_recurring && bill.status === 'paid' && (
-                                <button
+                                <GlassButton
                                   type="button"
-                                  className={styles.btnGhostSmall}
+                                  size="sm"
+                                  material="clear"
+                                  icon={<PlusIcon />}
                                   onClick={() =>
                                     startTransition(async () => {
                                       const res = await duplicateBillNextMonth(
@@ -904,8 +1023,8 @@ export default function BillsClient({
                                     })
                                   }
                                 >
-                                  + Next Month
-                                </button>
+                                  Next Month
+                                </GlassButton>
                               )}
                             </div>
                           </td>
@@ -914,35 +1033,47 @@ export default function BillsClient({
                     })}
                   </tbody>
                 </table>
-              )}
-            </div>
-          </div>
-        </>
-      ) : filteredPayees.length === 0 ? (
-        <div className={styles.tableCard}>
-          <div className={styles.emptyState}>
-            No saved bank accounts yet. Click &ldquo;+ Save STK&rdquo; to save
-            frequently used recipients.
+              </div>
+            )}
           </div>
         </div>
+      ) : filteredPayees.length === 0 ? (
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-10 text-center text-sm text-slate-400">
+          No saved bank accounts yet. Click &ldquo;Save STK&rdquo; to save
+          frequently used recipients.
+        </div>
       ) : (
-        <div className={styles.payeesGrid}>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {filteredPayees.map((p) => {
             const stat = payeeStats.get(p.id)
             return (
-              <div key={p.id} className={styles.payeeCard}>
-                <div className={styles.payeeTop}>
-                  <div>
-                    <h3 className={styles.payeeAlias}>{p.alias}</h3>
-                    <span className={`${styles.badge} ${styles.badgeCategory}`}>
+              <div
+                key={p.id}
+                className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-col gap-1">
+                    <h3 className="text-base font-semibold text-slate-100">
+                      {p.alias}
+                    </h3>
+                    <span className="inline-flex w-fit items-center rounded-full border border-indigo-400/25 bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-medium capitalize text-indigo-300">
                       {p.category}
                     </span>
                   </div>
-                  <button
+
+                  <GlassButton
                     type="button"
-                    className={styles.starBtn}
-                    title={
-                      p.is_favorite ? 'Remove favorite' : 'Pin to Quick Pay'
+                    size="sm"
+                    material="clear"
+                    className="w-8 !px-0"
+                    aria-label={
+                      p.is_favorite ? 'Remove from Quick Pay' : 'Pin to Quick Pay'
+                    }
+                    icon={
+                      <StarIcon
+                        filled={p.is_favorite}
+                        className={p.is_favorite ? 'text-amber-400' : ''}
+                      />
                     }
                     onClick={() =>
                       startTransition(async () => {
@@ -950,72 +1081,73 @@ export default function BillsClient({
                         await refreshData()
                       })
                     }
-                  >
-                    {p.is_favorite ? '★' : '☆'}
-                  </button>
+                  />
                 </div>
 
-                <div className={styles.payeeAccountBox}>
-                  <div style={{ fontWeight: 600 }}>
+                <div className="flex flex-col gap-0.5 rounded-xl border border-white/[0.08] bg-black/25 px-3 py-2.5 text-sm">
+                  <div className="font-semibold tabular-nums text-slate-100">
                     {p.bank_code} · {p.account_number}
                   </div>
-                  <div className={styles.muted}>
+                  <div className="text-xs text-slate-400">
                     {p.account_name || p.bank_name}
                   </div>
                   {p.default_note && (
-                    <div className={styles.muted}>Note: {p.default_note}</div>
+                    <div className="text-xs text-slate-400">
+                      Note: {p.default_note}
+                    </div>
                   )}
                 </div>
 
-                <div className={styles.muted}>
-                  {stat
-                    ? `Paid ${stat.count}× · Total ${formatVnd(stat.total)}`
-                    : 'No paid bills yet'}
-                </div>
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-xs text-slate-400">
+                    {stat
+                      ? `Paid ${stat.count}× · ${formatVnd(stat.total)}`
+                      : 'No paid bills yet'}
+                  </span>
 
-                <div className={styles.payeeActions}>
-                  <div style={{ display: 'flex', gap: '0.4rem' }}>
-                    <button
-                      type="button"
-                      className={styles.btnIndigo}
-                      onClick={() => {
-                        setQuickPayPayee(p)
-                        setQuickPayAmount('')
-                        setQuickPayTitle(p.default_note || p.alias)
-                      }}
+                  <GlassDropdownMenu>
+                    <GlassButtonGroup
+                      size="sm"
+                      material="clear"
+                      aria-label={`Actions for ${p.alias}`}
                     >
-                      Quick Pay
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.btnGhostSmall}
-                      onClick={() => openCreateBillWithPayee(p)}
-                    >
-                      + Bill
-                    </button>
-                  </div>
-                  <div style={{ display: 'flex', gap: '0.35rem' }}>
-                    <button
-                      type="button"
-                      className={styles.btnGhostSmall}
-                      onClick={() => openPayeeForm(p)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.btnDangerSmall}
-                      onClick={() =>
-                        startTransition(async () => {
-                          await deletePayee(p.id)
-                          await refreshData()
-                          toast.info('Payee deleted')
-                        })
-                      }
-                    >
-                      Del
-                    </button>
-                  </div>
+                      <GlassButtonGroupItem
+                        onClick={() => {
+                          setQuickPayPayee(p)
+                          setQuickPayAmount('')
+                          setQuickPayTitle(p.default_note || p.alias)
+                        }}
+                      >
+                        <ZapIcon />
+                        Quick Pay
+                      </GlassButtonGroupItem>
+                      <GlassButtonGroupSeparator />
+                      <GlassButtonGroupItem
+                        onClick={() => openCreateBillWithPayee(p)}
+                      >
+                        <PlusIcon />
+                        Bill
+                      </GlassButtonGroupItem>
+                      <GlassButtonGroupSeparator />
+                      <GlassDropdownMenuTrigger asChild>
+                        <GlassButtonGroupItem aria-label="More payee actions">
+                          <MoreHorizontalIcon />
+                        </GlassButtonGroupItem>
+                      </GlassDropdownMenuTrigger>
+                    </GlassButtonGroup>
+                    <GlassDropdownMenuContent align="end">
+                      <GlassDropdownMenuItem onSelect={() => openPayeeForm(p)}>
+                        Edit Payee
+                      </GlassDropdownMenuItem>
+                      <GlassDropdownMenuSeparator />
+                      <GlassDropdownMenuItem
+                        destructive
+                        onSelect={() => handleDeletePayee(p)}
+                      >
+                        Delete Payee
+                      </GlassDropdownMenuItem>
+                    </GlassDropdownMenuContent>
+                  </GlassDropdownMenu>
                 </div>
               </div>
             )
@@ -1023,526 +1155,517 @@ export default function BillsClient({
         </div>
       )}
 
-      {/* Auto Quick-Pay Loading Modal */}
-      {creatingAutoQr && !payingBill && (
-        <ModalOverlay onClose={() => setCreatingAutoQr(false)}>
-          <div className={styles.modalBox} style={{ textAlign: 'center', padding: '2.5rem 1.5rem' }}>
-            <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--on-surface)' }}>
-              Generating VietQR...
-            </div>
-            <div className={styles.muted}>
-              Creating bill &amp; embedding auto-match code
-            </div>
-          </div>
-        </ModalOverlay>
-      )}
+      {/* Auto Quick-Pay Loading Dialog */}
+      <GlassDialog
+        open={creatingAutoQr && !payingBill}
+        onOpenChange={(open) => {
+          if (!open) setCreatingAutoQr(false)
+        }}
+      >
+        <GlassDialogContent>
+          <GlassDialogTitle>Generating VietQR</GlassDialogTitle>
+          <GlassDialogDescription>
+            Creating bill and embedding auto-match code...
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
-      {/* Pay Bill QR Modal */}
-      {payingBill && (
-        <ModalOverlay onClose={() => setPayingBill(null)}>
-          <div className={styles.modalBox}>
-            <div className={styles.modalHeader}>
-              <h3 className={styles.modalTitle}>Pay: {payingBill.title}</h3>
-              <button
-                type="button"
-                className={styles.btnGhostSmall}
-                onClick={() => setPayingBill(null)}
-              >
-                Close
-              </button>
-            </div>
-
-            <div style={{ textAlign: 'center' }}>
-              <div
-                style={{
-                  fontSize: '1.5rem',
-                  fontWeight: 700,
-                  color: 'var(--primary)',
-                }}
-              >
-                {formatVnd(payingBill.amount)}
-              </div>
-              <div className={styles.muted}>
+      {/* Pay Bill QR Dialog */}
+      <GlassDialog
+        open={Boolean(payingBill)}
+        onOpenChange={(open) => {
+          if (!open) setPayingBill(null)
+        }}
+      >
+        <GlassDialogContent>
+          {payingBill && (
+            <>
+              <GlassDialogTitle>Pay: {payingBill.title}</GlassDialogTitle>
+              <GlassDialogDescription>
                 {payingBill.bank_code} · {payingBill.account_number}
                 {payingBill.account_name ? ` (${payingBill.account_name})` : ''}
-              </div>
-            </div>
+              </GlassDialogDescription>
 
-            {qrError ? (
-              <div className={styles.emptyState}>
-                Could not load VietQR for bank code {payingBill.bank_code}.
-              </div>
-            ) : (
-              <div className={styles.qrFrame}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={getVietQRUrl({
-                    bankName: payingBill.bank_code,
-                    bankNumber: payingBill.account_number,
-                    amount: payingBill.amount,
-                    addInfo: payingBill.transfer_note,
-                    accountName: payingBill.account_name ?? undefined,
-                  })}
-                  alt="Bill VietQR"
-                  onError={() => setQrError(true)}
-                  style={{ width: '230px', height: '230px', display: 'block' }}
-                />
-              </div>
-            )}
+              <div className="flex min-h-0 flex-col items-center gap-3 overflow-y-auto py-1">
+                <div className="text-2xl font-bold tabular-nums text-indigo-300">
+                  {formatVnd(payingBill.amount)}
+                </div>
 
-            <div className={styles.waitingBanner}>
-              <strong>Waiting for VCB transfer...</strong>
-              <div>
-                Keep code <code>{payingBill.payment_code}</code> in transfer
-                note to auto-mark this bill Paid.
-              </div>
-            </div>
+                {qrError ? (
+                  <div className="w-full rounded-xl border border-white/10 bg-white/5 p-6 text-center text-sm text-slate-400">
+                    Could not load VietQR for bank code {payingBill.bank_code}.
+                  </div>
+                ) : (
+                  <div className="rounded-2xl bg-white p-3 shadow-lg">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={getVietQRUrl({
+                        bankName: payingBill.bank_code,
+                        bankNumber: payingBill.account_number,
+                        amount: payingBill.amount,
+                        addInfo: payingBill.transfer_note,
+                        accountName: payingBill.account_name ?? undefined,
+                      })}
+                      alt="Bill VietQR"
+                      onError={() => setQrError(true)}
+                      className="block size-[220px]"
+                    />
+                  </div>
+                )}
 
-            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className={styles.btnGhostSmall}
-                onClick={() =>
-                  handleCopy(payingBill.account_number, 'account number')
-                }
-              >
-                Copy STK
-              </button>
-              <button
-                type="button"
-                className={styles.btnGhostSmall}
-                onClick={() => handleCopy(String(payingBill.amount), 'amount')}
-              >
-                Copy Amount
-              </button>
-              <button
-                type="button"
-                className={styles.btnGhostSmall}
-                onClick={() =>
-                  handleCopy(payingBill.transfer_note, 'transfer note')
-                }
-              >
-                Copy Note
-              </button>
-            </div>
+                <div className="w-full rounded-xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+                  <div className="font-semibold">Waiting for VCB transfer...</div>
+                  <div className="mt-0.5 text-amber-200/85">
+                    Keep code{' '}
+                    <code className="rounded bg-black/30 px-1 py-0.5 font-mono">
+                      {payingBill.payment_code}
+                    </code>{' '}
+                    in transfer note to auto-mark this bill Paid.
+                  </div>
+                </div>
 
-            <div style={{ display: 'flex', gap: '0.6rem' }}>
-              <button
-                type="button"
-                className={styles.btnSecondary}
-                style={{ flex: 1, justifyContent: 'center' }}
-                onClick={() => setPayingBill(null)}
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                className={styles.btnPrimary}
-                style={{ flex: 1, justifyContent: 'center' }}
-                disabled={isPending}
-                onClick={() =>
-                  startTransition(async () => {
-                    const res = await markBillPaidManually(payingBill.id)
-                    if (!res.ok) toast.error(res.error)
-                    else {
+                <GlassButtonGroup
+                  size="sm"
+                  material="clear"
+                  aria-label="Copy transfer details"
+                >
+                  <GlassButtonGroupItem
+                    onClick={() =>
+                      handleCopy(payingBill.account_number, 'account number')
+                    }
+                  >
+                    <CopyIcon />
+                    STK
+                  </GlassButtonGroupItem>
+                  <GlassButtonGroupSeparator />
+                  <GlassButtonGroupItem
+                    onClick={() =>
+                      handleCopy(String(payingBill.amount), 'amount')
+                    }
+                  >
+                    <CopyIcon />
+                    Amount
+                  </GlassButtonGroupItem>
+                  <GlassButtonGroupSeparator />
+                  <GlassButtonGroupItem
+                    onClick={() =>
+                      handleCopy(payingBill.transfer_note, 'transfer note')
+                    }
+                  >
+                    <CopyIcon />
+                    Note
+                  </GlassButtonGroupItem>
+                </GlassButtonGroup>
+
+                <div className="w-full pt-1">
+                  <GlassSlideToConfirm
+                    size="sm"
+                    pendingLabel="Marking Paid..."
+                    successLabel="Marked Paid"
+                    errorLabel="Failed — Retry"
+                    fillClassName="bg-emerald-600 text-white"
+                    onConfirm={async () => {
+                      const res = await markBillPaidManually(payingBill.id)
+                      if (!res.ok) {
+                        toast.error(res.error)
+                        throw new Error(res.error)
+                      }
                       await refreshData()
                       setPayingBill(null)
                       toast.success('Bill marked Paid')
-                    }
-                  })
-                }
-              >
-                Mark Paid Manually
-              </button>
-            </div>
-          </div>
-        </ModalOverlay>
-      )}
-
-      {/* Create Bill Modal */}
-      {showCreateBill && (
-        <ModalOverlay onClose={() => setShowCreateBill(false)}>
-          <form className={styles.modalBox} onSubmit={handleSubmitBill}>
-            <div className={styles.modalHeader}>
-              <h3 className={styles.modalTitle}>Create Payment Bill</h3>
-              <button
-                type="button"
-                className={styles.btnGhostSmall}
-                onClick={() => setShowCreateBill(false)}
-              >
-                Close
-              </button>
-            </div>
-
-            <div className={styles.formGrid}>
-              {payees.length > 0 && (
-                <div>
-                  <label className={styles.fieldLabel}>
-                    Pick Saved Payee (Optional)
-                  </label>
-                  <select
-                    className={styles.input}
-                    value={selectedPayeeId}
-                    onChange={(e) => {
-                      const id = e.target.value
-                      setSelectedPayeeId(id)
-                      const found = payees.find((p) => p.id === id)
-                      if (found) {
-                        setBillBankCode(found.bank_code)
-                        setBillBankName(found.bank_name)
-                        setBillAccountNumber(found.account_number)
-                        setBillAccountName(found.account_name ?? '')
-                        if (!billTitle) setBillTitle(found.alias)
-                        setBillNote(found.default_note || found.alias)
-                      }
                     }}
                   >
-                    <option value="">-- Enter New STK --</option>
-                    {payees.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.is_favorite ? '★ ' : ''}
-                        {p.alias} ({p.bank_code} - {p.account_number})
-                      </option>
-                    ))}
-                  </select>
+                    Slide to mark paid
+                  </GlassSlideToConfirm>
                 </div>
+              </div>
+
+              <GlassDialogFooter>
+                <GlassDialogClose>Close</GlassDialogClose>
+              </GlassDialogFooter>
+            </>
+          )}
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Create Bill Dialog */}
+      <GlassDialog open={showCreateBill} onOpenChange={setShowCreateBill}>
+        <GlassDialogContent className="w-[min(34rem,calc(100%-2rem))]">
+          <GlassDialogTitle>Create Payment Bill</GlassDialogTitle>
+          <form
+            onSubmit={handleSubmitBill}
+            className="flex min-h-0 flex-1 flex-col gap-4"
+          >
+            <div className="flex min-h-0 max-h-[60dvh] flex-col gap-3 overflow-y-auto pr-1">
+              {payees.length > 0 && (
+                <GlassSelect
+                  label="Saved Payee (Optional)"
+                  className="w-full"
+                  value={selectedPayeeId || '__new__'}
+                  options={savedPayeeSelectOptions}
+                  onValueChange={(val) => {
+                    const id = !val || val === '__new__' ? '' : val
+                    setSelectedPayeeId(id)
+                    const found = payees.find((p) => p.id === id)
+                    if (found) {
+                      setBillBankCode(found.bank_code)
+                      setBillBankName(found.bank_name)
+                      setBillAccountNumber(found.account_number)
+                      setBillAccountName(found.account_name ?? '')
+                      if (!billTitle) setBillTitle(found.alias)
+                      setBillNote(found.default_note || found.alias)
+                    }
+                  }}
+                />
               )}
 
-              <div className={styles.formRow2}>
-                <div>
-                  <label className={styles.fieldLabel}>Bill Title *</label>
-                  <input
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-200">
+                  <span>Bill Title *</span>
+                  <GlassInput
+                    size="md"
                     required
-                    className={styles.input}
+                    className="w-full"
                     value={billTitle}
-                    onChange={(e) => setBillTitle(e.target.value)}
+                    onValueChange={setBillTitle}
                     placeholder="e.g. Tien nha T12"
                   />
-                </div>
-                <div>
-                  <label className={styles.fieldLabel}>Amount (VND) *</label>
-                  <input
+                </label>
+
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-200">
+                  <span>Amount (VND) *</span>
+                  <GlassInput
+                    size="md"
                     required
                     inputMode="numeric"
-                    className={styles.input}
+                    className="w-full"
                     value={billAmount}
-                    onChange={(e) => setBillAmount(formatVndInput(e.target.value))}
+                    onValueChange={(v) => setBillAmount(formatVndInput(v))}
                     placeholder="6.500.000"
                   />
-                </div>
+                </label>
               </div>
 
-              <div className={styles.formRow2}>
-                <div>
-                  <label className={styles.fieldLabel}>Bank *</label>
-                  <select
-                    className={styles.input}
-                    value={billBankCode}
-                    onChange={(e) => {
-                      const code = e.target.value
-                      setBillBankCode(code)
-                      const b = banks.find((x) => x.code === code)
-                      setBillBankName(b?.shortName || code)
-                    }}
-                  >
-                    {banks.map((b) => (
-                      <option key={b.code} value={b.code}>
-                        {b.code} - {b.shortName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className={styles.fieldLabel}>Account Number *</label>
-                  <input
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <GlassSelect
+                  label="Bank *"
+                  className="w-full"
+                  value={billBankCode}
+                  options={bankSelectOptions}
+                  onValueChange={(code) => {
+                    if (!code) return
+                    setBillBankCode(code)
+                    const b = banks.find((x) => x.code === code)
+                    setBillBankName(b?.shortName || code)
+                  }}
+                />
+
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-200">
+                  <span>Account Number *</span>
+                  <GlassInput
+                    size="md"
                     required
-                    className={styles.input}
+                    className="w-full"
                     value={billAccountNumber}
-                    onChange={(e) => setBillAccountNumber(e.target.value)}
+                    onValueChange={setBillAccountNumber}
                     placeholder="001100..."
                   />
-                </div>
+                </label>
               </div>
 
-              <div className={styles.formRow2}>
-                <div>
-                  <label className={styles.fieldLabel}>Recipient Name</label>
-                  <input
-                    className={styles.input}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-200">
+                  <span>Recipient Name</span>
+                  <GlassInput
+                    size="md"
+                    className="w-full"
                     value={billAccountName}
-                    onChange={(e) => setBillAccountName(e.target.value)}
+                    onValueChange={setBillAccountName}
                     placeholder="NGUYEN VAN A"
                   />
-                </div>
-                <div>
-                  <label className={styles.fieldLabel}>Due Date</label>
+                </label>
+
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-200">
+                  <span>Due Date</span>
                   <input
                     type="date"
-                    className={styles.input}
+                    className="h-10 w-full rounded-full border border-white/15 bg-white/10 px-4 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF]"
                     value={billDueDate}
                     onChange={(e) => setBillDueDate(e.target.value)}
                   />
-                </div>
+                </label>
               </div>
 
-              <div>
-                <label className={styles.fieldLabel}>
-                  Transfer Note (auto-appends MDBILL code)
-                </label>
-                <input
-                  className={styles.input}
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-200">
+                <span>Transfer Note (auto-appends MDBILL code)</span>
+                <GlassInput
+                  size="md"
+                  className="w-full"
                   value={billNote}
-                  onChange={(e) => setBillNote(e.target.value)}
+                  onValueChange={setBillNote}
                   placeholder="Tien nha T12"
                 />
-              </div>
-
-              <label className={styles.checkboxRow}>
-                <input
-                  type="checkbox"
-                  checked={billRecurring}
-                  onChange={(e) => setBillRecurring(e.target.checked)}
-                />
-                Monthly recurring bill (enables 1-click Next Month)
               </label>
+
+              <Checkbox
+                size="sm"
+                checked={billRecurring}
+                onChange={setBillRecurring}
+                label="Monthly recurring bill (enables 1-click Next Month)"
+              />
 
               {!selectedPayeeId && (
                 <>
-                  <label className={styles.checkboxRow}>
-                    <input
-                      type="checkbox"
-                      checked={saveNewPayee}
-                      onChange={(e) => setSaveNewPayee(e.target.checked)}
-                    />
-                    Save this STK to Saved Payees for reuse
-                  </label>
+                  <Checkbox
+                    size="sm"
+                    checked={saveNewPayee}
+                    onChange={setSaveNewPayee}
+                    label="Save this STK to Saved Payees for reuse"
+                  />
 
                   {saveNewPayee && (
-                    <div className={styles.formRow2}>
-                      <div>
-                        <label className={styles.fieldLabel}>Payee Alias</label>
-                        <input
-                          className={styles.input}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-200">
+                        <span>Payee Alias</span>
+                        <GlassInput
+                          size="md"
+                          className="w-full"
                           value={newPayeeAlias}
-                          onChange={(e) => setNewPayeeAlias(e.target.value)}
+                          onValueChange={setNewPayeeAlias}
                           placeholder={billTitle || 'e.g. Chu nha'}
                         />
-                      </div>
-                      <div>
-                        <label className={styles.fieldLabel}>Category</label>
-                        <select
-                          className={styles.input}
-                          value={newPayeeCategory}
-                          onChange={(e) =>
-                            setNewPayeeCategory(e.target.value as PayeeCategory)
-                          }
-                        >
-                          <option value="rent">Rent</option>
-                          <option value="utilities">Utilities</option>
-                          <option value="vendor">Vendor</option>
-                          <option value="personal">Personal</option>
-                          <option value="other">Other</option>
-                        </select>
-                      </div>
+                      </label>
+
+                      <GlassSelect
+                        label="Category"
+                        className="w-full"
+                        value={newPayeeCategory}
+                        options={CATEGORY_OPTIONS}
+                        onValueChange={(v) => {
+                          if (v) setNewPayeeCategory(v as PayeeCategory)
+                        }}
+                      />
                     </div>
                   )}
                 </>
               )}
             </div>
 
-            <button
-              type="submit"
-              className={styles.btnPrimary}
-              style={{ justifyContent: 'center' }}
-              disabled={isPending}
-            >
-              {isPending ? 'Creating...' : 'Create Bill & Open VietQR'}
-            </button>
-          </form>
-        </ModalOverlay>
-      )}
-
-      {/* Save / Edit Payee Modal */}
-      {showPayeeModal && (
-        <ModalOverlay onClose={() => setShowPayeeModal(false)}>
-          <form className={styles.modalBox} onSubmit={handleSubmitPayee}>
-            <div className={styles.modalHeader}>
-              <h3 className={styles.modalTitle}>
-                {editingPayee ? 'Edit Saved Payee' : 'Save Bank Account (STK)'}
-              </h3>
-              <button
-                type="button"
-                className={styles.btnGhostSmall}
-                onClick={() => setShowPayeeModal(false)}
+            <GlassDialogFooter>
+              <GlassDialogClose>Cancel</GlassDialogClose>
+              <GlassButton
+                type="submit"
+                size="lg"
+                material="tinted"
+                className="bg-[#0088ff] text-white"
+                disabled={isPending}
               >
-                Close
-              </button>
-            </div>
+                {isPending ? 'Creating...' : 'Create & Open QR'}
+              </GlassButton>
+            </GlassDialogFooter>
+          </form>
+        </GlassDialogContent>
+      </GlassDialog>
 
-            <div className={styles.formGrid}>
-              <div className={styles.formRow2}>
-                <div>
-                  <label className={styles.fieldLabel}>Alias *</label>
-                  <input
+      {/* Save / Edit Payee Dialog */}
+      <GlassDialog open={showPayeeModal} onOpenChange={setShowPayeeModal}>
+        <GlassDialogContent className="w-[min(34rem,calc(100%-2rem))]">
+          <GlassDialogTitle>
+            {editingPayee ? 'Edit Saved Payee' : 'Save Bank Account (STK)'}
+          </GlassDialogTitle>
+          <form
+            onSubmit={handleSubmitPayee}
+            className="flex min-h-0 flex-1 flex-col gap-4"
+          >
+            <div className="flex min-h-0 max-h-[60dvh] flex-col gap-3 overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-200">
+                  <span>Alias *</span>
+                  <GlassInput
+                    size="md"
                     required
-                    className={styles.input}
+                    className="w-full"
                     value={payeeAlias}
-                    onChange={(e) => setPayeeAlias(e.target.value)}
+                    onValueChange={setPayeeAlias}
                     placeholder="e.g. Chu nha"
                   />
-                </div>
-                <div>
-                  <label className={styles.fieldLabel}>Category</label>
-                  <select
-                    className={styles.input}
-                    value={payeeCategory}
-                    onChange={(e) =>
-                      setPayeeCategory(e.target.value as PayeeCategory)
-                    }
-                  >
-                    <option value="rent">Rent</option>
-                    <option value="utilities">Utilities</option>
-                    <option value="vendor">Vendor</option>
-                    <option value="personal">Personal</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
+                </label>
+
+                <GlassSelect
+                  label="Category"
+                  className="w-full"
+                  value={payeeCategory}
+                  options={CATEGORY_OPTIONS}
+                  onValueChange={(v) => {
+                    if (v) setPayeeCategory(v as PayeeCategory)
+                  }}
+                />
               </div>
 
-              <div className={styles.formRow2}>
-                <div>
-                  <label className={styles.fieldLabel}>Bank *</label>
-                  <select
-                    className={styles.input}
-                    value={payeeBankCode}
-                    onChange={(e) => {
-                      const code = e.target.value
-                      setPayeeBankCode(code)
-                      const b = banks.find((x) => x.code === code)
-                      setPayeeBankName(b?.shortName || code)
-                    }}
-                  >
-                    {banks.map((b) => (
-                      <option key={b.code} value={b.code}>
-                        {b.code} - {b.shortName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className={styles.fieldLabel}>Account Number *</label>
-                  <input
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <GlassSelect
+                  label="Bank *"
+                  className="w-full"
+                  value={payeeBankCode}
+                  options={bankSelectOptions}
+                  onValueChange={(code) => {
+                    if (!code) return
+                    setPayeeBankCode(code)
+                    const b = banks.find((x) => x.code === code)
+                    setPayeeBankName(b?.shortName || code)
+                  }}
+                />
+
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-200">
+                  <span>Account Number *</span>
+                  <GlassInput
+                    size="md"
                     required
-                    className={styles.input}
+                    className="w-full"
                     value={payeeAccountNumber}
-                    onChange={(e) => setPayeeAccountNumber(e.target.value)}
+                    onValueChange={setPayeeAccountNumber}
                     placeholder="001100..."
                   />
-                </div>
+                </label>
               </div>
 
-              <div className={styles.formRow2}>
-                <div>
-                  <label className={styles.fieldLabel}>Account Name</label>
-                  <input
-                    className={styles.input}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-200">
+                  <span>Account Name</span>
+                  <GlassInput
+                    size="md"
+                    className="w-full"
                     value={payeeAccountName}
-                    onChange={(e) => setPayeeAccountName(e.target.value)}
+                    onValueChange={setPayeeAccountName}
                     placeholder="NGUYEN VAN A"
                   />
-                </div>
-                <div>
-                  <label className={styles.fieldLabel}>Default Note</label>
-                  <input
-                    className={styles.input}
+                </label>
+
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-200">
+                  <span>Default Note</span>
+                  <GlassInput
+                    size="md"
+                    className="w-full"
                     value={payeeDefaultNote}
-                    onChange={(e) => setPayeeDefaultNote(e.target.value)}
+                    onValueChange={setPayeeDefaultNote}
                     placeholder="Tien nha"
                   />
-                </div>
+                </label>
               </div>
 
-              <label className={styles.checkboxRow}>
-                <input
-                  type="checkbox"
+              <div className="pt-1">
+                <Switch
+                  size="sm"
                   checked={payeeFavorite}
-                  onChange={(e) => setPayeeFavorite(e.target.checked)}
+                  onChange={setPayeeFavorite}
+                  label="Pin to Quick Pay favorites"
                 />
-                Pin to Quick Pay favorites ★
-              </label>
+              </div>
             </div>
 
-            <button
-              type="submit"
-              className={styles.btnPrimary}
-              style={{ justifyContent: 'center' }}
-              disabled={isPending}
-            >
-              {isPending ? 'Saving...' : 'Save Payee'}
-            </button>
-          </form>
-        </ModalOverlay>
-      )}
-
-      {/* 1-Click Quick Pay Modal */}
-      {quickPayPayee && (
-        <ModalOverlay onClose={() => setQuickPayPayee(null)}>
-          <form className={styles.modalBox} onSubmit={handleQuickPaySubmit}>
-            <div className={styles.modalHeader}>
-              <h3 className={styles.modalTitle}>
-                Quick Pay: {quickPayPayee.alias}
-              </h3>
-              <button
-                type="button"
-                className={styles.btnGhostSmall}
-                onClick={() => setQuickPayPayee(null)}
+            <GlassDialogFooter>
+              <GlassDialogClose>Cancel</GlassDialogClose>
+              <GlassButton
+                type="submit"
+                size="lg"
+                material="tinted"
+                className="bg-[#0088ff] text-white"
+                disabled={isPending}
               >
-                Close
-              </button>
-            </div>
-
-            <div className={styles.muted}>
-              {quickPayPayee.bank_code} · {quickPayPayee.account_number}
-              {quickPayPayee.account_name
-                ? ` (${quickPayPayee.account_name})`
-                : ''}
-            </div>
-
-            <div className={styles.formGrid}>
-              <div>
-                <label className={styles.fieldLabel}>Title</label>
-                <input
-                  required
-                  className={styles.input}
-                  value={quickPayTitle}
-                  onChange={(e) => setQuickPayTitle(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className={styles.fieldLabel}>Amount (VND) *</label>
-                <input
-                  required
-                  autoFocus
-                  inputMode="numeric"
-                  className={styles.input}
-                  value={quickPayAmount}
-                  onChange={(e) => setQuickPayAmount(formatVndInput(e.target.value))}
-                  placeholder="500.000"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className={styles.btnPrimary}
-              style={{ justifyContent: 'center' }}
-              disabled={isPending}
-            >
-              {isPending ? 'Generating QR...' : 'Generate VietQR'}
-            </button>
+                {isPending ? 'Saving...' : 'Save Payee'}
+              </GlassButton>
+            </GlassDialogFooter>
           </form>
-        </ModalOverlay>
-      )}
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* 1-Click Quick Pay Dialog */}
+      <GlassDialog
+        open={Boolean(quickPayPayee)}
+        onOpenChange={(open) => {
+          if (!open) setQuickPayPayee(null)
+        }}
+      >
+        <GlassDialogContent>
+          {quickPayPayee && (
+            <>
+              <GlassDialogTitle>
+                Quick Pay: {quickPayPayee.alias}
+              </GlassDialogTitle>
+              <GlassDialogDescription>
+                {quickPayPayee.bank_code} · {quickPayPayee.account_number}
+                {quickPayPayee.account_name
+                  ? ` (${quickPayPayee.account_name})`
+                  : ''}
+              </GlassDialogDescription>
+
+              <form
+                onSubmit={handleQuickPaySubmit}
+                className="flex flex-col gap-3"
+              >
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-200">
+                  <span>Title</span>
+                  <GlassInput
+                    size="md"
+                    required
+                    className="w-full"
+                    value={quickPayTitle}
+                    onValueChange={setQuickPayTitle}
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-200">
+                  <span>Amount (VND) *</span>
+                  <GlassInput
+                    size="md"
+                    required
+                    autoFocus
+                    inputMode="numeric"
+                    className="w-full"
+                    value={quickPayAmount}
+                    onValueChange={(v) => setQuickPayAmount(formatVndInput(v))}
+                    placeholder="500.000"
+                  />
+                </label>
+
+                <GlassDialogFooter>
+                  <GlassDialogClose>Cancel</GlassDialogClose>
+                  <GlassButton
+                    type="submit"
+                    size="lg"
+                    material="tinted"
+                    className="bg-[#0088ff] text-white"
+                    disabled={isPending}
+                  >
+                    {isPending ? 'Generating...' : 'Generate VietQR'}
+                  </GlassButton>
+                </GlassDialogFooter>
+              </form>
+            </>
+          )}
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* Delete Payee Confirmation Alert */}
+      <GlassDialog alert controller={confirmDelete.controller}>
+        <GlassDialogContent>
+          <GlassDialogTitle>
+            Delete &ldquo;{payeePendingDelete?.alias ?? 'Payee'}&rdquo;?
+          </GlassDialogTitle>
+          <GlassDialogDescription>
+            This removes the saved bank account from your quick-pay list.
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+            <GlassDialogClose variant="solid" value="confirm">
+              Delete
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   )
 }

@@ -1,8 +1,20 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { createClient } from '@/utils/supabase/client'
-import styles from './Drop.module.css'
+import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { Switch } from '@/components/liquid-glass/controls/Switch'
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+  GlassDialogTrigger,
+} from '@/components/liquid-glass/glass-dialog'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
 
 export type DropKind = 'text' | 'link' | 'image' | 'file'
 
@@ -20,6 +32,8 @@ export interface DropItem {
   created_at: string
   file_url: string | null
 }
+
+type ExpiryOption = '1' | '24' | 'keep'
 
 function effectiveKind(item: DropItem): DropKind {
   if (item.kind === 'image') return 'image'
@@ -47,30 +61,114 @@ function formatAgo(iso: string): string {
   return new Date(iso).toLocaleDateString()
 }
 
+const KIND_BADGE_STYLES: Record<DropKind, string> = {
+  link: 'bg-sky-400/15 text-sky-300 border-sky-400/30',
+  text: 'bg-indigo-400/15 text-indigo-200 border-indigo-400/30',
+  image: 'bg-emerald-400/15 text-emerald-300 border-emerald-400/30',
+  file: 'bg-pink-400/15 text-pink-300 border-pink-400/30',
+}
+
+function RefreshIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <polyline points="21 3 21 9 15 9" />
+    </svg>
+  )
+}
+
+function PaperclipIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+    </svg>
+  )
+}
+
+function SendIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M22 2 11 13" />
+      <path d="m22 2-7 20-4-9-9-4Z" />
+    </svg>
+  )
+}
+
+function SearchIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="8" />
+      <line x1="21" y1="21" x2="16.65" y2="16.65" />
+    </svg>
+  )
+}
+
+function CopyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </svg>
+  )
+}
+
+function ExternalLinkIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M15 3h6v6" />
+      <path d="M10 14 21 3" />
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    </svg>
+  )
+}
+
+function DownloadIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" x2="12" y1="15" y2="3" />
+    </svg>
+  )
+}
+
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+    </svg>
+  )
+}
+
 export default function DropClient({ initialDrops }: { initialDrops: DropItem[] }) {
   const [drops, setDrops] = useState<DropItem[]>(initialDrops)
   const [text, setText] = useState('')
   const [burnAfterRead, setBurnAfterRead] = useState(false)
-  const [expiresHours, setExpiresHours] = useState<number | null>(null)
+  const [expiryOption, setExpiryOption] = useState<ExpiryOption>('keep')
   const [kindFilter, setKindFilter] = useState<'all' | DropKind>('all')
   const [query, setQuery] = useState('')
   const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
-  const showToast = (msg: string) => {
-    setToast(msg)
-    setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 2400)
-  }
+  const expiresHours = expiryOption === 'keep' ? null : Number(expiryOption)
 
-  const refreshDrops = async () => {
-    const res = await fetch(`/api/capx/drops?limit=60&_t=${Date.now()}`, {
-      cache: 'no-store',
-    })
-    if (!res.ok) return
-    const data = await res.json()
-    if (Array.isArray(data.drops)) setDrops(data.drops)
+  const refreshDrops = async (manual = false) => {
+    if (manual) setRefreshing(true)
+    try {
+      const res = await fetch(`/api/capx/drops?limit=60&_t=${Date.now()}`, {
+        cache: 'no-store',
+      })
+      if (!res.ok) return
+      const data = await res.json()
+      if (Array.isArray(data.drops)) setDrops(data.drops)
+    } finally {
+      if (manual) setRefreshing(false)
+    }
   }
 
   const submitText = async (overrideText?: string) => {
@@ -90,12 +188,12 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
       })
       const created = await res.json()
       if (!res.ok) {
-        showToast(created.error || 'Drop failed')
+        toast.error(created.error || 'Drop failed')
         return
       }
       setDrops((prev) => [created, ...prev])
       if (!overrideText) setText('')
-      showToast('Dropped!')
+      toast.success('Dropped!')
     } finally {
       setBusy(false)
     }
@@ -114,11 +212,11 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
       const res = await fetch('/api/capx/drops', { method: 'POST', body: form })
       const created = await res.json()
       if (!res.ok) {
-        showToast(created.error || 'File upload failed')
+        toast.error(created.error || 'File upload failed')
         return
       }
       setDrops((prev) => [created, ...prev])
-      showToast(`Dropped ${file.name}`)
+      toast.success(`Dropped ${file.name}`)
     } finally {
       setBusy(false)
     }
@@ -215,12 +313,12 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [burnAfterRead, expiresHours, busy])
+  }, [burnAfterRead, expiryOption, busy])
 
   const copyDrop = async (item: DropItem) => {
     if (item.content_text) {
       await navigator.clipboard.writeText(item.content_text)
-      showToast('Copied to clipboard')
+      toast.success('Copied to clipboard')
       if (item.burn_after_read) {
         await fetch(`/api/capx/drops/${item.id}`, { method: 'DELETE' })
         setDrops((prev) => prev.filter((d) => d.id !== item.id))
@@ -252,21 +350,29 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
           bmp.close()
         }
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })])
-        showToast('Copied image to clipboard')
+        toast.success('Copied image to clipboard')
         if (item.burn_after_read) {
           setDrops((prev) => prev.filter((d) => d.id !== item.id))
         }
       } catch {
-        showToast('Copy image failed (browser permission or unsupported)')
+        toast.error('Copy image failed (browser permission or unsupported)')
       }
     }
   }
 
   const deleteDrop = async (id: string) => {
-    const res = await fetch(`/api/capx/drops/${id}`, { method: 'DELETE' })
-    if (res.ok) {
-      setDrops((prev) => prev.filter((d) => d.id !== id))
-      showToast('Deleted')
+    setDeletingId(id)
+    try {
+      const res = await fetch(`/api/capx/drops/${id}`, { method: 'DELETE' })
+      if (res.ok) {
+        setDrops((prev) => prev.filter((d) => d.id !== id))
+        setDeleteTargetId(null)
+        toast.success('Deleted')
+      } else {
+        toast.error('Failed to delete drop')
+      }
+    } finally {
+      setDeletingId(null)
     }
   }
 
@@ -291,24 +397,39 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
   }, [drops, kindFilter, query])
 
   return (
-    <div className={styles.page}>
-      <div className={styles.headerRow}>
-        <div className={styles.titleGroup}>
-          <h2 className={styles.title}>
-            CapX Drop
-            <span className={styles.shortcutChip}>Alt+Shift+D / V</span>
-          </h2>
-          <p className={styles.subtitle}>
-            Sync links, text, code, images & files across Windows, Mac, and Phone in 1 click.
+    <div className="flex flex-col gap-5 pb-20">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="m-0 text-2xl font-bold tracking-tight text-slate-50">
+              CapX Drop
+            </h2>
+            <span className="rounded-md border border-indigo-400/35 bg-indigo-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-200">
+              Alt+Shift+D / V
+            </span>
+          </div>
+          <p className="m-0 text-sm text-slate-400">
+            Sync links, text, code, images &amp; files across Windows, Mac, and Phone in 1 click.
           </p>
         </div>
-        <button type="button" className={styles.optBtn} onClick={refreshDrops}>
-          Refresh
-        </button>
+
+        <GlassButton
+          type="button"
+          size="md"
+          material="clear"
+          icon={<RefreshIcon />}
+          iconPosition="start"
+          disabled={refreshing}
+          onClick={() => void refreshDrops(true)}
+        >
+          {refreshing ? 'Refreshing…' : 'Refresh'}
+        </GlassButton>
       </div>
 
       <div
-        className={`${styles.composer} ${dragging ? styles.composerDragging : ''}`}
+        className={`rounded-2xl border bg-white/[0.03] p-4 transition-colors ${
+          dragging ? 'border-emerald-400/70 ring-2 ring-emerald-400/50' : 'border-white/10'
+        }`}
         onDragOver={(e) => {
           e.preventDefault()
           setDragging(true)
@@ -322,7 +443,7 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
         }}
       >
         <textarea
-          className={styles.composerInput}
+          className="min-h-[76px] w-full resize-y border-0 bg-transparent text-sm leading-relaxed text-slate-100 placeholder:text-slate-500 focus:outline-none"
           placeholder="Paste a link, code snippet, or note (Ctrl+V anywhere on this page, or drag & drop a file)..."
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -334,8 +455,8 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
           }}
         />
 
-        <div className={styles.composerFooter}>
-          <div className={styles.composerOptions}>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               ref={fileInputRef}
               type="file"
@@ -346,127 +467,125 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
                 e.target.value = ''
               }}
             />
-            <button
+            <GlassButton
               type="button"
-              className={styles.optBtn}
+              size="md"
+              material="clear"
+              icon={<PaperclipIcon />}
+              iconPosition="start"
+              disabled={busy}
               onClick={() => fileInputRef.current?.click()}
             >
-              + Attach File
-            </button>
-            <button
-              type="button"
-              className={`${styles.optBtn} ${burnAfterRead ? styles.optBtnBurn : ''}`}
-              onClick={() => setBurnAfterRead((b) => !b)}
-              title="Auto-delete immediately after the first copy/download"
-            >
-              {burnAfterRead ? 'Burn After Read: ON' : 'Burn After Read'}
-            </button>
-            {([
-              [1, '1h'],
-              [24, '24h'],
-              [null, 'Keep'],
-            ] as const).map(([val, lbl]) => (
-              <button
-                key={lbl}
-                type="button"
-                className={`${styles.optBtn} ${expiresHours === val ? styles.optBtnActive : ''}`}
-                onClick={() => setExpiresHours(val)}
-              >
-                {lbl}
-              </button>
-            ))}
+              Attach File
+            </GlassButton>
+
+            <GlassTabs<ExpiryOption>
+              aria-label="Expiration"
+              size="md"
+              value={expiryOption}
+              onValueChange={setExpiryOption}
+              options={[
+                { value: '1', label: '1h' },
+                { value: '24', label: '24h' },
+                { value: 'keep', label: 'Keep' },
+              ]}
+            />
+
+            <div className="flex h-10 items-center px-2">
+              <Switch
+                size="sm"
+                checked={burnAfterRead}
+                onChange={setBurnAfterRead}
+                label="Burn after read"
+                color="#f59e0b"
+              />
+            </div>
           </div>
 
-          <button
+          <GlassButton
             type="button"
-            className={styles.dropBtn}
+            size="md"
+            material="tinted"
+            className="bg-emerald-600 !text-white"
+            icon={<SendIcon />}
             disabled={busy || !text.trim()}
-            onClick={() => submitText()}
+            onClick={() => void submitText()}
           >
-            {busy ? 'Dropping...' : 'Drop Now'}
-          </button>
+            {busy ? 'Dropping…' : 'Drop Now'}
+          </GlassButton>
         </div>
       </div>
 
-      <div className={styles.toolbar}>
-        <div className={styles.filterRow}>
-          {([
-            ['all', `All (${counts.all})`],
-            ['link', `Links (${counts.link})`],
-            ['text', `Text (${counts.text})`],
-            ['image', `Images (${counts.image})`],
-            ['file', `Files (${counts.file})`],
-          ] as const).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              className={`${styles.filterPill} ${kindFilter === key ? styles.filterPillActive : ''}`}
-              onClick={() => setKindFilter(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <GlassTabs<'all' | DropKind>
+          aria-label="Filter drops by kind"
+          size="md"
+          value={kindFilter}
+          onValueChange={setKindFilter}
+          options={[
+            { value: 'all', label: `All (${counts.all})` },
+            { value: 'link', label: `Links (${counts.link})` },
+            { value: 'text', label: `Text (${counts.text})` },
+            { value: 'image', label: `Images (${counts.image})` },
+            { value: 'file', label: `Files (${counts.file})` },
+          ]}
+        />
 
-        <div className={styles.searchWrap}>
-          <svg
-            className={styles.searchIcon}
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-          <input
-            type="search"
-            className={styles.searchInput}
-            placeholder="Search drops, devices, filenames..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
+        <GlassInput
+          size="md"
+          material="clear"
+          type="search"
+          className="w-full sm:w-72"
+          start={<SearchIcon />}
+          placeholder="Search drops, devices, filenames..."
+          clearLabel="Clear search"
+          value={query}
+          onValueChange={setQuery}
+        />
       </div>
 
       {filtered.length === 0 ? (
-        <div className={styles.emptyState}>
-          No drops yet. Press <strong>Alt+Shift+D</strong> on Windows/Mac or paste here to send across devices.
+        <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] px-6 py-12 text-center text-sm text-slate-400">
+          No drops yet. Press <strong className="text-slate-200">Alt+Shift+D</strong> on Windows/Mac or paste here to send across devices.
         </div>
       ) : (
-        <div className={styles.grid}>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((item) => {
             const ekind = effectiveKind(item)
-            const kindClass =
-              ekind === 'link'
-                ? styles.kindLink
-                : ekind === 'image'
-                  ? styles.kindImage
-                  : ekind === 'file'
-                    ? styles.kindFile
-                    : styles.kindText
 
             return (
-              <article key={item.id} className={styles.card}>
-                <div className={styles.cardHeader}>
-                  <div className={styles.badgeGroup}>
-                    <span className={`${styles.kindBadge} ${kindClass}`}>{ekind}</span>
-                    <span className={styles.deviceBadge}>{item.device_name}</span>
-                    {item.burn_after_read && <span className={styles.burnBadge}>Burn</span>}
+              <article
+                key={item.id}
+                className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition-colors hover:border-white/20"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${KIND_BADGE_STYLES[ekind]}`}
+                    >
+                      {ekind}
+                    </span>
+                    <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-xs text-slate-300">
+                      {item.device_name}
+                    </span>
+                    {item.burn_after_read && (
+                      <span className="rounded-md border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
+                        Burn
+                      </span>
+                    )}
                   </div>
-                  <span className={styles.timeText}>{formatAgo(item.created_at)}</span>
+                  <span className="whitespace-nowrap text-xs text-slate-500">
+                    {formatAgo(item.created_at)}
+                  </span>
                 </div>
 
                 {ekind === 'link' && item.content_text && (
-                  <div className={styles.contentBox}>
+                  <div className="rounded-xl border border-white/10 bg-black/25 px-3.5 py-2.5">
                     <a
                       href={item.content_text.trim()}
                       target="_blank"
                       rel="noreferrer"
-                      className={styles.linkPreview}
+                      className="line-clamp-2 break-all text-sm text-sky-300 hover:underline"
                     >
                       {item.content_text.trim()}
                     </a>
@@ -474,8 +593,10 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
                 )}
 
                 {ekind === 'text' && item.content_text && (
-                  <div className={styles.contentBox}>
-                    <pre className={styles.textPreview}>{item.content_text}</pre>
+                  <div className="rounded-xl border border-white/10 bg-black/25 px-3.5 py-2.5">
+                    <pre className="m-0 line-clamp-4 whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-slate-200">
+                      {item.content_text}
+                    </pre>
                   </div>
                 )}
 
@@ -484,68 +605,124 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
                   <img
                     src={`/api/capx/drops/${item.id}/file`}
                     alt={item.file_name || 'Dropped image'}
-                    className={styles.imagePreview}
+                    className="max-h-44 w-full rounded-xl border border-white/10 bg-black/40 object-cover"
                     loading="lazy"
                   />
                 )}
 
                 {ekind === 'file' && (
-                  <div className={styles.fileCard}>
-                    <span className={styles.fileName}>{item.file_name || 'file'}</span>
-                    <span className={styles.fileMeta}>{formatBytes(item.size_bytes)}</span>
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/25 px-3.5 py-2.5">
+                    <span className="break-all text-sm font-semibold text-slate-100">
+                      {item.file_name || 'file'}
+                    </span>
+                    <span className="whitespace-nowrap text-xs text-slate-400">
+                      {formatBytes(item.size_bytes)}
+                    </span>
                   </div>
                 )}
 
-                <div className={styles.actionsRow}>
+                <div className="mt-auto flex flex-wrap items-center gap-2">
                   {(item.content_text || ekind === 'image') && (
-                    <button
+                    <GlassButton
                       type="button"
-                      className={`${styles.actionBtn} ${styles.actionBtnPrimary}`}
-                      onClick={() => copyDrop(item)}
+                      size="md"
+                      material="tinted"
+                      className="bg-indigo-600 !text-white"
+                      icon={<CopyIcon />}
+                      iconPosition="start"
+                      onClick={() => void copyDrop(item)}
                     >
                       Copy
-                    </button>
+                    </GlassButton>
                   )}
+
                   {ekind === 'link' && item.content_text && (
-                    <a
-                      href={item.content_text.trim()}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={styles.actionBtn}
+                    <GlassButton
+                      asChild
+                      size="md"
+                      material="clear"
+                      icon={<ExternalLinkIcon />}
+                      iconPosition="start"
                     >
-                      Open
-                    </a>
+                      <a
+                        href={item.content_text.trim()}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Open
+                      </a>
+                    </GlassButton>
                   )}
+
                   {(ekind === 'file' || ekind === 'image') && (
-                    <a
-                      href={`/api/capx/drops/${item.id}/file?download=1${item.burn_after_read ? '&consume=1' : ''}`}
-                      className={`${styles.actionBtn} ${styles.actionBtnPrimary}`}
-                      onClick={() => {
-                        if (item.burn_after_read) {
-                          setTimeout(() => {
-                            setDrops((prev) => prev.filter((d) => d.id !== item.id))
-                          }, 800)
-                        }
-                      }}
+                    <GlassButton
+                      asChild
+                      size="md"
+                      material="tinted"
+                      className="bg-emerald-600 !text-white"
+                      icon={<DownloadIcon />}
+                      iconPosition="start"
                     >
-                      Download
-                    </a>
+                      <a
+                        href={`/api/capx/drops/${item.id}/file?download=1${item.burn_after_read ? '&consume=1' : ''}`}
+                        onClick={() => {
+                          if (item.burn_after_read) {
+                            setTimeout(() => {
+                              setDrops((prev) => prev.filter((d) => d.id !== item.id))
+                            }, 800)
+                          }
+                        }}
+                      >
+                        Download
+                      </a>
+                    </GlassButton>
                   )}
-                  <button
-                    type="button"
-                    className={`${styles.actionBtn} ${styles.actionBtnDanger}`}
-                    onClick={() => deleteDrop(item.id)}
+
+                  <GlassDialog
+                    alert
+                    open={deleteTargetId === item.id}
+                    onOpenChange={(open) => setDeleteTargetId(open ? item.id : null)}
                   >
-                    Delete
-                  </button>
+                    <GlassDialogTrigger asChild>
+                      <GlassButton
+                        type="button"
+                        size="md"
+                        material="clear"
+                        className="ml-auto w-10 !px-0 text-rose-400"
+                        aria-label="Delete drop"
+                        icon={<TrashIcon />}
+                      />
+                    </GlassDialogTrigger>
+                    <GlassDialogContent>
+                      <GlassDialogTitle>
+                        {item.file_name ? `Delete “${item.file_name}”?` : 'Delete this drop?'}
+                      </GlassDialogTitle>
+                      <GlassDialogDescription>
+                        This permanently removes the drop from all your devices.
+                      </GlassDialogDescription>
+                      <GlassDialogFooter>
+                        <GlassDialogClose disabled={deletingId === item.id}>
+                          Cancel
+                        </GlassDialogClose>
+                        <GlassDialogClose
+                          variant="solid"
+                          disabled={deletingId === item.id}
+                          onClick={(e) => {
+                            e.preventDefault()
+                            void deleteDrop(item.id)
+                          }}
+                        >
+                          {deletingId === item.id ? 'Deleting…' : 'Delete'}
+                        </GlassDialogClose>
+                      </GlassDialogFooter>
+                    </GlassDialogContent>
+                  </GlassDialog>
                 </div>
               </article>
             )
           })}
         </div>
       )}
-
-      {toast && <div className={styles.toast}>{toast}</div>}
     </div>
   )
 }

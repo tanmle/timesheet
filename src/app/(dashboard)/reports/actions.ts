@@ -62,8 +62,8 @@ export async function getReportData(projectId: string | null, userId: string | n
     const fixedProjectIds = Array.from(
       new Set(
         data
-          .filter((e: any) => e.projects?.pricing_type === 'fixed' && e.project_id)
-          .map((e: any) => e.project_id as string)
+          .filter((e) => e.projects?.pricing_type === 'fixed' && e.project_id)
+          .map((e) => e.project_id as string)
       )
     )
 
@@ -82,7 +82,7 @@ export async function getReportData(projectId: string | null, userId: string | n
 
   // Fetch related payroll records (if any)
   const payrollIds = Array.from(new Set(data.map(e => e.payroll_id).filter(Boolean)))
-  let payrolls: any[] = []
+  let payrolls: Record<string, unknown>[] = []
   
   if (payrollIds.length > 0) {
     const { data: pData } = await supabase

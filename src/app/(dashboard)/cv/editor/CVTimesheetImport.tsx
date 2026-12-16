@@ -2,7 +2,17 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { GlassButton } from '@/components/liquid-glass'
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
 import { getProjectHistoryForCV, type CVProjectHistoryItem } from '../actions'
+import { ClockIcon } from '../icons'
 import type { CVExperience } from '../types'
 
 interface CVTimesheetImportProps {
@@ -17,13 +27,10 @@ function formatMonthYear(iso: string): string {
 
 export default function CVTimesheetImport({ onImport }: CVTimesheetImportProps) {
   const [loading, setLoading] = useState(false)
-  const [items, setItems] = useState<CVProjectHistoryItem[] | null>(null)
+  const [items, setItems] = useState<CVProjectHistoryItem[]>([])
+  const [dialogOpen, setDialogOpen] = useState(false)
 
   const handleLoad = async () => {
-    if (items) {
-      setItems(null)
-      return
-    }
     setLoading(true)
     try {
       const res = await getProjectHistoryForCV()
@@ -36,6 +43,7 @@ export default function CVTimesheetImport({ onImport }: CVTimesheetImportProps) 
         return
       }
       setItems(res.data)
+      setDialogOpen(true)
     } finally {
       setLoading(false)
     }
@@ -58,62 +66,49 @@ export default function CVTimesheetImport({ onImport }: CVTimesheetImportProps) 
       ],
     })
     toast.success(`Imported ${item.projectName} (${item.totalHours}h)`)
-    setItems(null)
+    setDialogOpen(false)
   }
 
   return (
-    <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-      <button
-        type="button"
-        className="btn btn-ghost"
+    <>
+      <GlassButton
+        size="sm"
+        material="clear"
+        icon={<ClockIcon />}
+        iconPosition="start"
         onClick={handleLoad}
         disabled={loading}
-        style={{ fontSize: '0.78rem', padding: '6px 10px' }}
         title="Import verified project hours from your timesheet"
       >
-        {loading ? 'Loading...' : items ? 'Close Import' : 'Import from Timesheet'}
-      </button>
+        {loading ? 'Loading…' : 'Import Timesheet'}
+      </GlassButton>
 
-      {items && (
-        <div
-          style={{
-            background: 'var(--surface-container-high, #1e293b)',
-            border: '1px solid rgba(255,255,255,0.12)',
-            borderRadius: 10,
-            padding: 8,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 4,
-            minWidth: 240,
-            zIndex: 20,
-          }}
-        >
-          {items.map((item) => (
-            <button
-              key={item.projectName}
-              type="button"
-              onClick={() => importItem(item)}
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 12,
-                padding: '6px 8px',
-                borderRadius: 6,
-                border: 'none',
-                background: 'transparent',
-                color: 'inherit',
-                cursor: 'pointer',
-                textAlign: 'left',
-                fontSize: '0.78rem',
-              }}
-            >
-              <span style={{ fontWeight: 600 }}>{item.projectName}</span>
-              <span style={{ opacity: 0.7 }}>{item.totalHours}h</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+      <GlassDialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <GlassDialogContent>
+          <GlassDialogTitle>Import from Timesheet</GlassDialogTitle>
+          <GlassDialogDescription>
+            Choose a logged project to add its verified hours to your work experience.
+          </GlassDialogDescription>
+
+          <div className="min-h-0 max-h-64 overflow-y-auto space-y-1.5 my-2">
+            {items.map((item) => (
+              <button
+                key={item.projectName}
+                type="button"
+                onClick={() => importItem(item)}
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-left text-sm transition-colors hover:bg-white/[0.1] cursor-pointer"
+              >
+                <span className="font-medium truncate">{item.projectName}</span>
+                <span className="shrink-0 text-xs opacity-70">{item.totalHours}h</span>
+              </button>
+            ))}
+          </div>
+
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+    </>
   )
 }

@@ -25,6 +25,7 @@ export const metadata: Metadata = {
 import { Toaster } from 'sonner'
 import Providers from '@/components/Providers'
 import SkipToContent from '@/components/SkipToContent'
+import { LiquidAtmosphere } from '@/components/ui/LiquidAtmosphere'
 
 export default function RootLayout({
   children,
@@ -32,12 +33,15 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className={`${dmSans.variable} ${inter.variable}`}>
+    <html lang="en" className={`dark ${dmSans.variable} ${inter.variable}`}>
       <body>
+        <LiquidAtmosphere />
         <SkipToContent />
         <Toaster position="bottom-center" richColors theme="dark" closeButton />
         <Providers>
-          {children}
+          <div className="relative z-[1]">
+            {children}
+          </div>
         </Providers>
       </body>
     </html>

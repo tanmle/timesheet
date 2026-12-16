@@ -2,7 +2,17 @@
 
 import React, { useState } from 'react'
 import { toast } from 'sonner'
-import ModalOverlay from './ModalOverlay'
+import { GlassButton } from '@/components/liquid-glass'
+import { Checkbox } from '@/components/liquid-glass/controls/Checkbox'
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
+import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { useVault, type UnlockedCredentialEntry, type UnlockedTotpEntry } from './VaultContext'
 import { deriveEcdhSharedKey, encryptVaultText } from '@/utils/vaultCrypto'
 import {
@@ -148,124 +158,108 @@ export default function VaultShareModal({
     }
   }
 
-  const inputStyle: React.CSSProperties = {
-    width: '100%',
-    background: 'rgba(255, 255, 255, 0.05)',
-    border: '1px solid rgba(148, 163, 184, 0.18)',
-    borderRadius: 10,
-    padding: '9px 12px',
-    color: 'var(--on-surface)',
-    fontSize: '0.88rem',
-    colorScheme: 'dark',
-  }
-
   return (
-    <ModalOverlay onClose={onClose}>
-      <div
-        className="glass-card"
-        style={{
-          width: '100%',
-          maxWidth: 460,
-          padding: 'var(--space-5)',
-          background: 'var(--surface-container)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 14,
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>
-            Share &ldquo;{itemTitle}&rdquo;
-          </h3>
-          <button type="button" className="btn btn-ghost" style={{ padding: '4px 8px', minHeight: 'auto' }} onClick={onClose}>
-            ✕
-          </button>
+    <GlassDialog
+      open={true}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose()
+      }}
+    >
+      <GlassDialogContent>
+        <GlassDialogTitle>Share &ldquo;{itemTitle}&rdquo;</GlassDialogTitle>
+        <GlassDialogDescription>
+          End-to-end encrypted (ECDH P-256). Only the selected teammate can decrypt this item.
+        </GlassDialogDescription>
+
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+          {readyMembers.length === 0 ? (
+            <div className="rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-xs text-amber-300">
+              {members.length === 0
+                ? 'No other team members found.'
+                : 'No teammates have an E2EE sharing key yet. Ask them to lock & unlock /2fa or /credentials once after the latest update.'}
+            </div>
+          ) : (
+            <form id="vault-share-form" onSubmit={handleShare} className="flex flex-col gap-3">
+              <GlassSelect
+                label="Teammate"
+                className="w-full"
+                value={recipientId}
+                onValueChange={(value) => {
+                  if (value) setRecipientId(value)
+                }}
+                options={members.map((m) => ({
+                  value: m.id,
+                  label: m.public_key ? m.full_name : `${m.full_name} (Vault not set up)`,
+                  disabled: !m.public_key,
+                }))}
+              />
+
+              <GlassSelect
+                label="Expiration"
+                className="w-full"
+                value={String(expiryHours)}
+                onValueChange={(value) => {
+                  if (value !== null) setExpiryHours(Number(value))
+                }}
+                options={EXPIRY_OPTIONS.map((opt) => ({
+                  value: String(opt.hours),
+                  label: opt.label,
+                }))}
+              />
+
+              {target.type === 'credential' && target.linkedTotp && (
+                <Checkbox
+                  checked={includeLinkedTotp}
+                  onChange={setIncludeLinkedTotp}
+                  size="sm"
+                  label="Include linked 2FA code (recipient can copy code, not raw secret)"
+                />
+              )}
+            </form>
+          )}
+
+          {activeSharesForItem.length > 0 && (
+            <div className="flex flex-col gap-2 border-t border-white/10 pt-3">
+              <div className="text-[11px] font-bold uppercase tracking-wider opacity-60">
+                Active Shares ({activeSharesForItem.length})
+              </div>
+              {activeSharesForItem.map((s) => (
+                <div
+                  key={s.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0 truncate">
+                    <span className="font-semibold">{s.recipient_name || 'Teammate'}</span>
+                    {s.expires_at && (
+                      <span className="ml-2 text-[11px] opacity-60">
+                        exp {new Date(s.expires_at).toLocaleDateString()}
+                      </span>
+                    )}
+                  </div>
+                  <GlassButton
+                    type="button"
+                    size="sm"
+                    material="clear"
+                    className="shrink-0 text-rose-400"
+                    onClick={() => handleRevoke(s)}
+                  >
+                    Revoke
+                  </GlassButton>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        <p className="text-muted" style={{ margin: 0, fontSize: '0.78rem' }}>
-          End-to-end encrypted (ECDH P-256). Only the selected teammate can decrypt this item.
-        </p>
-
-        {readyMembers.length === 0 ? (
-          <div style={{ padding: 12, borderRadius: 10, background: 'rgba(251, 191, 36, 0.08)', fontSize: '0.82rem', color: 'var(--warning)' }}>
-            {members.length === 0
-              ? 'No other team members found.'
-              : 'No teammates have an E2EE sharing key yet. Ask them to lock & unlock /2fa or /credentials once after the latest update.'}
-          </div>
-        ) : (
-          <form onSubmit={handleShare} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <select style={inputStyle} value={recipientId} onChange={(e) => setRecipientId(e.target.value)}>
-              {members.map((m) => (
-                <option key={m.id} value={m.id} disabled={!m.public_key}>
-                  {m.full_name} {m.public_key ? '' : '(Vault not set up)'}
-                </option>
-              ))}
-            </select>
-
-            <select style={inputStyle} value={expiryHours} onChange={(e) => setExpiryHours(Number(e.target.value))}>
-              {EXPIRY_OPTIONS.map((opt) => (
-                <option key={opt.hours} value={opt.hours}>
-                  Expires: {opt.label}
-                </option>
-              ))}
-            </select>
-
-            {target.type === 'credential' && target.linkedTotp && (
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={includeLinkedTotp}
-                  onChange={(e) => setIncludeLinkedTotp(e.target.checked)}
-                />
-                Include linked 2FA code (recipient can copy code, not raw secret)
-              </label>
-            )}
-
-            <button type="submit" className="btn btn-primary" disabled={busy}>
+        <GlassDialogFooter>
+          <GlassDialogClose>Cancel</GlassDialogClose>
+          {readyMembers.length > 0 && (
+            <GlassDialogClose type="submit" form="vault-share-form" variant="solid" disabled={busy}>
               {busy ? 'Encrypting & Sharing...' : 'Share Securely'}
-            </button>
-          </form>
-        )}
-
-        {activeSharesForItem.length > 0 && (
-          <div style={{ borderTop: '1px solid rgba(148,163,184,0.12)', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div className="text-muted" style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase' }}>
-              Active Shares ({activeSharesForItem.length})
-            </div>
-            {activeSharesForItem.map((s) => (
-              <div
-                key={s.id}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  fontSize: '0.8rem',
-                  padding: '6px 8px',
-                  borderRadius: 8,
-                  background: 'rgba(255,255,255,0.03)',
-                }}
-              >
-                <div>
-                  <span style={{ fontWeight: 600 }}>{s.recipient_name || 'Teammate'}</span>
-                  {s.expires_at && (
-                    <span className="text-muted" style={{ marginLeft: 8, fontSize: '0.72rem' }}>
-                      exp {new Date(s.expires_at).toLocaleDateString()}
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  style={{ fontSize: '0.72rem', padding: '3px 8px', minHeight: 'auto', color: 'var(--error)' }}
-                  onClick={() => handleRevoke(s)}
-                >
-                  Revoke
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </ModalOverlay>
+            </GlassDialogClose>
+          )}
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
   )
 }

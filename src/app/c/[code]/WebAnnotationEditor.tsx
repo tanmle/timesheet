@@ -1,6 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+} from '@/components/liquid-glass'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
 import styles from './ScreenshotViewer.module.css'
 
 type WebTool =
@@ -421,79 +427,118 @@ export default function WebAnnotationEditor({
 
   return (
     <div className={styles.editorShell}>
-      <div className={styles.editorToolbar}>
-        {toolItems.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => handleSelectTool(t.id)}
-            className={`${styles.toolBtn} ${tool === t.id ? styles.toolBtnActive : ''}`}
-          >
-            <ToolSvgIcon kind={t.id} />
-            <span>{t.label}</span>
-          </button>
-        ))}
+      <div className="mt-3.5 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/75 px-3 py-2 backdrop-blur-xl shadow-xl">
+        <GlassButtonGroup aria-label="Annotation tools" size="sm" material="clear">
+          {toolItems.map((t) => (
+            <GlassButtonGroupItem
+              key={t.id}
+              aria-pressed={tool === t.id}
+              onClick={() => handleSelectTool(t.id)}
+              className={tool === t.id ? 'bg-indigo-600 !text-white' : undefined}
+            >
+              <ToolSvgIcon kind={t.id} />
+              <span>{t.label}</span>
+            </GlassButtonGroupItem>
+          ))}
+        </GlassButtonGroup>
 
-        <span className={styles.dockDivider} />
+        <div className="flex items-center gap-1.5 px-1">
+          {COLORS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-label={`Color ${c}`}
+              onClick={() => setColor(c)}
+              className={styles.colorDot}
+              style={{
+                backgroundColor: c,
+                outline: color === c ? '2px solid #ffffff' : '1px solid #64748b',
+              }}
+            />
+          ))}
+        </div>
 
-        {COLORS.map((c) => (
-          <button
-            key={c}
-            type="button"
-            aria-label={`Color ${c}`}
-            onClick={() => setColor(c)}
-            className={styles.colorDot}
-            style={{
-              backgroundColor: c,
-              outline: color === c ? '2px solid #ffffff' : '1px solid #64748b',
-            }}
-          />
-        ))}
-
-        <span className={styles.dockDivider} />
-
-        {[
-          { w: 2, label: 'S' },
-          { w: 4, label: 'M' },
-          { w: 7, label: 'L' },
-        ].map((s) => (
-          <button
-            key={s.label}
-            type="button"
-            onClick={() => setStrokeWidth(s.w)}
-            className={`${styles.toolBtn} ${strokeWidth === s.w ? styles.toolBtnActive : ''}`}
-          >
-            {s.label}
-          </button>
-        ))}
-
-        <span className={styles.dockDivider} />
+        <GlassButtonGroup aria-label="Stroke width" size="sm" material="clear">
+          {[
+            { w: 2, label: 'S' },
+            { w: 4, label: 'M' },
+            { w: 7, label: 'L' },
+          ].map((s) => (
+            <GlassButtonGroupItem
+              key={s.label}
+              aria-pressed={strokeWidth === s.w}
+              onClick={() => setStrokeWidth(s.w)}
+              className={strokeWidth === s.w ? 'bg-indigo-600 !text-white' : undefined}
+            >
+              {s.label}
+            </GlassButtonGroupItem>
+          ))}
+        </GlassButtonGroup>
 
         {selectedIdx !== null ? (
-          <button type="button" onClick={deleteSelected} className={styles.toolBtn}>
+          <GlassButton
+            type="button"
+            size="sm"
+            material="tinted"
+            className="bg-rose-600 !text-white"
+            onClick={deleteSelected}
+          >
             Delete
-          </button>
+          </GlassButton>
         ) : null}
-        <button type="button" onClick={handleUndo} className={styles.toolBtn}>
-          Undo
-        </button>
-        <button type="button" onClick={handleRedo} className={styles.toolBtn}>
-          Redo
-        </button>
 
-        <span className={styles.dockDivider} />
+        <GlassButtonGroup aria-label="History" size="sm" material="clear">
+          <GlassButtonGroupItem
+            aria-label="Undo"
+            title="Undo"
+            onClick={handleUndo}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M9 14 4 9l5-5" />
+              <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+            </svg>
+          </GlassButtonGroupItem>
+          <GlassButtonGroupItem
+            aria-label="Redo"
+            title="Redo"
+            onClick={handleRedo}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m15 14 5-5-5-5" />
+              <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" />
+            </svg>
+          </GlassButtonGroupItem>
+        </GlassButtonGroup>
 
-        <button type="button" onClick={onCancel} className={styles.btn}>
+        <GlassButton type="button" size="sm" material="clear" onClick={onCancel}>
           Cancel
-        </button>
-        <button
+        </GlassButton>
+        <GlassButton
           type="button"
+          size="sm"
+          material="tinted"
+          className="bg-emerald-600 !text-white"
           disabled={saving || !ready}
           onClick={handleSave}
-          className={`${styles.btn} ${styles.btnPrimary}`}
         >
           {saving ? 'Saving...' : 'Save to Same Link'}
-        </button>
+        </GlassButton>
       </div>
 
       {errorMsg ? <div className={styles.errorBanner}>{errorMsg}</div> : null}
@@ -514,12 +559,14 @@ export default function WebAnnotationEditor({
 
             {pendingText ? (
               <div
-                className={styles.inlineTextBox}
+                className="absolute z-40 flex items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/75 p-2 backdrop-blur-xl shadow-2xl"
                 style={{ left: pendingText.cssLeft, top: pendingText.cssTop }}
               >
-                <input
+                <GlassInput
                   autoFocus
-                  type="text"
+                  size="sm"
+                  material="clear"
+                  clearable={false}
                   placeholder="Type text..."
                   value={pendingText.value}
                   onChange={(e) => setPendingText({ ...pendingText, value: e.target.value })}
@@ -531,24 +578,27 @@ export default function WebAnnotationEditor({
                       setPendingText(null)
                     }
                   }}
-                  className={styles.inlineTextInput}
+                  className="w-52"
                 />
-                <button
+                <GlassButton
                   type="button"
+                  size="sm"
+                  material="tinted"
+                  className="bg-emerald-600 !text-white"
                   onClick={commitPendingText}
-                  className={`${styles.btn} ${styles.btnPrimary}`}
-                  style={{ height: 30, padding: '0 10px' }}
                 >
                   OK
-                </button>
-                <button
+                </GlassButton>
+                <GlassButton
                   type="button"
+                  size="sm"
+                  material="clear"
+                  aria-label="Cancel text"
+                  className="w-8 !px-0"
                   onClick={() => setPendingText(null)}
-                  className={styles.btn}
-                  style={{ height: 30, padding: '0 8px' }}
                 >
                   ✕
-                </button>
+                </GlassButton>
               </div>
             ) : null}
           </div>

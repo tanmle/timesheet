@@ -3,7 +3,18 @@
 import { useState, useCallback } from 'react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
-import styles from './page.module.css'
+import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { Switch } from '@/components/liquid-glass/controls/Switch'
+import {
+  createConfirm,
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { parseWorklogExcel, type ParsedWorklog } from '@/utils/parseWorklog'
 import { downloadInvoicePdf, type InvoiceData } from '@/utils/generateInvoicePdf'
 import { saveInvoice, deleteInvoice, toggleInvoicePaid } from './actions'
@@ -16,6 +27,45 @@ type ProjectEditItem = {
   displayName: string
   totalHours: number
   billableHours: number // capped by maxBillableHours
+}
+
+type StepValue = '1' | '2' | '3'
+
+function FileBadgeIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+      <polyline points="14 2 14 8 20 8" />
+    </svg>
+  )
+}
+
+function UploadCloudIcon() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+      <polyline points="17 8 12 3 7 8" />
+      <line x1="12" y1="3" x2="12" y2="15" />
+    </svg>
+  )
+}
+
+function ArrowLeftIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <line x1="19" y1="12" x2="5" y2="12" />
+      <polyline points="12 19 5 12 12 5" />
+    </svg>
+  )
+}
+
+function ArrowRightIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <line x1="5" y1="12" x2="19" y2="12" />
+      <polyline points="12 5 19 12 12 19" />
+    </svg>
+  )
 }
 
 export default function InvoiceClient({
@@ -50,12 +100,17 @@ export default function InvoiceClient({
   })
   const [rate, setRate] = useState(defaults.hourlyRate)
   const [maxBillableHours, setMaxBillableHours] = useState(defaults.maxBillableHours)
+  const [lastCap, setLastCap] = useState(defaults.maxBillableHours > 0 ? defaults.maxBillableHours : 160)
 
   // Drag state
   const [isDragging, setIsDragging] = useState(false)
 
   // Loading
   const [isSaving, setIsSaving] = useState(false)
+
+  // Delete confirmation dialog
+  const [deleteConfirm] = useState(() => createConfirm())
+  const [invoicePendingDelete, setInvoicePendingDelete] = useState<InvoiceHistoryItem | null>(null)
 
   const handleFileSelect = useCallback(async (file: File) => {
     if (!file.name.endsWith('.xlsx') && !file.name.endsWith('.xls')) {
@@ -199,9 +254,13 @@ export default function InvoiceClient({
     }
   }
 
-  const handleDeleteInvoice = async (id: string) => {
+  const handleRequestDelete = async (inv: InvoiceHistoryItem) => {
+    setInvoicePendingDelete(inv)
+    const confirmed = await deleteConfirm()
+    if (!confirmed) return
+
     try {
-      await deleteInvoice(id)
+      await deleteInvoice(inv.id)
       toast.success('Invoice deleted')
       router.refresh()
     } catch {
@@ -239,6 +298,15 @@ export default function InvoiceClient({
     toast.success('Invoice re-downloaded!')
   }
 
+  const handleStepChange = (next: StepValue) => {
+    const nextNum = Number(next)
+    if (nextNum <= step || parsedData) {
+      setStep(nextNum)
+    } else {
+      toast.info('Upload an Excel file or load from timesheet first')
+    }
+  }
+
   // Calculate totals for preview (using effective billable hours)
   const effectiveProjects = getEffectiveProjects()
   const totalActualHours = projects.reduce((sum, p) => sum + p.totalHours, 0)
@@ -248,45 +316,32 @@ export default function InvoiceClient({
   const isCapped = maxBillableHours > 0 && totalActualHours > maxBillableHours
 
   return (
-    <div className="container" style={{ paddingBottom: '100px' }}>
+    <div className="container pb-24">
       {/* Page Header */}
-      <header className="animate-fade-in-up" style={{ marginBottom: 'var(--space-6)' }}>
-        <h2 style={{ fontSize: '1.25rem', fontWeight: 700 }}>Generate Invoice</h2>
-        <p className="text-muted" style={{ fontSize: '0.875rem' }}>
+      <header className="mb-6">
+        <h2 className="text-xl font-bold text-slate-100">Generate Invoice</h2>
+        <p className="mt-1 text-sm text-slate-400">
           Upload worklog Excel, review data, and generate PDF invoices.
         </p>
       </header>
 
       {/* Step Indicator */}
-      <div className={`${styles.steps} animate-fade-in-up delay-1`}>
-        {[
-          { num: 1, label: 'Upload' },
-          { num: 2, label: 'Review' },
-          { num: 3, label: 'Preview' },
-        ].map(s => (
-          <button
-            key={s.num}
-            className={`${styles.step} ${step === s.num ? styles.active : ''} ${step > s.num ? styles.completed : ''}`}
-            onClick={() => {
-              if (s.num <= step || (s.num === 2 && parsedData) || (s.num === 3 && parsedData)) {
-                setStep(s.num)
-              }
-            }}
-            style={{ cursor: s.num <= step || parsedData ? 'pointer' : 'default', border: 'none' }}
-          >
-            <span className={styles.stepNumber}>
-              {step > s.num ? '✓' : s.num}
-            </span>
-            {s.label}
-          </button>
-        ))}
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <GlassTabs<StepValue>
+          aria-label="Invoice workflow steps"
+          size="md"
+          value={String(step) as StepValue}
+          onValueChange={handleStepChange}
+          options={[
+            { value: '1', label: '1. Upload' },
+            { value: '2', label: '2. Review' },
+            { value: '3', label: '3. Preview' },
+          ]}
+        />
 
         {fileName && (
-          <span className={styles.fileBadge}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-            </svg>
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-semibold text-emerald-400">
+            <FileBadgeIcon />
             {fileName}
           </span>
         )}
@@ -294,9 +349,13 @@ export default function InvoiceClient({
 
       {/* Step 1: Upload or Load from Timesheet */}
       {step === 1 && (
-        <>
+        <div>
           <div
-            className={`glass-card ${styles.uploadArea} ${isDragging ? styles.dragActive : ''} animate-fade-in-up delay-2`}
+            className={`relative cursor-pointer rounded-2xl border-2 border-dashed p-10 text-center transition-colors ${
+              isDragging
+                ? 'border-indigo-400 bg-indigo-500/10'
+                : 'border-white/15 bg-white/[0.03] hover:border-indigo-400/60 hover:bg-indigo-500/[0.04]'
+            }`}
             onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
             onDragLeave={() => setIsDragging(false)}
             onDrop={handleDrop}
@@ -305,18 +364,19 @@ export default function InvoiceClient({
               type="file"
               accept=".xlsx,.xls"
               onChange={handleInputChange}
-              className={styles.fileInput}
+              className="absolute inset-0 cursor-pointer opacity-0"
               id="file-upload"
+              aria-label="Upload worklog Excel file"
             />
-            <div className={styles.uploadIcon}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
-              </svg>
+            <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-full bg-indigo-500/10 text-indigo-400">
+              <UploadCloudIcon />
             </div>
-            <p className={styles.uploadTitle}>Drop your worklog Excel file here</p>
-            <p className={styles.uploadHint}>or click to browse • Supports .xlsx, .xls</p>
+            <p className="mb-1.5 text-lg font-bold text-slate-100">
+              Drop your worklog Excel file here
+            </p>
+            <p className="text-sm text-slate-400">
+              or click to browse • Supports .xlsx, .xls
+            </p>
           </div>
 
           <TimesheetInvoicePicker
@@ -338,230 +398,348 @@ export default function InvoiceClient({
               setStep(2)
             }}
           />
-        </>
+        </div>
       )}
 
       {/* Step 2: Review & Configure */}
       {step === 2 && parsedData && (
-        <div className="animate-fade-in-up delay-1">
+        <div className="space-y-6">
           {/* Parsed Projects */}
-          <div className={`glass-card ${styles.parsedCard}`}>
-            <div className={styles.parsedHeader}>
-              <h3 className={styles.parsedTitle}>Project Name Mapping</h3>
-              <span className={styles.grandTotal}>
+          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-slate-100">Project Name Mapping</h3>
+              <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-400 tabular-nums">
                 {parsedData.grandTotalHours.toFixed(2)}h total
               </span>
             </div>
-            {projects.map((p, i) => (
-              <div key={i} className={styles.projectRow}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1 }}>
-                  <span style={{ color: 'var(--outline)', fontSize: '0.85rem', minWidth: '120px' }}>{p.originalName}</span>
-                  <span style={{ color: 'var(--outline)' }}>→</span>
-                  <input
-                    type="text"
-                    value={p.displayName}
-                    onChange={(e) => updateProjectName(i, e.target.value)}
-                    className={styles.projectNameInput}
-                  />
+
+            <div className="divide-y divide-white/[0.06]">
+              {projects.map((p, i) => (
+                <div
+                  key={i}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <div className="flex flex-1 flex-wrap items-center gap-2">
+                    <span className="min-w-[120px] text-sm text-slate-400">
+                      {p.originalName}
+                    </span>
+                    <span className="text-slate-500" aria-hidden>→</span>
+                    <GlassInput
+                      size="md"
+                      material="clear"
+                      className="w-full sm:w-64"
+                      aria-label={`Display name for ${p.originalName}`}
+                      value={p.displayName}
+                      onValueChange={(val) => updateProjectName(i, val)}
+                    />
+                  </div>
+                  <span className="text-sm font-bold text-indigo-400 tabular-nums">
+                    {p.totalHours.toFixed(2)}h
+                  </span>
                 </div>
-                <span className={styles.projectHours}>{p.totalHours.toFixed(2)}h</span>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
 
           {/* Invoice Config */}
-          <div className={`glass-card ${styles.formSection}`} style={{ padding: 'var(--space-5)' }}>
-            <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 'var(--space-4)' }}>
-              Invoice Details
-            </h3>
-            <div className={styles.formGrid}>
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Sender Name</label>
-                <input
-                  className={styles.formInput}
+          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-base font-bold text-slate-100">Invoice Details</h3>
+              <Switch
+                size="sm"
+                label="Cap billable hours"
+                checked={maxBillableHours > 0}
+                onChange={(checked) => {
+                  if (checked) {
+                    setMaxBillableHours(lastCap)
+                  } else {
+                    if (maxBillableHours > 0) setLastCap(maxBillableHours)
+                    setMaxBillableHours(0)
+                  }
+                }}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="flex flex-col gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Sender Name
+                </span>
+                <GlassInput
+                  size="md"
+                  material="clear"
+                  className="w-full"
                   value={senderName}
-                  onChange={(e) => setSenderName(e.target.value)}
+                  onValueChange={setSenderName}
                 />
-              </div>
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Bill To</label>
-                <input
-                  className={styles.formInput}
+              </label>
+
+              <label className="flex flex-col gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Bill To
+                </span>
+                <GlassInput
+                  size="md"
+                  material="clear"
+                  className="w-full"
                   value={billTo}
-                  onChange={(e) => setBillTo(e.target.value)}
+                  onValueChange={setBillTo}
                 />
-              </div>
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Invoice #</label>
-                <input
+              </label>
+
+              <label className="flex flex-col gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Invoice #
+                </span>
+                <GlassInput
+                  size="md"
                   type="number"
-                  className={styles.formInput}
-                  value={invoiceNumber}
-                  onChange={(e) => setInvoiceNumber(parseInt(e.target.value) || 1)}
+                  clearable={false}
+                  material="clear"
+                  className="w-full"
+                  value={String(invoiceNumber)}
+                  onValueChange={(val) => setInvoiceNumber(parseInt(val, 10) || 1)}
                 />
-              </div>
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Invoice Date</label>
-                <input
+              </label>
+
+              <label className="flex flex-col gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Invoice Date
+                </span>
+                <GlassInput
+                  size="md"
                   type="date"
-                  className={styles.formInput}
+                  clearable={false}
+                  material="clear"
+                  className="w-full"
+                  inputClassName="[color-scheme:dark]"
                   value={invoiceDate}
-                  onChange={(e) => setInvoiceDate(e.target.value)}
+                  onValueChange={setInvoiceDate}
                 />
-              </div>
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Hourly Rate ($)</label>
-                <input
+              </label>
+
+              <label className="flex flex-col gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Hourly Rate
+                </span>
+                <GlassInput
+                  size="md"
                   type="number"
                   step="0.01"
-                  className={styles.formInput}
-                  value={rate}
-                  onChange={(e) => setRate(parseFloat(e.target.value) || 0)}
+                  start="$"
+                  clearable={false}
+                  material="clear"
+                  className="w-full"
+                  value={String(rate)}
+                  onValueChange={(val) => setRate(parseFloat(val) || 0)}
                 />
-              </div>
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Max Billable Hours (0 = no cap)</label>
-                <input
+              </label>
+
+              <label className="flex flex-col gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Max Billable Hours (0 = no cap)
+                </span>
+                <GlassInput
+                  size="md"
                   type="number"
                   step="0.5"
-                  className={styles.formInput}
-                  value={maxBillableHours}
-                  onChange={(e) => setMaxBillableHours(parseFloat(e.target.value) || 0)}
+                  end="h"
+                  clearable={false}
+                  material="clear"
+                  className="w-full"
+                  value={String(maxBillableHours)}
+                  onValueChange={(val) => {
+                    const parsed = parseFloat(val) || 0
+                    setMaxBillableHours(parsed)
+                    if (parsed > 0) setLastCap(parsed)
+                  }}
                   placeholder="0 = bill all hours"
                 />
-              </div>
+              </label>
             </div>
 
             {/* Billing Summary */}
-            <div style={{ marginTop: 'var(--space-4)', padding: 'var(--space-4)', borderRadius: 'var(--radius-md)', background: 'rgba(255,255,255,0.03)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', marginBottom: '4px' }}>
-                <span style={{ color: 'var(--outline)' }}>Actual Hours</span>
-                <span style={{ fontWeight: 600 }}>{totalActualHours.toFixed(2)}h</span>
+            <div className="mt-5 space-y-1.5 rounded-xl border border-white/10 bg-white/[0.03] p-4">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-400">Actual Hours</span>
+                <span className="font-semibold text-slate-100 tabular-nums">
+                  {totalActualHours.toFixed(2)}h
+                </span>
               </div>
               {isCapped && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', marginBottom: '4px' }}>
-                  <span style={{ color: '#FACC15' }}>⚠ Capped to Max</span>
-                  <span style={{ fontWeight: 600, color: '#FACC15' }}>{totalBillableHours.toFixed(2)}h</span>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-amber-300">Capped to Max</span>
+                  <span className="font-semibold text-amber-300 tabular-nums">
+                    {totalBillableHours.toFixed(2)}h
+                  </span>
                 </div>
               )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.1rem', fontWeight: 800, marginTop: '8px', paddingTop: '8px', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-                <span style={{ color: 'var(--outline)' }}>Estimated Total</span>
-                <span style={{ color: 'var(--primary)' }}>${total.toFixed(2)}</span>
+              <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-2 text-lg font-extrabold">
+                <span className="text-slate-400">Estimated Total</span>
+                <span className="text-indigo-400 tabular-nums">${total.toFixed(2)}</span>
               </div>
             </div>
           </div>
 
-          <div className={styles.actions}>
-            <button className="btn btn-ghost" onClick={() => setStep(1)}>
-              ← Back
-            </button>
-            <button className="btn btn-primary" onClick={() => setStep(3)}>
-              Preview Invoice →
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <GlassButton
+              size="md"
+              material="clear"
+              iconPosition="start"
+              icon={<ArrowLeftIcon />}
+              onClick={() => setStep(1)}
+            >
+              Back
+            </GlassButton>
+            <GlassButton
+              size="md"
+              material="tinted"
+              className="bg-indigo-500 text-white"
+              icon={<ArrowRightIcon />}
+              onClick={() => setStep(3)}
+            >
+              Preview Invoice
+            </GlassButton>
           </div>
         </div>
       )}
 
       {/* Step 3: Preview & Download */}
       {step === 3 && parsedData && (
-        <div className="animate-fade-in-up delay-1">
+        <div className="space-y-6">
           {/* Live Preview */}
-          <div className={styles.previewCard}>
+          <div className="overflow-x-auto rounded-2xl border border-white/10 bg-white p-6 text-neutral-800 shadow-lg">
             {/* Header */}
-            <div className={styles.previewHeader}>
-              <span className={styles.previewSender}>{senderName}</span>
-              <div>
-                <div className={styles.previewInvoiceLabel}>INVOICE</div>
-                <div className={styles.previewInvoiceNum}># {invoiceNumber}</div>
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <span className="text-xl font-extrabold text-neutral-900">{senderName}</span>
+              <div className="text-right">
+                <div className="text-2xl font-extrabold text-neutral-900">INVOICE</div>
+                <div className="mt-0.5 text-sm text-neutral-500"># {invoiceNumber}</div>
               </div>
             </div>
 
             {/* Meta */}
-            <div className={styles.previewMeta}>
-              <div className={styles.previewMetaItem}>
-                <span className={styles.previewMetaLabel}>Bill To</span>
-                <span className={styles.previewMetaValue}>{billTo}</span>
+            <div className="mb-5 flex flex-wrap justify-between gap-4 border-t border-neutral-200 pt-4">
+              <div className="flex flex-col gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
+                  Bill To
+                </span>
+                <span className="text-sm font-bold text-neutral-800">{billTo}</span>
               </div>
-              <div className={styles.previewMetaItem}>
-                <span className={styles.previewMetaLabel}>Date</span>
-                <span className={styles.previewMetaValue}>
+              <div className="flex flex-col gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
+                  Date
+                </span>
+                <span className="text-sm font-bold text-neutral-800">
                   {(() => {
                     const [y, m, d] = invoiceDate.split('-').map(Number)
-                    return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                    return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                    })
                   })()}
                 </span>
               </div>
-              <div className={styles.previewMetaItem}>
-                <span className={styles.previewMetaLabel}>Balance Due</span>
-                <span className={`${styles.previewMetaValue} ${styles.previewBalancePill}`}>
+              <div className="flex flex-col gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
+                  Balance Due
+                </span>
+                <span className="rounded-md bg-neutral-100 px-3 py-1 text-sm font-extrabold text-neutral-900 tabular-nums">
                   ${total.toFixed(2)}
                 </span>
               </div>
             </div>
 
             {/* Table */}
-            <table className={styles.previewTable}>
+            <table className="mb-5 w-full border-collapse text-sm">
               <thead>
-                <tr>
-                  <th>Item</th>
-                  <th>Quantity</th>
-                  <th>Rate</th>
-                  <th>Amount</th>
+                <tr className="bg-neutral-800 text-white">
+                  <th className="px-3 py-2.5 text-left font-semibold">Item</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Quantity</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Rate</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Amount</th>
                 </tr>
               </thead>
               <tbody>
                 {effectiveProjects.map((p, i) => (
-                  <tr key={i}>
-                    <td>{p.displayName}</td>
-                    <td>{p.billableHours.toFixed(2)}</td>
-                    <td>${rate.toFixed(2)}</td>
-                    <td>${(p.billableHours * rate).toFixed(2)}</td>
+                  <tr key={i} className="border-b border-neutral-100 even:bg-neutral-50">
+                    <td className="px-3 py-2.5">{p.displayName}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      {p.billableHours.toFixed(2)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">${rate.toFixed(2)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      ${(p.billableHours * rate).toFixed(2)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
 
             {/* Totals */}
-            <div className={styles.previewTotals}>
-              <div className={styles.previewTotalRow}>
-                <span className={styles.previewTotalLabel}>Subtotal</span>
-                <span className={styles.previewTotalValue}>${subtotal.toFixed(2)}</span>
+            <div className="mb-5 flex flex-col items-end gap-1.5">
+              <div className="flex gap-10 text-sm">
+                <span className="min-w-20 text-neutral-500">Subtotal</span>
+                <span className="min-w-20 text-right font-semibold tabular-nums">
+                  ${subtotal.toFixed(2)}
+                </span>
               </div>
-              <div className={styles.previewTotalRow}>
-                <span className={styles.previewTotalLabel}>Tax (0%)</span>
-                <span className={styles.previewTotalValue}>$0.00</span>
+              <div className="flex gap-10 text-sm">
+                <span className="min-w-20 text-neutral-500">Tax (0%)</span>
+                <span className="min-w-20 text-right font-semibold tabular-nums">$0.00</span>
               </div>
-              <div className={`${styles.previewTotalRow} ${styles.previewTotalFinal}`}>
-                <span className={styles.previewTotalLabel}>Total</span>
-                <span className={styles.previewTotalValue}>${total.toFixed(2)}</span>
+              <div className="flex gap-10 border-t border-neutral-300 pt-1.5 text-base font-extrabold">
+                <span className="min-w-20 text-neutral-500">Total</span>
+                <span className="min-w-20 text-right tabular-nums">${total.toFixed(2)}</span>
               </div>
             </div>
 
             {/* Notes */}
-            <div className={styles.previewNotes}>
-              <p className={styles.previewNotesTitle}>Notes</p>
-              <p className={styles.previewNoteLine}>Bank Name: {defaults.bank.bankName}</p>
-              <p className={styles.previewNoteLine}>Address: {defaults.bank.address}</p>
-              <p className={styles.previewNoteLine}>Routing Number: {defaults.bank.routingNumber}</p>
-              <p className={styles.previewNoteLine}>Account Number: {defaults.bank.accountNumber}</p>
+            <div className="mt-4 pt-4">
+              <p className="mb-2 text-sm font-bold text-neutral-800">Notes</p>
+              <p className="text-xs leading-relaxed text-neutral-600">
+                Bank Name: {defaults.bank.bankName}
+              </p>
+              <p className="text-xs leading-relaxed text-neutral-600">
+                Address: {defaults.bank.address}
+              </p>
+              <p className="text-xs leading-relaxed text-neutral-600">
+                Routing Number: {defaults.bank.routingNumber}
+              </p>
+              <p className="text-xs leading-relaxed text-neutral-600">
+                Account Number: {defaults.bank.accountNumber}
+              </p>
             </div>
           </div>
 
           {/* Actions */}
-          <div className={styles.actions}>
-            <button className="btn btn-ghost" onClick={() => setStep(2)}>
-              ← Edit
-            </button>
-            <button
-              className="btn btn-primary"
+          <div className="flex flex-wrap items-center gap-2">
+            <GlassButton
+              size="md"
+              material="clear"
+              iconPosition="start"
+              icon={<ArrowLeftIcon />}
+              onClick={() => setStep(2)}
+            >
+              Edit
+            </GlassButton>
+            <GlassButton
+              size="md"
+              material="tinted"
+              className="bg-indigo-500 text-white"
               onClick={handleSaveAndGenerate}
               disabled={isSaving}
             >
               {isSaving ? 'Saving...' : 'Save & Download PDF'}
-            </button>
-            <button className="btn btn-ghost" onClick={handleGenerate}>
+            </GlassButton>
+            <GlassButton
+              size="md"
+              material="clear"
+              onClick={handleGenerate}
+            >
               Download Only
-            </button>
+            </GlassButton>
           </div>
         </div>
       )}
@@ -570,8 +748,26 @@ export default function InvoiceClient({
         invoiceHistory={invoiceHistory}
         onTogglePaid={(inv) => handleTogglePaid(inv.id, inv.is_paid)}
         onDownload={handleRedownload}
-        onDelete={handleDeleteInvoice}
+        onDelete={handleRequestDelete}
       />
+
+      {/* Delete Invoice Confirmation Alert */}
+      <GlassDialog alert controller={deleteConfirm.controller}>
+        <GlassDialogContent>
+          <GlassDialogTitle>
+            Delete Invoice #{invoicePendingDelete?.invoice_number ?? ''}?
+          </GlassDialogTitle>
+          <GlassDialogDescription>
+            This invoice will be permanently removed from your history.
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+            <GlassDialogClose variant="solid" value="confirm">
+              Delete Invoice
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   )
 }

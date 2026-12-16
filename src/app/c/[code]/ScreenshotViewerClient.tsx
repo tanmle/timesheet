@@ -2,6 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import WebAnnotationEditor from './WebAnnotationEditor'
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassButtonGroupText,
+} from '@/components/liquid-glass'
 import styles from './ScreenshotViewer.module.css'
 
 interface ScreenshotViewerClientProps {
@@ -144,27 +151,41 @@ export default function ScreenshotViewerClient({
         </div>
 
         <div className={styles.actions}>
-          <button type="button" onClick={() => setEditing((v) => !v)} className={styles.btn}>
-            {editing ? '✕ Close Editor' : '✏️ Edit'}
-          </button>
-          <a href={openInCapxHref} className={styles.btn}>
-            ⚡ Open in CapX
-          </a>
-          <button type="button" onClick={handleCopyLink} className={styles.btn}>
-            {copiedState === 'link' ? '✓ Copied Link' : 'Copy Link'}
-          </button>
-          <button type="button" onClick={handleCopyMarkdown} className={styles.btn}>
-            {copiedState === 'md' ? '✓ Copied MD' : 'Copy Markdown'}
-          </button>
-          <button type="button" onClick={handleCopyImage} className={styles.btn}>
-            {copiedState === 'image' ? '✓ Copied Image' : 'Copy Image'}
-          </button>
-          <a href={rawUrl} target="_blank" rel="noreferrer" className={styles.btn}>
-            Raw
-          </a>
-          <a href={rawUrl} download={fileName} className={`${styles.btn} ${styles.btnPrimary}`}>
-            ⬇ Download
-          </a>
+          <GlassButton
+            type="button"
+            size="sm"
+            material={editing ? 'tinted' : 'clear'}
+            className={editing ? 'bg-indigo-600 !text-white' : undefined}
+            onClick={() => setEditing((v) => !v)}
+          >
+            {editing ? 'Close Editor' : 'Edit'}
+          </GlassButton>
+          <GlassButton asChild size="sm" material="clear">
+            <a href={openInCapxHref}>
+              Open in CapX
+            </a>
+          </GlassButton>
+          <GlassButtonGroup aria-label="Copy actions" size="sm" material="clear">
+            <GlassButtonGroupItem onClick={handleCopyLink}>
+              {copiedState === 'link' ? 'Copied Link' : 'Copy Link'}
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem onClick={handleCopyMarkdown}>
+              {copiedState === 'md' ? 'Copied MD' : 'Copy MD'}
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem onClick={handleCopyImage}>
+              {copiedState === 'image' ? 'Copied Image' : 'Copy Image'}
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
+          <GlassButton asChild size="sm" material="clear">
+            <a href={rawUrl} target="_blank" rel="noreferrer">
+              Raw
+            </a>
+          </GlassButton>
+          <GlassButton asChild size="sm" material="tinted" className="bg-emerald-600 !text-white">
+            <a href={rawUrl} download={fileName}>
+              Download
+            </a>
+          </GlassButton>
         </div>
       </header>
 
@@ -213,74 +234,64 @@ export default function ScreenshotViewerClient({
         </div>
       </main>
 
-      <div className={styles.bottomDock}>
-        <button
-          type="button"
-          className={`${styles.dockBtn} ${fitMode === 'fit' ? styles.dockBtnActive : ''}`}
-          onClick={() => {
-            setFitMode('fit')
-            setZoomScale(1)
-          }}
-        >
-          Fit
-        </button>
-        <button
-          type="button"
-          className={`${styles.dockBtn} ${fitMode === 'actual' && zoomScale === 1 ? styles.dockBtnActive : ''}`}
-          onClick={() => {
-            setFitMode('actual')
-            setZoomScale(1)
-          }}
-        >
-          100%
-        </button>
-        <button
-          type="button"
-          className={styles.dockBtn}
-          onClick={() => {
-            setFitMode('actual')
-            setZoomScale((z) => Math.max(0.25, +(z - 0.25).toFixed(2)))
-          }}
-        >
-          −
-        </button>
-        <span className={styles.zoomLabel}>
-          {fitMode === 'fit' ? 'Fit' : `${Math.round(zoomScale * 100)}%`}
-        </span>
-        <button
-          type="button"
-          className={styles.dockBtn}
-          onClick={() => {
-            setFitMode('actual')
-            setZoomScale((z) => Math.min(3, +(z + 0.25).toFixed(2)))
-          }}
-        >
-          +
-        </button>
+      <div className="fixed bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/75 px-2.5 py-2 backdrop-blur-xl shadow-2xl">
+        <GlassButtonGroup aria-label="Zoom controls" size="sm" material="clear">
+          <GlassButtonGroupItem
+            aria-pressed={fitMode === 'fit'}
+            className={fitMode === 'fit' ? 'bg-indigo-600 !text-white' : undefined}
+            onClick={() => {
+              setFitMode('fit')
+              setZoomScale(1)
+            }}
+          >
+            Fit
+          </GlassButtonGroupItem>
+          <GlassButtonGroupItem
+            aria-pressed={fitMode === 'actual' && zoomScale === 1}
+            className={fitMode === 'actual' && zoomScale === 1 ? 'bg-indigo-600 !text-white' : undefined}
+            onClick={() => {
+              setFitMode('actual')
+              setZoomScale(1)
+            }}
+          >
+            100%
+          </GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
+          <GlassButtonGroupItem
+            aria-label="Zoom out"
+            onClick={() => {
+              setFitMode('actual')
+              setZoomScale((z) => Math.max(0.25, +(z - 0.25).toFixed(2)))
+            }}
+          >
+            −
+          </GlassButtonGroupItem>
+          <GlassButtonGroupText className="min-w-[44px] tabular-nums">
+            {fitMode === 'fit' ? 'Fit' : `${Math.round(zoomScale * 100)}%`}
+          </GlassButtonGroupText>
+          <GlassButtonGroupItem
+            aria-label="Zoom in"
+            onClick={() => {
+              setFitMode('actual')
+              setZoomScale((z) => Math.min(3, +(z + 0.25).toFixed(2)))
+            }}
+          >
+            +
+          </GlassButtonGroupItem>
+        </GlassButtonGroup>
 
-        <span className={styles.dockDivider} />
-
-        <button
-          type="button"
-          className={`${styles.dockBtn} ${backdrop === 'dark' ? styles.dockBtnActive : ''}`}
-          onClick={() => setBackdrop('dark')}
-        >
-          Dark
-        </button>
-        <button
-          type="button"
-          className={`${styles.dockBtn} ${backdrop === 'light' ? styles.dockBtnActive : ''}`}
-          onClick={() => setBackdrop('light')}
-        >
-          Light
-        </button>
-        <button
-          type="button"
-          className={`${styles.dockBtn} ${backdrop === 'grid' ? styles.dockBtnActive : ''}`}
-          onClick={() => setBackdrop('grid')}
-        >
-          Grid
-        </button>
+        <GlassButtonGroup aria-label="Stage backdrop" size="sm" material="clear">
+          {(['dark', 'light', 'grid'] as const).map((mode) => (
+            <GlassButtonGroupItem
+              key={mode}
+              aria-pressed={backdrop === mode}
+              className={backdrop === mode ? 'bg-indigo-600 !text-white' : undefined}
+              onClick={() => setBackdrop(mode)}
+            >
+              {mode[0].toUpperCase() + mode.slice(1)}
+            </GlassButtonGroupItem>
+          ))}
+        </GlassButtonGroup>
       </div>
         </>
       )}

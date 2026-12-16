@@ -1,48 +1,153 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
+import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+  GlassDialogTrigger,
+} from '@/components/liquid-glass/glass-dialog'
 import { getReportData } from './actions'
-import styles from './page.module.css'
-import DeleteEntryButton from '../components/DeleteEntryButton'
+import { deleteTimeEntry } from '../actions'
 import TeamCalendar from './TeamCalendar'
 import { calculateEmployeeSelectedTotals } from '@/utils/payroll'
 import { generatePayslipPdf } from '@/utils/generatePayslipPdf'
 
 type Entry = {
-  id: string;
-  user_id: string;
-  project_id: string;
-  date: string;
-  duration_minutes: number;
-  task_description: string;
-  is_paid: boolean;
-  payroll_id?: string | null;
+  id: string
+  user_id: string
+  project_id: string
+  date: string
+  duration_minutes: number
+  task_description: string
+  is_paid: boolean
+  payroll_id?: string | null
   profiles: {
-    full_name: string;
-    hourly_rate: number;
-    exchange_rate: number;
-    pricing_type?: string | null;
-    fixed_salary?: number | null;
-    bank_name?: string | null;
-    bank_number?: string | null;
-  };
+    full_name: string
+    hourly_rate: number
+    exchange_rate: number
+    pricing_type?: string | null
+    fixed_salary?: number | null
+    bank_name?: string | null
+    bank_number?: string | null
+  }
   projects: {
-    name: string;
-    rate: number;
-    exchange_rate: number;
-    pricing_type?: string | null;
-    fixed_price?: number | null;
-  };
+    name: string
+    rate: number
+    exchange_rate: number
+    pricing_type?: string | null
+    fixed_price?: number | null
+  }
 }
 
-export default function ReportClient({ initialProjects, initialProfiles, isAdmin }: { initialProjects: any[], initialProfiles: any[], isAdmin: boolean }) {
+type ProjectOption = { id: string; name: string }
+type ProfileOption = { id: string; full_name: string | null }
+type PayrollRecord = {
+  id: string
+  month_name: string
+  created_at: string
+  status?: string | null
+  total_hours: number
+  total_amount: number
+}
+
+function DeleteReportEntryButton({
+  entryId,
+  projectName,
+  onSuccess,
+}: {
+  entryId: string
+  projectName: string
+  onSuccess: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+
+  const handleDelete = async () => {
+    setDeleting(true)
+    const toastId = toast.loading('Deleting entry...')
+    try {
+      await deleteTimeEntry(entryId)
+      toast.success('Entry deleted', { id: toastId })
+      setOpen(false)
+      onSuccess()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to delete entry'
+      toast.error(message, { id: toastId })
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  return (
+    <GlassDialog alert open={open} onOpenChange={setOpen}>
+      <GlassDialogTrigger asChild>
+        <GlassButton
+          size="md"
+          material="clear"
+          className="w-10 !px-0 text-rose-400"
+          aria-label="Delete entry"
+          icon={
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 6h18" />
+              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+            </svg>
+          }
+        />
+      </GlassDialogTrigger>
+      <GlassDialogContent>
+        <GlassDialogTitle>Delete this time entry?</GlassDialogTitle>
+        <GlassDialogDescription>
+          This permanently removes the logged hours for {projectName}.
+        </GlassDialogDescription>
+        <GlassDialogFooter>
+          <GlassDialogClose disabled={deleting}>Cancel</GlassDialogClose>
+          <GlassDialogClose
+            variant="solid"
+            disabled={deleting}
+            onClick={(e) => {
+              e.preventDefault()
+              void handleDelete()
+            }}
+          >
+            {deleting ? 'Deleting…' : 'Delete'}
+          </GlassDialogClose>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
+  )
+}
+
+export default function ReportClient({
+  initialProjects,
+  initialProfiles,
+  isAdmin,
+}: {
+  initialProjects: ProjectOption[]
+  initialProfiles: ProfileOption[]
+  isAdmin: boolean
+}) {
   const [selectedProject, setSelectedProject] = useState('all')
   const [selectedUser, setSelectedUser] = useState('all')
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1)
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
   const [entries, setEntries] = useState<Entry[]>([])
-  const [payrolls, setPayrolls] = useState<any[]>([])
+  const [payrolls, setPayrolls] = useState<PayrollRecord[]>([])
   const [projectTotalHours, setProjectTotalHours] = useState<Record<string, number>>({})
   const [loading, setLoading] = useState(true)
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar')
@@ -50,30 +155,51 @@ export default function ReportClient({ initialProjects, initialProfiles, isAdmin
   const years = Array.from({ length: 10 }, (_, i) => new Date().getFullYear() - i)
   const months = [
     'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
+    'July', 'August', 'September', 'October', 'November', 'December',
   ]
 
-  const fetchReport = async () => {
-    setLoading(true)
-    const response = await getReportData(selectedProject, isAdmin ? selectedUser : 'all', selectedMonth, selectedYear)
-    if (response.success) {
-      setEntries(response.data as any)
-      setPayrolls(response.payrolls || [])
-      setProjectTotalHours(response.projectTotalHours || {})
-    }
-    setLoading(false)
-  }
+  const loadReport = useCallback(
+    async (project: string, user: string, month: number, year: number) => {
+      const response = await getReportData(project, isAdmin ? user : 'all', month, year)
+      if (response.success) {
+        setEntries((response.data as Entry[]) || [])
+        setPayrolls((response.payrolls as PayrollRecord[]) || [])
+        setProjectTotalHours(response.projectTotalHours || {})
+      }
+      setLoading(false)
+    },
+    [isAdmin]
+  )
 
   useEffect(() => {
-    fetchReport()
-  }, [selectedProject, selectedUser, selectedMonth, selectedYear])
+    let active = true
+    void getReportData(
+      selectedProject,
+      isAdmin ? selectedUser : 'all',
+      selectedMonth,
+      selectedYear
+    ).then((response) => {
+      if (!active) return
+      if (response.success) {
+        setEntries((response.data as Entry[]) || [])
+        setPayrolls((response.payrolls as PayrollRecord[]) || [])
+        setProjectTotalHours(response.projectTotalHours || {})
+      }
+      setLoading(false)
+    })
+    return () => {
+      active = false
+    }
+  }, [selectedProject, selectedUser, selectedMonth, selectedYear, isAdmin])
 
-  // Formatting Helper
-  const formatVND = (amount: number) => {
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount)
+  const refreshReport = () => {
+    setLoading(true)
+    void loadReport(selectedProject, selectedUser, selectedMonth, selectedYear)
   }
 
-  // Calculations (In VND)
+  const formatVND = (amount: number) =>
+    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount)
+
   const getEntryRevenue = (entry: Entry) => {
     const entryHours = entry.duration_minutes / 60
     if (entry.projects?.pricing_type === 'fixed') {
@@ -103,13 +229,12 @@ export default function ReportClient({ initialProjects, initialProfiles, isAdmin
   }
 
   const totalEarnings = computeEarningsForEntries(entries)
-  const paidEarnings = computeEarningsForEntries(entries.filter(e => e.is_paid))
-
+  const paidEarnings = computeEarningsForEntries(entries.filter((e) => e.is_paid))
   const pendingEarnings = totalEarnings - paidEarnings
-  const totalHours = entries.reduce((acc, e) => acc + (e.duration_minutes / 60), 0)
+  const totalHours = entries.reduce((acc, e) => acc + e.duration_minutes / 60, 0)
   const totalProfit = totalRevenue - totalEarnings
 
-  const handleDownloadPayslip = async (pay: any) => {
+  const handleDownloadPayslip = async (pay: PayrollRecord) => {
     const toastId = toast.loading('Generating payslip PDF...')
     try {
       const runEntries = entries.filter((e) => e.payroll_id === pay.id)
@@ -147,123 +272,148 @@ export default function ReportClient({ initialProjects, initialProfiles, isAdmin
     }
   }
 
-  return (
-    <div style={{ paddingBottom: '100px' }}>
-      <div style={{ marginBottom: 'var(--space-6)' }} className="animate-fade-in-up">
-        <h2 style={{ fontSize: '1.25rem', fontWeight: 700 }}>Reports</h2>
-        <p className="text-muted" style={{ fontSize: '0.875rem' }}>Analyze your project economics and earnings.</p>
-      </div>
+  const yearOptions = [
+    { value: '0', label: 'Life Time' },
+    ...years.map((y) => ({ value: String(y), label: String(y) })),
+  ]
 
-      {/* Hero Stats (Total, Paid, Pending) */}
-      <div className="glass-card" style={{ padding: 'var(--space-5)', marginBottom: 'var(--space-6)', borderRadius: '24px', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
-           <div>
-              <label className="input-label" style={{ marginBottom: '8px', display: 'block' }}>YEAR</label>
-                <select 
-                  className="input-field" 
-                  value={selectedYear} 
-                  onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-                >
-                  <option value="0">Life Time</option>
-                  {years.map(y => <option key={y} value={y}>{y}</option>)}
-                </select>
-           </div>
-           <div>
-              <label className="input-label" style={{ marginBottom: '8px', display: 'block' }}>MONTH</label>
-                <select 
-                  className="input-field" 
-                  value={selectedMonth} 
-                  onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
-                  disabled={selectedYear === 0}
-                  style={{ opacity: selectedYear === 0 ? 0.4 : 1 }}
-                >
-                  <option value="0">All Months</option>
-                  {months.map((m, idx) => <option key={m} value={idx + 1}>{m}</option>)}
-                </select>
-           </div>
+  const monthOptions = [
+    { value: '0', label: 'All Months' },
+    ...months.map((m, idx) => ({ value: String(idx + 1), label: m })),
+  ]
+
+  const projectOptions = [
+    { value: 'all', label: 'Every Project' },
+    ...initialProjects.map((p) => ({ value: p.id, label: p.name })),
+  ]
+
+  const userOptions = [
+    { value: 'all', label: 'Every User' },
+    ...initialProfiles.map((p) => ({ value: p.id, label: p.full_name || 'Unnamed' })),
+  ]
+
+  return (
+    <div className="flex flex-col gap-6 pb-24">
+      {/* Header */}
+      <header className="flex flex-col gap-1">
+        <h1 className="text-xl font-bold tracking-tight text-white">Reports</h1>
+        <p className="text-sm text-white/60">Analyze your project economics and earnings.</p>
+      </header>
+
+      {/* Filters Panel */}
+      <section
+        aria-label="Report filters"
+        className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5"
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <GlassSelect
+            label="Year"
+            className="w-full"
+            value={String(selectedYear)}
+            onValueChange={(val) => {
+              if (val !== null) {
+                setLoading(true)
+                setSelectedYear(parseInt(val, 10))
+              }
+            }}
+            options={yearOptions}
+          />
+          <GlassSelect
+            label="Month"
+            className="w-full"
+            value={String(selectedMonth)}
+            onValueChange={(val) => {
+              if (val !== null) {
+                setLoading(true)
+                setSelectedMonth(parseInt(val, 10))
+              }
+            }}
+            disabled={selectedYear === 0}
+            options={monthOptions}
+          />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: isAdmin ? '1fr 1fr' : '1fr', gap: 'var(--space-4)' }}>
-          <div>
-            <label className="input-label" style={{ marginBottom: '8px', display: 'block' }}>PROJECT</label>
-            <select 
-              className="input-field" 
-              value={selectedProject} 
-              onChange={(e) => setSelectedProject(e.target.value)}
-            >
-              <option value="all">Every Project</option>
-              {initialProjects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </div>
+        <div className={`grid grid-cols-1 gap-4 ${isAdmin ? 'sm:grid-cols-2' : ''}`}>
+          <GlassSelect
+            label="Project"
+            className="w-full"
+            value={selectedProject}
+            onValueChange={(val) => {
+              if (val !== null) {
+                setLoading(true)
+                setSelectedProject(val)
+              }
+            }}
+            options={projectOptions}
+          />
           {isAdmin && (
-            <div>
-              <label className="input-label" style={{ marginBottom: '8px', display: 'block' }}>USER</label>
-              <select 
-                className="input-field" 
-                value={selectedUser} 
-                onChange={(e) => setSelectedUser(e.target.value)}
-              >
-                <option value="all">Every User</option>
-                {initialProfiles.map(p => <option key={p.id} value={p.id}>{p.full_name}</option>)}
-              </select>
-            </div>
+            <GlassSelect
+              label="User"
+              className="w-full"
+              value={selectedUser}
+              onValueChange={(val) => {
+                if (val !== null) {
+                  setLoading(true)
+                  setSelectedUser(val)
+                }
+              }}
+              options={userOptions}
+            />
           )}
         </div>
-      </div>
+      </section>
 
       {/* View Toggle */}
-      <div style={{ display: 'flex', gap: 'var(--space-2)', marginBottom: 'var(--space-4)' }}>
-        <button
-          type="button"
-          onClick={() => setViewMode('calendar')}
-          style={{
-            flex: 1,
-            padding: '10px',
-            borderRadius: '12px',
-            background: viewMode === 'calendar' ? 'rgba(159, 167, 255, 0.15)' : 'var(--surface-container-high)',
-            border: viewMode === 'calendar' ? '1px solid rgba(159, 167, 255, 0.3)' : '1px solid rgba(64, 72, 93, 0.3)',
-            color: viewMode === 'calendar' ? 'var(--primary)' : 'var(--on-surface-variant)',
-            fontWeight: viewMode === 'calendar' ? 700 : 500,
-            fontSize: '0.8125rem',
-            cursor: 'pointer',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
-            transition: 'all 0.2s',
-          }}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="3" y="4" width="18" height="18" rx="2" />
-            <line x1="16" y1="2" x2="16" y2="6" />
-            <line x1="8" y1="2" x2="8" y2="6" />
-            <line x1="3" y1="10" x2="21" y2="10" />
-          </svg>
-          Calendar
-        </button>
-        <button
-          type="button"
-          onClick={() => setViewMode('list')}
-          style={{
-            flex: 1,
-            padding: '10px',
-            borderRadius: '12px',
-            background: viewMode === 'list' ? 'rgba(159, 167, 255, 0.15)' : 'var(--surface-container-high)',
-            border: viewMode === 'list' ? '1px solid rgba(159, 167, 255, 0.3)' : '1px solid rgba(64, 72, 93, 0.3)',
-            color: viewMode === 'list' ? 'var(--primary)' : 'var(--on-surface-variant)',
-            fontWeight: viewMode === 'list' ? 700 : 500,
-            fontSize: '0.8125rem',
-            cursor: 'pointer',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
-            transition: 'all 0.2s',
-          }}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="8" y1="6" x2="21" y2="6" />
-            <line x1="8" y1="12" x2="21" y2="12" />
-            <line x1="8" y1="18" x2="21" y2="18" />
-            <line x1="3" y1="6" x2="3.01" y2="6" />
-            <line x1="3" y1="12" x2="3.01" y2="12" />
-            <line x1="3" y1="18" x2="3.01" y2="18" />
-          </svg>
-          List
-        </button>
+      <div className="flex items-center justify-between gap-2">
+        <GlassTabs
+          aria-label="Report view"
+          size="md"
+          value={viewMode}
+          onValueChange={setViewMode}
+          options={[
+            {
+              value: 'calendar',
+              label: 'Calendar',
+              icon: (
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="4" width="18" height="18" rx="2" />
+                  <line x1="16" y1="2" x2="16" y2="6" />
+                  <line x1="8" y1="2" x2="8" y2="6" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+              ),
+            },
+            {
+              value: 'list',
+              label: 'List',
+              icon: (
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <line x1="8" y1="6" x2="21" y2="6" />
+                  <line x1="8" y1="12" x2="21" y2="12" />
+                  <line x1="8" y1="18" x2="21" y2="18" />
+                  <line x1="3" y1="6" x2="3.01" y2="6" />
+                  <line x1="3" y1="12" x2="3.01" y2="12" />
+                  <line x1="3" y1="18" x2="3.01" y2="18" />
+                </svg>
+              ),
+            },
+          ]}
+        />
       </div>
 
       {/* Calendar View */}
@@ -275,117 +425,194 @@ export default function ReportClient({ initialProjects, initialProfiles, isAdmin
           entries={selectedMonth > 0 && selectedYear > 0 ? entries : undefined}
           loading={loading}
           onMonthChange={(nextMonth0, nextYear) => {
+            setLoading(true)
             setSelectedMonth(nextMonth0 + 1)
             setSelectedYear(nextYear)
           }}
         />
       )}
 
-      {/* Stats Summary */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 'var(--space-3)', marginBottom: 'var(--space-6)' }}>
-         <div className="glass-card" style={{ padding: 'var(--space-4)', borderRadius: '20px' }}>
-            <p className="text-muted" style={{ fontSize: '0.75rem', fontWeight: 700, marginBottom: '6px' }}>{isAdmin ? 'TOTAL REVENUE' : 'TOTAL EARNINGS'}</p>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#10B981', margin: 0 }}>{formatVND(isAdmin ? totalRevenue : totalEarnings)}</h2>
-         </div>
-         <div className="glass-card" style={{ padding: 'var(--space-4)', borderRadius: '20px' }}>
-            <p className="text-muted" style={{ fontSize: '0.75rem', fontWeight: 700, marginBottom: '6px' }}>{isAdmin ? 'TOTAL PAID' : 'PAID EARNINGS'}</p>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#F59E0B', margin: 0 }}>{formatVND(isAdmin ? totalEarnings : paidEarnings)}</h2>
-         </div>
-         <div className="glass-card" style={{ padding: 'var(--space-4)', borderRadius: '20px' }}>
-            <p className="text-muted" style={{ fontSize: '0.75rem', fontWeight: 700, marginBottom: '6px' }}>TOTAL HOURS</p>
-            <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--on-surface)', margin: 0 }}>{totalHours.toFixed(1)}h</h2>
-         </div>
-         <div className="glass-card" style={{ padding: 'var(--space-4)', borderRadius: '20px' }}>
-            <p className="text-muted" style={{ fontSize: '0.75rem', fontWeight: 700, marginBottom: '6px' }}>{isAdmin ? 'NET PROFIT' : 'PENDING PAYOUT'}</p>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#8B5CF6', margin: 0 }}>{formatVND(isAdmin ? totalProfit : pendingEarnings)}</h2>
-         </div>
-      </div>
+      {/* KPI Stats Summary */}
+      <section aria-label="Summary statistics" className="grid grid-cols-2 gap-3">
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+            {isAdmin ? 'Total Revenue' : 'Total Earnings'}
+          </p>
+          <p className="mt-1.5 text-lg font-extrabold text-emerald-400 tabular-nums sm:text-xl">
+            {formatVND(isAdmin ? totalRevenue : totalEarnings)}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+            {isAdmin ? 'Total Paid' : 'Paid Earnings'}
+          </p>
+          <p className="mt-1.5 text-lg font-extrabold text-amber-400 tabular-nums sm:text-xl">
+            {formatVND(isAdmin ? totalEarnings : paidEarnings)}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+            Total Hours
+          </p>
+          <p className="mt-1.5 text-xl font-extrabold text-white tabular-nums sm:text-2xl">
+            {totalHours.toFixed(1)}h
+          </p>
+        </div>
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+            {isAdmin ? 'Net Profit' : 'Pending Payout'}
+          </p>
+          <p className="mt-1.5 text-lg font-extrabold text-violet-400 tabular-nums sm:text-xl">
+            {formatVND(isAdmin ? totalProfit : pendingEarnings)}
+          </p>
+        </div>
+      </section>
 
-      {/* Details List */}
-      <h3 style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--outline)', letterSpacing: '0.06em', marginBottom: 'var(--space-4)' }}>WORK LOGS</h3>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', marginBottom: 'var(--space-8)' }}>
+      {/* Work Logs */}
+      <section aria-label="Work logs" className="flex flex-col gap-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-white/50">
+          Work Logs
+        </h2>
+
         {loading ? (
-          <p className="text-muted">Analyzing work logs...</p>
+          <div className="flex flex-col gap-3">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div
+                key={i}
+                className="h-20 animate-pulse rounded-2xl border border-white/10 bg-white/[0.03]"
+              />
+            ))}
+          </div>
         ) : entries.length === 0 ? (
-          <div className="glass-card" style={{ padding: 'var(--space-8)', textAlign: 'center' }}>
-            <p className="text-muted">No records found for this period.</p>
+          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-8 text-center">
+            <p className="text-sm text-white/50">No records found for this period.</p>
           </div>
         ) : (
-          entries.map(entry => {
-            const entryHours = entry.duration_minutes / 60
-            const earningsXRate = entry.profiles?.exchange_rate || 25000
-            const entryRevenue = getEntryRevenue(entry)
-            const entryEarnings = entryHours * (entry.profiles?.hourly_rate || 0) * earningsXRate
-            return (
-              <div key={entry.id} className="glass-card" style={{ padding: 'var(--space-4)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>
-                      {(() => {
-                        const [y, m, d] = entry.date.split('-').map(Number)
-                        return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-                      })()}
-                    </span>
-                    <span style={{ fontSize: '0.7rem', color: '#3B82F6', background: 'rgba(59,130,246,0.1)', padding: '2px 8px', borderRadius: '100px', fontWeight: 700 }}>{entry.projects?.name}</span>
-                  </div>
-                  <p className="text-muted" style={{ fontSize: '0.8125rem', margin: 0 }}>{entry.task_description.length > 50 ? entry.task_description.substring(0, 50) + '...' : entry.task_description}</p>
-                  {isAdmin && (
-                    <p style={{ fontSize: '0.75rem', marginTop: '4px' }}>
-                      <span style={{ fontWeight: 700, color: 'var(--outline)' }}>{entry.profiles?.full_name}</span>
+          <div className="flex flex-col gap-3">
+            {entries.map((entry) => {
+              const entryHours = entry.duration_minutes / 60
+              const earningsXRate = entry.profiles?.exchange_rate || 25000
+              const entryRevenue = getEntryRevenue(entry)
+              const entryEarnings = entryHours * (entry.profiles?.hourly_rate || 0) * earningsXRate
+              const [y, m, d] = entry.date.split('-').map(Number)
+              const formattedDate = new Date(y, m - 1, d).toLocaleDateString(undefined, {
+                month: 'short',
+                day: 'numeric',
+              })
+
+              return (
+                <div
+                  key={entry.id}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1 flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-white">{formattedDate}</span>
+                      <span className="rounded-full border border-indigo-400/25 bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-300">
+                        {entry.projects?.name}
+                      </span>
+                    </div>
+                    <p className="truncate text-sm text-white/60">
+                      {entry.task_description.length > 50
+                        ? `${entry.task_description.substring(0, 50)}...`
+                        : entry.task_description}
                     </p>
-                  )}
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'flex-end' }}>
-                    <p style={{ fontSize: '1rem', fontWeight: 800, margin: 0 }}>{entryHours.toFixed(1)}h</p>
-                    {!entry.is_paid && <DeleteEntryButton entryId={entry.id} onSuccess={fetchReport} />}
+                    {isAdmin && (
+                      <p className="mt-1 text-xs font-semibold text-white/45">
+                        {entry.profiles?.full_name}
+                      </p>
+                    )}
                   </div>
-                  <p style={{ fontSize: '0.75rem', color: entry.is_paid ? '#10B981' : '#F59E0B', fontWeight: 700 }}>
-                    {isAdmin
-                      ? formatVND(entryRevenue)
-                      : entry.profiles?.pricing_type === 'fixed'
-                        ? (entry.is_paid ? 'Paid' : 'Pending')
-                        : formatVND(entryEarnings)}
-                  </p>
+
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base font-extrabold text-white tabular-nums">
+                        {entryHours.toFixed(1)}h
+                      </span>
+                      {!entry.is_paid && (
+                        <DeleteReportEntryButton
+                          entryId={entry.id}
+                          projectName={entry.projects?.name || 'this project'}
+                          onSuccess={refreshReport}
+                        />
+                      )}
+                    </div>
+                    <span
+                      className={`text-xs font-bold tabular-nums ${
+                        entry.is_paid ? 'text-emerald-400' : 'text-amber-400'
+                      }`}
+                    >
+                      {isAdmin
+                        ? formatVND(entryRevenue)
+                        : entry.profiles?.pricing_type === 'fixed'
+                          ? entry.is_paid
+                            ? 'Paid'
+                            : 'Pending'
+                          : formatVND(entryEarnings)}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            )
-          })
+              )
+            })}
+          </div>
         )}
-      </div>
+      </section>
 
       {/* Payout History Section */}
       {payrolls.length > 0 && (
-        <>
-          <h3 style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--outline)', letterSpacing: '0.06em', marginBottom: 'var(--space-4)' }}>PAYOUT HISTORY</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-            {payrolls.map(pay => (
-              <div key={pay.id} className="glass-card" style={{ padding: 'var(--space-4)', borderLeft: '4px solid #10B981', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+        <section aria-label="Payout history" className="flex flex-col gap-3">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-white/50">
+            Payout History
+          </h2>
+          <div className="flex flex-col gap-3">
+            {payrolls.map((pay) => (
+              <div
+                key={pay.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-l-4 border-white/10 border-l-emerald-500 bg-white/[0.03] p-4"
+              >
                 <div>
-                  <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700 }}>{pay.month_name}</h4>
-                  <p className="text-muted" style={{ fontSize: '0.75rem', margin: '4px 0 0 0' }}>
+                  <h3 className="text-sm font-bold text-white">{pay.month_name}</h3>
+                  <p className="mt-1 text-xs text-white/50">
                     Successfully processed on {new Date(pay.created_at).toLocaleDateString()}
                   </p>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginLeft: 'auto' }}>
-                  <div style={{ textAlign: 'right' }}>
-                    <p style={{ fontSize: '1rem', fontWeight: 800, color: '#10B981', margin: 0 }}>{formatVND(pay.total_amount)}</p>
-                    <p className="text-muted" style={{ fontSize: '0.75rem', margin: 0 }}>{pay.total_hours}h total</p>
+
+                <div className="ml-auto flex items-center gap-3">
+                  <div className="text-right">
+                    <p className="text-base font-extrabold text-emerald-400 tabular-nums">
+                      {formatVND(pay.total_amount)}
+                    </p>
+                    <p className="text-xs text-white/50 tabular-nums">{pay.total_hours}h total</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadPayslip(pay)}
-                    className="btn btn-ghost"
-                    style={{ padding: '6px 12px', fontSize: '0.75rem' }}
-                    title="Download Payslip PDF"
+                  <GlassButton
+                    size="md"
+                    material="clear"
+                    onClick={() => void handleDownloadPayslip(pay)}
+                    aria-label={`Download Payslip PDF for ${pay.month_name}`}
+                    iconPosition="start"
+                    icon={
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="7 10 12 15 17 10" />
+                        <line x1="12" y1="15" x2="12" y2="3" />
+                      </svg>
+                    }
                   >
                     Payslip PDF
-                  </button>
+                  </GlassButton>
                 </div>
               </div>
             ))}
           </div>
-        </>
+        </section>
       )}
     </div>
   )
