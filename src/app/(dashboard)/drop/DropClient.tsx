@@ -621,62 +621,64 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
                   </div>
                 )}
 
-                <div className="mt-auto flex flex-wrap items-center gap-2">
-                  {(item.content_text || ekind === 'image') && (
-                    <GlassButton
-                      type="button"
-                      size="md"
-                      material="tinted"
-                      className="bg-indigo-600 !text-white"
-                      icon={<CopyIcon />}
-                      iconPosition="start"
-                      onClick={() => void copyDrop(item)}
-                    >
-                      Copy
-                    </GlassButton>
-                  )}
-
-                  {ekind === 'link' && item.content_text && (
-                    <GlassButton
-                      asChild
-                      size="md"
-                      material="clear"
-                      icon={<ExternalLinkIcon />}
-                      iconPosition="start"
-                    >
-                      <a
-                        href={item.content_text.trim()}
-                        target="_blank"
-                        rel="noreferrer"
+                <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+                  <div className="flex min-w-0 items-center gap-2">
+                    {(item.content_text || ekind === 'image') && (
+                      <GlassButton
+                        type="button"
+                        size="sm"
+                        material="tinted"
+                        className="bg-indigo-600 !text-white"
+                        icon={<CopyIcon />}
+                        iconPosition="start"
+                        onClick={() => void copyDrop(item)}
                       >
-                        Open
-                      </a>
-                    </GlassButton>
-                  )}
+                        Copy
+                      </GlassButton>
+                    )}
 
-                  {(ekind === 'file' || ekind === 'image') && (
-                    <GlassButton
-                      asChild
-                      size="md"
-                      material="tinted"
-                      className="bg-emerald-600 !text-white"
-                      icon={<DownloadIcon />}
-                      iconPosition="start"
-                    >
-                      <a
-                        href={`/api/capx/drops/${item.id}/file?download=1${item.burn_after_read ? '&consume=1' : ''}`}
-                        onClick={() => {
-                          if (item.burn_after_read) {
-                            setTimeout(() => {
-                              setDrops((prev) => prev.filter((d) => d.id !== item.id))
-                            }, 800)
-                          }
-                        }}
+                    {ekind === 'link' && item.content_text && (
+                      <GlassButton
+                        asChild
+                        size="sm"
+                        material="clear"
+                        icon={<ExternalLinkIcon />}
+                        iconPosition="start"
                       >
-                        Download
-                      </a>
-                    </GlassButton>
-                  )}
+                        <a
+                          href={item.content_text.trim()}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Open
+                        </a>
+                      </GlassButton>
+                    )}
+
+                    {(ekind === 'file' || ekind === 'image') && (
+                      <GlassButton
+                        asChild
+                        size="sm"
+                        material="tinted"
+                        className="bg-emerald-600 !text-white"
+                        icon={<DownloadIcon />}
+                        iconPosition="start"
+                      >
+                        <a
+                          href={`/api/capx/drops/${item.id}/file?download=1${item.burn_after_read ? '&consume=1' : ''}`}
+                          onClick={() => {
+                            if (item.burn_after_read) {
+                              setTimeout(() => {
+                                setDrops((prev) => prev.filter((d) => d.id !== item.id))
+                              }, 800)
+                            }
+                          }}
+                        >
+                          Download
+                        </a>
+                      </GlassButton>
+                    )}
+                  </div>
 
                   <GlassDialog
                     alert
@@ -686,9 +688,9 @@ export default function DropClient({ initialDrops }: { initialDrops: DropItem[] 
                     <GlassDialogTrigger asChild>
                       <GlassButton
                         type="button"
-                        size="md"
+                        size="sm"
                         material="clear"
-                        className="ml-auto w-10 !px-0 text-rose-400"
+                        className="w-8 shrink-0 !px-0 text-rose-400"
                         aria-label="Delete drop"
                         icon={<TrashIcon />}
                       />

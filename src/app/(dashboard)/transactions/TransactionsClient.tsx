@@ -1174,61 +1174,48 @@ export default function TransactionsClient({
             />
           </div>
 
-          {/* Transactions Table (plain panel) */}
+          {/* Transactions Table / Mobile Cards (plain panel) */}
           <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
-            <div className="overflow-x-auto">
-              {filteredTransactions.length === 0 ? (
-                <div className="py-12 text-center text-sm text-slate-400">
-                  No transactions match the current filter.
-                </div>
-              ) : (
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-white/10 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                      <th className="px-4 py-3">Type</th>
-                      <th className="hidden px-4 py-3 md:table-cell">
-                        Category
-                      </th>
-                      <th className="hidden px-4 py-3 md:table-cell">Time</th>
-                      <th className="px-4 py-3">Description</th>
-                      <th className="hidden px-4 py-3 md:table-cell">
-                        Reference
-                      </th>
-                      <th className="px-4 py-3 text-right">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/[0.06]">
-                    {filteredTransactions.map((tx) => {
-                      const billCode = tx.description
-                        ?.match(/\b(MDBILL[A-Z0-9]{6,12})\b/i)?.[1]
-                        ?.toUpperCase()
-                      const isPayrollMatch = /\bMDPAY[A-Z0-9]{6,12}\b/i.test(
-                        tx.description ?? ''
-                      )
-                      const matchedInv =
-                        tx.direction === 'in'
-                          ? unpaidInvoices.find((inv) => {
-                              const approxVnd =
-                                inv.total > 100000
-                                  ? inv.total
-                                  : inv.total * 25000
-                              return (
-                                approxVnd > 0 &&
-                                Math.abs(tx.amount - approxVnd) / approxVnd <=
-                                  0.03
-                              )
-                            })
-                          : undefined
+            {filteredTransactions.length === 0 ? (
+              <div className="py-12 text-center text-sm text-slate-400">
+                No transactions match the current filter.
+              </div>
+            ) : (
+              <>
+                {/* Mobile Card List */}
+                <div className="divide-y divide-white/[0.06] md:hidden">
+                  {filteredTransactions.map((tx) => {
+                    const billCode = tx.description
+                      ?.match(/\b(MDBILL[A-Z0-9]{6,12})\b/i)?.[1]
+                      ?.toUpperCase()
+                    const isPayrollMatch = /\bMDPAY[A-Z0-9]{6,12}\b/i.test(
+                      tx.description ?? ''
+                    )
+                    const matchedInv =
+                      tx.direction === 'in'
+                        ? unpaidInvoices.find((inv) => {
+                            const approxVnd =
+                              inv.total > 100000
+                                ? inv.total
+                                : inv.total * 25000
+                            return (
+                              approxVnd > 0 &&
+                              Math.abs(tx.amount - approxVnd) / approxVnd <=
+                                0.03
+                            )
+                          })
+                        : undefined
 
-                      return (
-                        <tr
-                          key={tx.id}
-                          onClick={() => openTxDrawer(tx)}
-                          className="cursor-pointer transition-colors hover:bg-white/[0.04]"
-                        >
-                          <td className="px-4 py-3 whitespace-nowrap">
+                    return (
+                      <div
+                        key={tx.id}
+                        onClick={() => openTxDrawer(tx)}
+                        className="flex cursor-pointer flex-col gap-2 p-3.5 transition-colors hover:bg-white/[0.04]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
                             <span
-                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                              className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                                 tx.direction === 'in'
                                   ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
                                   : 'border-rose-500/30 bg-rose-500/15 text-rose-300'
@@ -1236,71 +1223,193 @@ export default function TransactionsClient({
                             >
                               {tx.direction === 'in' ? '↓ IN' : '↑ OUT'}
                             </span>
-                          </td>
-
-                          <td
-                            className="hidden px-4 py-3 md:table-cell"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <select
-                              className="h-8 rounded-full border border-white/15 bg-white/[0.06] px-2.5 text-xs font-medium text-white outline-none focus:border-sky-400"
-                              value={tx.category ?? 'uncategorized'}
-                              aria-label="Transaction category"
-                              onChange={(e) =>
-                                handleCategoryChange(tx.id, e.target.value)
-                              }
-                            >
-                              {TRANSACTION_CATEGORIES.map((c) => (
-                                <option
-                                  key={c.id}
-                                  value={c.id}
-                                  className="bg-slate-900 text-white"
-                                >
-                                  {c.icon} {c.label}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-
-                          <td className="hidden px-4 py-3 whitespace-nowrap md:table-cell">
-                            <div className="text-xs text-slate-300">
+                            <span className="truncate text-[11px] text-slate-400">
                               {formatDateTimeVn(
                                 tx.transaction_at ?? tx.created_at
                               )}
-                            </div>
-                            {tx.account_number && (
-                              <div className="text-[11px] text-slate-500">
-                                {tx.account_number}
-                              </div>
-                            )}
-                          </td>
+                            </span>
+                          </div>
+                          <span
+                            className={`shrink-0 text-sm font-bold whitespace-nowrap tabular-nums ${
+                              tx.direction === 'in'
+                                ? 'text-emerald-400'
+                                : 'text-rose-400'
+                            }`}
+                          >
+                            {tx.direction === 'in' ? '+' : '-'}
+                            {formatVnd(tx.amount)}
+                          </span>
+                        </div>
 
-                          <td className="max-w-[340px] px-4 py-3">
-                            <div
-                              className="truncate font-medium text-white"
-                              title={tx.description ?? undefined}
+                        <div className="line-clamp-2 break-words text-sm font-medium text-white">
+                          {tx.description || (
+                            <span className="text-slate-500">
+                              No description
+                            </span>
+                          )}
+                        </div>
+
+                        {tx.note && (
+                          <div className="truncate text-xs text-slate-300">
+                            📝 {tx.note}
+                          </div>
+                        )}
+
+                        <div
+                          className="flex flex-wrap items-center justify-between gap-2 pt-0.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <select
+                            className="h-7 rounded-full border border-white/15 bg-white/[0.06] px-2.5 text-[11px] font-medium text-white outline-none"
+                            value={tx.category ?? 'uncategorized'}
+                            aria-label="Transaction category mobile"
+                            onChange={(e) =>
+                              handleCategoryChange(tx.id, e.target.value)
+                            }
+                          >
+                            {TRANSACTION_CATEGORIES.map((c) => (
+                              <option
+                                key={c.id}
+                                value={c.id}
+                                className="bg-slate-900 text-white"
+                              >
+                                {c.icon} {c.label}
+                              </option>
+                            ))}
+                          </select>
+
+                          {tx.reference && (
+                            <button
+                              type="button"
+                              className="inline-flex max-w-[160px] cursor-pointer items-center gap-1 truncate rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] text-slate-300 hover:border-white/25 hover:text-white"
+                              onClick={() =>
+                                handleCopy(tx.reference!, 'reference')
+                              }
                             >
-                              {tx.description || (
-                                <span className="text-slate-500">
-                                  No description
-                                </span>
-                              )}
-                            </div>
+                              <span className="truncate">{tx.reference}</span>
+                            </button>
+                          )}
+                        </div>
 
-                            {tx.note && (
-                              <div className="mt-1 truncate text-xs text-slate-300">
-                                📝 {tx.note}
-                              </div>
+                        {(billCode || isPayrollMatch || matchedInv) && (
+                          <div
+                            className="flex flex-wrap items-center gap-2"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {billCode && (
+                              <Link
+                                href={`/bills?code=${encodeURIComponent(billCode)}`}
+                                className="inline-flex items-center rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20"
+                              >
+                                View Bill ({billCode})
+                              </Link>
                             )}
+                            {isPayrollMatch && (
+                              <Link
+                                href="/payroll"
+                                className="inline-flex items-center rounded-full border border-indigo-400/35 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200 hover:bg-indigo-500/20"
+                              >
+                                Payroll Match
+                              </Link>
+                            )}
+                            {matchedInv && (
+                              <button
+                                type="button"
+                                className="inline-flex cursor-pointer items-center rounded-full border border-amber-400/45 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25"
+                                onClick={() => {
+                                  startTransition(async () => {
+                                    const res = await markInvoicePaidFromTx(
+                                      matchedInv.id
+                                    )
+                                    if (res.ok) {
+                                      setUnpaidInvoices((prev) =>
+                                        prev.filter(
+                                          (i) => i.id !== matchedInv.id
+                                        )
+                                      )
+                                      toast.success(
+                                        `Invoice #${matchedInv.invoice_number} marked Paid!`
+                                      )
+                                    }
+                                  })
+                                }}
+                              >
+                                Mark Invoice #{matchedInv.invoice_number} Paid
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
 
-                            <div
-                              className="mt-1.5 flex flex-wrap items-center gap-2 md:hidden"
+                {/* Desktop Table */}
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="w-full table-fixed border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-white/10 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                        <th className="w-[82px] px-3 py-3">Type</th>
+                        <th className="w-[156px] px-3 py-3">Category</th>
+                        <th className="w-[132px] px-3 py-3">Time</th>
+                        <th className="px-3 py-3">Description</th>
+                        <th className="hidden w-[144px] px-3 py-3 xl:table-cell">
+                          Reference
+                        </th>
+                        <th className="w-[124px] px-3 py-3 text-right">
+                          Amount
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.06]">
+                      {filteredTransactions.map((tx) => {
+                        const billCode = tx.description
+                          ?.match(/\b(MDBILL[A-Z0-9]{6,12})\b/i)?.[1]
+                          ?.toUpperCase()
+                        const isPayrollMatch = /\bMDPAY[A-Z0-9]{6,12}\b/i.test(
+                          tx.description ?? ''
+                        )
+                        const matchedInv =
+                          tx.direction === 'in'
+                            ? unpaidInvoices.find((inv) => {
+                                const approxVnd =
+                                  inv.total > 100000
+                                    ? inv.total
+                                    : inv.total * 25000
+                                return (
+                                  approxVnd > 0 &&
+                                  Math.abs(tx.amount - approxVnd) / approxVnd <=
+                                    0.03
+                                )
+                              })
+                            : undefined
+
+                        return (
+                          <tr
+                            key={tx.id}
+                            onClick={() => openTxDrawer(tx)}
+                            className="cursor-pointer transition-colors hover:bg-white/[0.04]"
+                          >
+                            <td className="px-3 py-3 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                                  tx.direction === 'in'
+                                    ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                                    : 'border-rose-500/30 bg-rose-500/15 text-rose-300'
+                                }`}
+                              >
+                                {tx.direction === 'in' ? '↓ IN' : '↑ OUT'}
+                              </span>
+                            </td>
+
+                            <td
+                              className="px-3 py-3"
                               onClick={(e) => e.stopPropagation()}
                             >
                               <select
-                                className="h-7 rounded-full border border-white/15 bg-white/[0.06] px-2 text-[11px] font-medium text-white outline-none"
+                                className="h-8 w-full rounded-full border border-white/15 bg-white/[0.06] px-2 text-xs font-medium text-white outline-none focus:border-sky-400"
                                 value={tx.category ?? 'uncategorized'}
-                                aria-label="Transaction category mobile"
+                                aria-label="Transaction category"
                                 onChange={(e) =>
                                   handleCategoryChange(tx.id, e.target.value)
                                 }
@@ -1315,102 +1424,131 @@ export default function TransactionsClient({
                                   </option>
                                 ))}
                               </select>
-                              <span className="text-[11px] text-slate-400">
+                            </td>
+
+                            <td className="px-3 py-3 whitespace-nowrap">
+                              <div className="text-xs text-slate-300">
                                 {formatDateTimeVn(
                                   tx.transaction_at ?? tx.created_at
                                 )}
-                              </span>
-                            </div>
+                              </div>
+                              {tx.account_number && (
+                                <div className="truncate text-[11px] text-slate-500">
+                                  {tx.account_number}
+                                </div>
+                              )}
+                            </td>
 
-                            {(billCode || isPayrollMatch || matchedInv) && (
+                            <td className="min-w-0 px-3 py-3">
                               <div
-                                className="mt-1.5 flex flex-wrap items-center gap-2"
-                                onClick={(e) => e.stopPropagation()}
+                                className="truncate font-medium text-white"
+                                title={tx.description ?? undefined}
                               >
-                                {billCode && (
-                                  <Link
-                                    href={`/bills?code=${encodeURIComponent(billCode)}`}
-                                    className="inline-flex items-center rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20"
-                                  >
-                                    View Bill ({billCode})
-                                  </Link>
-                                )}
-                                {isPayrollMatch && (
-                                  <Link
-                                    href="/payroll"
-                                    className="inline-flex items-center rounded-full border border-indigo-400/35 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200 hover:bg-indigo-500/20"
-                                  >
-                                    Payroll Match
-                                  </Link>
-                                )}
-                                {matchedInv && (
-                                  <button
-                                    type="button"
-                                    className="inline-flex cursor-pointer items-center rounded-full border border-amber-400/45 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25"
-                                    onClick={() => {
-                                      startTransition(async () => {
-                                        const res =
-                                          await markInvoicePaidFromTx(
-                                            matchedInv.id
-                                          )
-                                        if (res.ok) {
-                                          setUnpaidInvoices((prev) =>
-                                            prev.filter(
-                                              (i) => i.id !== matchedInv.id
-                                            )
-                                          )
-                                          toast.success(
-                                            `Invoice #${matchedInv.invoice_number} marked Paid!`
-                                          )
-                                        }
-                                      })
-                                    }}
-                                  >
-                                    Mark Invoice #{matchedInv.invoice_number}{' '}
-                                    Paid
-                                  </button>
+                                {tx.description || (
+                                  <span className="text-slate-500">
+                                    No description
+                                  </span>
                                 )}
                               </div>
-                            )}
-                          </td>
 
-                          <td
-                            className="hidden max-w-[160px] px-4 py-3 md:table-cell"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {tx.reference ? (
-                              <button
-                                type="button"
-                                className="inline-flex max-w-full cursor-pointer items-center gap-1 truncate rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs text-slate-300 hover:border-white/25 hover:text-white"
-                                onClick={() =>
-                                  handleCopy(tx.reference!, 'reference')
-                                }
-                                title="Click to copy reference"
-                              >
-                                <span className="truncate">{tx.reference}</span>
-                              </button>
-                            ) : (
-                              <span className="text-slate-500">—</span>
-                            )}
-                          </td>
+                              {tx.note && (
+                                <div className="mt-1 truncate text-xs text-slate-300">
+                                  📝 {tx.note}
+                                </div>
+                              )}
 
-                          <td
-                            className={`px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums ${
-                              tx.direction === 'in'
-                                ? 'text-emerald-400'
-                                : 'text-rose-400'
-                            }`}
-                          >
-                            {tx.direction === 'in' ? '+' : '-'}
-                            {formatVnd(tx.amount)}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              )}
-            </div>
+                              {(billCode || isPayrollMatch || matchedInv) && (
+                                <div
+                                  className="mt-1.5 flex flex-wrap items-center gap-2"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {billCode && (
+                                    <Link
+                                      href={`/bills?code=${encodeURIComponent(billCode)}`}
+                                      className="inline-flex items-center rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20"
+                                    >
+                                      View Bill ({billCode})
+                                    </Link>
+                                  )}
+                                  {isPayrollMatch && (
+                                    <Link
+                                      href="/payroll"
+                                      className="inline-flex items-center rounded-full border border-indigo-400/35 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200 hover:bg-indigo-500/20"
+                                    >
+                                      Payroll Match
+                                    </Link>
+                                  )}
+                                  {matchedInv && (
+                                    <button
+                                      type="button"
+                                      className="inline-flex cursor-pointer items-center rounded-full border border-amber-400/45 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25"
+                                      onClick={() => {
+                                        startTransition(async () => {
+                                          const res =
+                                            await markInvoicePaidFromTx(
+                                              matchedInv.id
+                                            )
+                                          if (res.ok) {
+                                            setUnpaidInvoices((prev) =>
+                                              prev.filter(
+                                                (i) => i.id !== matchedInv.id
+                                              )
+                                            )
+                                            toast.success(
+                                              `Invoice #${matchedInv.invoice_number} marked Paid!`
+                                            )
+                                          }
+                                        })
+                                      }}
+                                    >
+                                      Mark Invoice #{matchedInv.invoice_number}{' '}
+                                      Paid
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+
+                            <td
+                              className="hidden px-3 py-3 xl:table-cell"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {tx.reference ? (
+                                <button
+                                  type="button"
+                                  className="inline-flex max-w-full cursor-pointer items-center gap-1 truncate rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs text-slate-300 hover:border-white/25 hover:text-white"
+                                  onClick={() =>
+                                    handleCopy(tx.reference!, 'reference')
+                                  }
+                                  title="Click to copy reference"
+                                >
+                                  <span className="truncate">
+                                    {tx.reference}
+                                  </span>
+                                </button>
+                              ) : (
+                                <span className="text-slate-500">—</span>
+                              )}
+                            </td>
+
+                            <td
+                              className={`px-3 py-3 text-right font-semibold whitespace-nowrap tabular-nums ${
+                                tx.direction === 'in'
+                                  ? 'text-emerald-400'
+                                  : 'text-rose-400'
+                              }`}
+                            >
+                              {tx.direction === 'in' ? '+' : '-'}
+                              {formatVnd(tx.amount)}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
         </>
       ) : (
