@@ -36,6 +36,28 @@ export default async function AppShellLayout({
           <div className="container animate-fade-in">
             <GlobalHeader />
             {children}
+            <footer className="no-print mt-10 mb-20 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-4 text-[11px] text-slate-500 lg:mb-4">
+              <span>
+                MyDay{' '}
+                <span className="font-mono text-slate-400">
+                  v{process.env.NEXT_PUBLIC_APP_VERSION || '0.1.0'}
+                </span>
+                {process.env.NEXT_PUBLIC_GIT_SHA ? (
+                  <>
+                    {' '}
+                    ·{' '}
+                    <code className="rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                      {process.env.NEXT_PUBLIC_GIT_SHA}
+                    </code>
+                  </>
+                ) : null}
+              </span>
+              {process.env.NEXT_PUBLIC_BUILD_TIME ? (
+                <span className="tabular-nums">
+                  Build {process.env.NEXT_PUBLIC_BUILD_TIME}
+                </span>
+              ) : null}
+            </footer>
           </div>
         </main>
         <BottomNav role={role} />
